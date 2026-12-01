@@ -1400,6 +1400,13 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(short.includes("data-crnote") && !short.includes("data-crpanel"), "K 不夠：一行說明");
     const info = P.crInfo(r.ks[0], "每根");
     assert.ok(info.sub === "假設從下一根起每根都收在同一價" && info.rows.length >= 4 && info.rows.every(([, v]) => !/買|賣|做多|做空/.test(v)), "浮動說明只描述價位");
+    // 12-01 審查修正：嚴格大於／小於寫「高於／低於」不寫「以上／以下」；回看統計非日K 寫「全部 K」；短均線 2 時 ③ 寫「這組均線不可能成立」；劇本開著不寫「未來 N 根」；畫面外箭頭每段只畫頭尾
+    assert.ok(info.rows.every(([, v]) => !/以上|以下/.test(v)) && !/以上|以下/.test(on.split("ta-crtbl")[1].split("</table>")[0]) && on.includes("高於 <b"), "高於／低於");
+    assert.ok(on.includes("全部 K") && !on.includes("全部日子") && ca({ d: dOf("D", n - 1), p: sma, crOn: true }).includes("全部日子"), "回看統計：日K 全部日子、其他全部 K");
+    const p234 = lib3.normParams({ ma: "sma", ma_n: [2, 3, 4] }).p;
+    assert.ok(ca({ d, p: p234, crOn: true }).includes("這組均線不可能成立"), "短均線 2：③ 不寫「0 根內不成立」");
+    assert.ok(!/未來 \d+ 根|>未來<\/text>/.test(ca({ d, p: sma, crOn: true, sc: "up" })), "劇本開著不寫未來 N 根");
+    assert.ok(/const oo = crS\.map/.test(raw) && raw.includes("oo[j - 1] !== oo[j] || oo[j + 1] !== oo[j]"), "畫面外箭頭只畫每段頭尾");
     const cssRaw = fs.readFileSync(path.join(ROOT, "app", "ta", "ta.css"), "utf8");
     assert.ok(/html\[data-theme="light"\] \.ta-cr\{--cr-u:#d92b39;--cr-d:#17955a\}/.test(cssRaw) && /\.ta-crtbl th,\.ta-crtbl td,\.ta-crlbt th,\.ta-crlbt td\{padding:4px 5px;white-space:normal\}/.test(cssRaw), "淺色主題、手機寬換行");
   });

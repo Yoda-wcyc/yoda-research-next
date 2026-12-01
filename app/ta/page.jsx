@@ -389,10 +389,10 @@ function crWhy(w, k) {
 }
 // 未來第 k 根的浮動說明（假設從下一根起每根都收在同一價）
 function crInfo(q, per) {
-  const row = (v, sg, w) => (v != null ? "收在 " + fpx(v) + (sg > 0 ? " 以上" : " 以下") : "不可能（" + crWhy(w, q.k) + "）");
+  const row = (v, sg, w) => (v != null ? "收盤" + (sg > 0 ? "高於 " : "低於 ") + fpx(v) : "不可能（" + crWhy(w, q.k) + "）");   // 條件是嚴格大於／小於：剛好等於不算，所以不寫「以上／以下」
   return { title: "均線臨界點・第 " + q.k + " 根", sub: "假設從下一根起" + per + "都收在同一價", cls: "cr",
     rows: [["③ 完全多頭排列", row(q.U, 1, q.Uw)], ["③ 完全空頭排列", row(q.D, -1, q.Dw)],
-      ["② 短均線 vs 中均線", q.X2 != null ? "收在 " + fpx(q.X2) + " 以上＝短在中之上；以下＝短在中之下" : "收在任何價位，短均線都在中均線之上（之下要收負價才成立）"],
+      ["② 短均線 vs 中均線", q.X2 != null ? "收盤高於 " + fpx(q.X2) + "＝短在中之上；低於＝短在中之下" : "收在任何價位，短均線都在中均線之上（之下要收負價才成立）"],
       ...(q.U1 != null ? [["① 三條全部上彎", row(q.U1, 1)], ["① 三條全部下彎", row(q.D1, -1)]] : [["① 三條同向彎", "第 " + q.k + " 根短均線裡全是同一價、走平，三條不會全部同向彎"]])] };
 }
 
@@ -479,7 +479,7 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, top, rolls, bru
   }
   const longD = !intra && n > 250;
   const tl = (i) => { const t = String(bars[i].t || ""); return intra ? (n > 200 ? t.slice(2, 10) : md(t)) : longD ? t.slice(0, 7) : i === 0 ? t.slice(2) : md(t); };
-  const every = Math.max(1, Math.ceil((n * 100) / pw));
+  const every = Math.max(1, Math.ceil(((n + ext) * 100) / pw));   // 未來區開著每根變窄，日期間距照實際寬度算
   for (let i = 0; i < n - every; i += every) els.push(<text key={"d" + i} className="ax" x={X(i)} y={H - 7} textAnchor="middle">{tl(i)}</text>);
   els.push(<text key="dl" className="ax" x={ext ? X(n - 1) + step / 2 : xr} y={H - 7} textAnchor="end">{longD ? String(bars[n - 1].t).slice(0, 10) : md(bars[n - 1].t)}</text>);
   const noVol = noVolume(d);
@@ -694,20 +694,23 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, top, rolls, bru
   if (crS.length) {
     for (const [key, , col, dash, lw] of crL) {
       let pd = "", on = false;
-      for (const [i, q] of crS) {
+      // 畫面外的那幾根連成一段時，箭頭只畫頭尾兩根（長組未來區 59 根，逐根畫會排成一整排）
+      const oo = crS.map(([, q]) => (q[key] == null ? 0 : q[key] > hi ? 1 : q[key] < lo ? -1 : 0));
+      for (const [j, [i, q]] of crS.entries()) {
         const v = q[key];
         if (v == null) { on = false; continue; }
-        const x0 = X(i - a) - step / 2;
-        pd += (on ? "L" : "M") + f1d(x0) + " " + f1d(Y(v)) + "H" + f1d(x0 + step); on = true;
-        if (v > hi || v < lo) {
+        const xe = X(i - a) + step / 2, x0 = sc && i === cr.at ? X(i - a) : xe - step;   // 劇本開著：第 1 段往右退半格，不貼「今天」線
+        pd += (on ? "L" : "M") + f1d(x0) + " " + f1d(Y(v)) + "H" + f1d(xe); on = true;
+        if (oo[j] && (oo[j - 1] !== oo[j] || oo[j + 1] !== oo[j])) {
           const o = v > hi ? 1 : -1, e = o === 1 ? T + 1 : T + PH - 1, hw = Math.min(5, step * 0.45);
           els.push(<path key={"cra" + key + q.k} className="cr-ar" d={"M" + f1d(X(i - a)) + " " + f1d(e) + "l" + f1d(-hw) + " " + o * 8 + "h" + f1d(2 * hw) + "z"} fill={col || CR_MID} pointerEvents="none" />);
         }
       }
       if (!pd) continue;
-      if (col) els.push(<path key={"crl" + key} className="cr-l" data-cr={key} d={pd} fill="none" stroke={col} strokeWidth={lw} strokeDasharray={dash || undefined} clipPath={clip} pointerEvents="none" />);
-      else els.push(<path key="crlX2" className="cr-l" data-cr={key} d={pd} fill="none" stroke={CR_U} strokeWidth={lw} strokeDasharray={dash} clipPath={clip} pointerEvents="none" />,
-        <path key="crlX2d" d={pd} fill="none" stroke={CR_D} strokeWidth={lw} strokeDasharray={dash} strokeDashoffset="5" clipPath={clip} pointerEvents="none" />);
+      const so = sc ? 0.6 : undefined;   // 劇本開著：線畫在示意 K 上面，調淡
+      if (col) els.push(<path key={"crl" + key} className="cr-l" data-cr={key} d={pd} fill="none" stroke={col} strokeWidth={lw} strokeOpacity={so} strokeDasharray={dash || undefined} clipPath={clip} pointerEvents="none" />);
+      else els.push(<path key="crlX2" className="cr-l" data-cr={key} d={pd} fill="none" stroke={CR_U} strokeWidth={lw} strokeOpacity={so} strokeDasharray={dash} clipPath={clip} pointerEvents="none" />,
+        <path key="crlX2d" d={pd} fill="none" stroke={CR_D} strokeWidth={lw} strokeOpacity={so} strokeDasharray={dash} strokeDashoffset="5" clipPath={clip} pointerEvents="none" />);
     }
     if (crS[0][1].k === 1) {
       const q1 = crS[0][1], tags = [];
@@ -719,10 +722,13 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, top, rolls, bru
       }
       for (const z of tags) lab.push({ y: Y(z.v), t: z.ly + " " + fpx(z.v), col: z.col || CR_MID, nt: "", box: z.v > hi || z.v < lo, cr: 1 });
     }
-    // 「未來 N 根」放在未來區正中間；區太窄就拆兩行，不跨過分隔虛線
-    const F = cr.r.ks.length, x1 = Math.min(xr, X(cr.at + F - 1 - a) + step / 2), cx = (crX + x1) / 2, s = "未來 " + F + " 根";
-    if (tw(s) <= x1 - crX - 6) els.push(<text key="crf" className="cr-f" x={cx} y={T + PH - 6} textAnchor="middle">{s}</text>);
-    else els.push(<text key="crf" className="cr-f" x={cx} y={T + PH - 20} textAnchor="middle">未來</text>, <text key="crf2" className="cr-f" x={cx} y={T + PH - 6} textAnchor="middle">{F + " 根"}</text>);
+    // 「未來 N 根」放在未來區正中間；區太窄就拆兩行，不跨過分隔虛線；底部有 ▼ 箭頭時整體往上抬；劇本開著不寫（示意區已有框和「示意 K →」）
+    if (!sc) {
+      const F = cr.r.ks.length, x1 = Math.min(xr, X(cr.at + F - 1 - a) + step / 2), cx = (crX + x1) / 2, s = "未來 " + F + " 根";
+      const yb = T + PH - (crS.some(([, q]) => crL.some(([k]) => q[k] != null && q[k] < lo)) ? 16 : 6);
+      if (tw(s) <= x1 - crX - 6) els.push(<text key="crf" className="cr-f" x={cx} y={yb} textAnchor="middle">{s}</text>);
+      else els.push(<text key="crf" className="cr-f" x={cx} y={yb - 14} textAnchor="middle">未來</text>, <text key="crf2" className="cr-f" x={cx} y={yb} textAnchor="middle">{F + " 根"}</text>);
+    }
   }
   // 持倉中：右側標籤（跟撐壓一起避讓）
   const op = trd.open;
@@ -1139,9 +1145,9 @@ const crState = (v) => (v === 1 ? "完全多頭排列" : v === -1 ? "完全空�
 function CritPanel({ cr, ly2 = false, per, bars, tf }) {
   const [nd, setNd] = useState(false);
   const { r, h, lb } = cr, q = r.ks[0], [s, m, l] = r.ns, f = nd ? "nd" : "ev";
-  const px = (v, sg, w) => (v != null ? <><b className={sg > 0 ? "u" : "d"}>{fpx(v)}</b> {sg > 0 ? "以上" : "以下"}</> : <span className="mut">下一根不可能{w ? "（" + crWhy(w, 1) + "）" : ""}</span>);
+  const px = (v, sg, w) => (v != null ? <>{sg > 0 ? "高於" : "低於"} <b className={sg > 0 ? "u" : "d"}>{fpx(v)}</b></> : <span className="mut">下一根不可能{w ? "（" + crWhy(w, 1) + "）" : ""}</span>);
   // 每根收在現價：③ 最晚第 s−2 根、① 第 s−1 根、② 第 m−2 根還有可能（之後短均線等於現價／走平／短＝中）
-  const hold = (k, span) => (k != null ? "第 " + k + " 根成立" : <span className="mut">{span} 根內不成立</span>);
+  const hold = (k, span) => (k != null ? "第 " + k + " 根成立" : <span className="mut">{span < 1 ? "這組均線不可能成立" : span + " 根內不成立"}</span>);   // 短均線設 2：③ 的 span＝0
   const rows = [[3, "③ 完全多頭排列", px(q.U, 1, q.Uw), hold(h.u3, s - 2)], [2, "② 短均線在中均線之上", q.X2all ? "下一根任何價位都成立" : px(q.X2, 1), hold(h.u2, m - 2)],
     [1, "① 三條均線全部上彎", px(q.U1, 1), hold(h.u1, s - 1)], null,
     [1, "① 三條均線全部下彎", px(q.D1, -1), hold(h.d1, s - 1)], [2, "② 短均線在中均線之下", q.X2all ? <span className="mut">下一根不可能（要收負價才成立）</span> : px(q.X2, -1), hold(h.d2, m - 2)],
@@ -1149,14 +1155,15 @@ function CritPanel({ cr, ly2 = false, per, bars, tf }) {
   const n1 = r.now1 === 1 ? "三條均線全部上彎" : r.now1 === -1 ? "三條均線全部下彎" : "三條均線彎向不一致";
   const n2 = r.now2 === 1 ? "短均線在中均線之上" : r.now2 === -1 ? "短均線在中均線之下" : "短均線等於中均線";
   const pct = (a, b) => (b ? ((100 * a) / b).toFixed(1) + "%" : "—"), tAt = (i) => String((bars[i] || {}).t || "");
+  const allW = tf === "D" ? "全部日子" : "全部 K";   // 週K／1H／4H 一根不是一天
   const tb = (sg) => (
     <table className="ta-tbl ta-crlbt" data-sg={sg}>
       <thead><tr><th>之後</th><th>樣本</th><th>期間內出現完全{sg > 0 ? "多頭" : "空頭"}排列</th><th>第 N 根時三條均線全部{sg > 0 ? "上彎" : "下彎"}</th></tr></thead>
       <tbody>{lb[sg].map((z) => (
         <tr key={z.H}><td>{z.H} 根</td>
-          <td>{z[f][0]}{z[f][0] < 30 ? <span className="ta-crfew">樣本少</span> : null}<span className="ta-crb">全部日子 {z.base[0]}</span></td>
-          <td>{pct(z[f][1], z[f][0])}<span className="ta-crb">全部日子 {pct(z.base[1], z.base[0])}</span></td>
-          <td>{pct(z[f][2], z[f][0])}<span className="ta-crb">全部日子 {pct(z.base[2], z.base[0])}</span></td></tr>
+          <td>{z[f][0]}{z[f][0] < 30 ? <span className="ta-crfew">樣本少</span> : null}<span className="ta-crb">{allW} {z.base[0]}</span></td>
+          <td>{pct(z[f][1], z[f][0])}<span className="ta-crb">{allW} {pct(z.base[1], z.base[0])}</span></td>
+          <td>{pct(z[f][2], z[f][0])}<span className="ta-crb">{allW} {pct(z.base[2], z.base[0])}</span></td></tr>
       ))}</tbody>
     </table>
   );
@@ -1177,12 +1184,12 @@ function CritPanel({ cr, ly2 = false, per, bars, tf }) {
             <button key={nm} type="button" aria-pressed={nd === v} className={"ta-tab" + (nd === v ? " on" : "")} onClick={() => setNd(v)} data-nd={v ? 1 : 0}>{nm}</button>
           ))}
         </div>
-        <p className="ta-crcap">{TF_ZH[tf] || tf}｜均線 {r.ns.join("/")}｜{tAt(l + 1)}～{tAt(r.t)} 全部已收完的 K。站上＝前一根收盤在①上緣（用前一根算出的這根門檻）以下、這根收盤站上它；跌破＝前一根在①下緣以上、這根跌破它。N＝之後第幾根；「全部日子」＝每一根都算一次，當對照。
+        <p className="ta-crcap">{TF_ZH[tf] || tf}｜均線 {r.ns.join("/")}｜{tAt(l + 1)}～{tAt(r.t)} 全部已收完的 K。站上＝前一根收盤在①上緣（用前一根算出的這根門檻）以下、這根收盤站上它；跌破＝前一根在①下緣以上、這根跌破它。N＝之後第幾根；「{allW}」＝每一根都算一次，當對照。
           {nd ? "目前是「N 根內不重複計」：算進去的那次之後 N 根內又站上／跌破，不另算一次（N＝那一列的 5／10／20），每次的觀察期不重疊。" : "目前是「每次都算」：連續幾根反覆站上／跌破，每次都算一筆，觀察期會重疊。"}只統計歷史次數。</p>
         <b className="u">站上第①層之後</b>{tb(1)}
         <b className="d">跌破第①層之後</b>{tb(-1)}
       </details>
-      <p className="ta-crnote">假設從下一根起{per}收盤都一樣。③ 完全多頭排列＝收盤＞短均線＞中均線＞長均線，且三條都往上彎（跟「排」徽章同一個定義），空頭反過來；② 短、中均線交叉的價位；① 收在三個抵扣價最高那個以上＝三條全部上彎、最低那個以下＝全部下彎。往後數到短均線週期那一根，短均線裡全是同一價，③ 從那根起不成立、再下一根 ① 也不成立；算不出的根數線斷開。只用已收完的 K，只描述價位與排列條件。</p>
+      <p className="ta-crnote">假設從下一根起{per}收盤都一樣。③ 完全多頭排列＝收盤＞短均線＞中均線＞長均線，且三條都往上彎（跟「排」徽章同一個定義），空頭反過來；② 短、中均線交叉的價位；① 收盤高於三個抵扣價最高那個＝三條全部上彎、低於最低那個＝全部下彎；收盤剛好等於表上的價不算成立。往後數到短均線週期那一根，短均線裡全是同一價，③ 從那根起不成立、再下一根 ① 也不成立；算不出的根數線斷開。只用已收完的 K，只描述價位與排列條件。</p>
     </div>
   );
 }
