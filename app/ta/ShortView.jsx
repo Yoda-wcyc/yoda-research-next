@@ -332,7 +332,7 @@ export default function ShortView({ call, gate, SortTable }) {
         </>
       )}
 
-      <div className="ta-cap ta-sh-h2">接檢查表分批<span className="mut">{live ? "多空波段檢查表 " + live.day + " 收盤的狀態（每天更新）與回測分級" : "多空波段檢查表 " + CK_DATE + " 快照的狀態與回測分級" + (liveErr ? "（即時資料抓不到：" + liveErr + "）" : "")}；每一批要放多少自己填，本頁不判斷什麼時候買。</span></div>
+      <div className="ta-cap ta-sh-h2">接檢查表分批<span className="mut">{live ? "波段訊號檢查表 " + live.day + " 收盤的狀態（每天更新）與回測分級" : "波段訊號檢查表 " + CK_DATE + " 快照的狀態與回測分級" + (liveErr ? "（即時資料抓不到：" + liveErr + "）" : "")}；每一批要放多少自己填，本頁不判斷什麼時候買。</span></div>
       <SortTable className="ta-dt ta-sh-tbl ta-sh-ck" cols={colsC} rows={ckRows} rowKey={(c) => "c" + c.i} />
       <div className="ta-sh-sum">合計 <b className="mono">{usd(ckSum)}</b><span className={"mono" + (ckSum > cap ? " warn" : "")}>（占總資金 {cap > 0 ? ((ckSum / cap) * 100).toFixed(1) + "%" : "—"}）</span></div>
       <p className="ta-notes">金額只存在這台瀏覽器（重新整理還在）。狀態：{live ? <>亮＝{ckDate} 成立；亮過＝不成立但 14 天內成立過；未亮＝不成立；無法判斷＝當天缺資料。</> : <>亮＝{CK_DATE} 成立；接近／亮過＝差一點或最近出現過；未亮＝不成立。</>}</p>

@@ -68,8 +68,8 @@ export async function POST(req) {
     if (op !== 'page' && op !== 'ck') return R({ ok: false, reason: 'bad-input', error: 'op 要是 page 或 ck' }, 400);
 
     const d = await data();
-    if (!d) return R({ ok: false, reason: 'no-source', error: '資料不足：多空波段資料還沒上傳' }, 503);
-    if (d === 'updating') return R({ ok: false, reason: 'updating', error: '資料不足：多空波段資料更新中，稍後再試' }, 503);
+    if (!d) return R({ ok: false, reason: 'no-source', error: '資料不足：波段訊號資料還沒上傳' }, 503);
+    if (d === 'updating') return R({ ok: false, reason: 'updating', error: '資料不足：波段訊號資料更新中，稍後再試' }, 503);
     if (op === 'ck') return R({ ok: true, ...summary(d) });
     if (!C.page || C.d !== d) {
       const html = inject(SHELL, d);
@@ -80,7 +80,7 @@ export async function POST(req) {
   } catch (e) {
     // 服務掛掉（Blob／會員庫丟例外）一律寫「資料不足」，原始訊息只進 log
     console.error('ta-swing', e);
-    return R({ ok: false, reason: 'error', error: '資料不足：多空波段資料暫時讀不到，稍後再試' }, 503);
+    return R({ ok: false, reason: 'error', error: '資料不足：波段訊號資料暫時讀不到，稍後再試' }, 503);
   }
 }
 export async function GET() { return R({ ok: false, error: 'POST only' }, 405); }

@@ -2707,7 +2707,7 @@ export default function TaPage() {
               <button type="button" aria-pressed={view === "opt"} className={"ta-tab" + (view === "opt" ? " on" : "")}
                 onClick={() => pickView(view === "opt" ? "chart" : "opt")}>選擇權</button>
               <button type="button" aria-pressed={view === "swing"} className={"ta-tab" + (view === "swing" ? " on" : "")}
-                onClick={() => pickView(view === "swing" ? "chart" : "swing")}>多空波段</button>
+                onClick={() => pickView(view === "swing" ? "chart" : "swing")}>波段訊號</button>
             </div>
             {busy ? <span className="ta-kbd">計算中…</span> : null}
           </div>

@@ -25,7 +25,7 @@ function Frame({ html }) {
     new w.ResizeObserver(fit).observe(b);
     fit();
   };
-  return <iframe ref={ifr} className="ta-idxf ta-swf" title="多空波段" srcDoc={doc} onLoad={onLoad} />;
+  return <iframe ref={ifr} className="ta-idxf ta-swf" title="波段訊號" srcDoc={doc} onLoad={onLoad} />;
 }
 
 export default function SwingView({ call, gate }) {

@@ -1250,10 +1250,10 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(raw.includes('.ta-tabs:not([data-view="chart"])') || fs.readFileSync(path.join(ROOT, "app", "ta", "ta.css"), "utf8").includes('.ta-tabs:not([data-view="chart"])'), "非 K 線分頁時其他鈕不顯示選中（同指數位階）");
   });
 
-  await t("多空波段分頁（11-26）：「選擇權」右邊有「多空波段」鈕、readView 接受 swing、view===swing 才畫 SwingView（帶 call／gate）", async () => {
+  await t("波段訊號分頁（11-26，12-01 由「多空波段」改名）：「選擇權」右邊有「波段訊號」鈕、readView 接受 swing、view===swing 才畫 SwingView（帶 call／gate）", async () => {
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
     assert.ok(raw.includes('import SwingView from "./SwingView";'));
-    assert.ok(/>選擇權<\/button>\s*<button[^>]*aria-pressed={view === "swing"}[^>]*\s*onClick={\(\) => pickView\(view === "swing" \? "chart" : "swing"\)}>多空波段<\/button>/.test(raw), "「多空波段」緊接在「選擇權」右邊");
+    assert.ok(/>選擇權<\/button>\s*<button[^>]*aria-pressed={view === "swing"}[^>]*\s*onClick={\(\) => pickView\(view === "swing" \? "chart" : "swing"\)}>波段訊號<\/button>/.test(raw), "「波段訊號」緊接在「選擇權」右邊");
     assert.ok(/{view === "swing" \? \(\s*<div className="ta-pane">\s*<Boundary reset={view}><SwingView call={call} gate={gate} \/><\/Boundary>/.test(raw), "view===swing 才畫");
     const st = {}; globalThis.localStorage = { getItem: (k) => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: (k) => { delete st[k]; } };
     st.yoda_ta_view = "swing"; assert.strictEqual(P.readView(), "swing");
