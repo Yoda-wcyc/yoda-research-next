@@ -1870,7 +1870,7 @@ function IdxView({ x }) {
   };
   return (
     <div className="ta-idx">
-      <div className="ta-notes">內容同美股報告 {x.date} 第 02 章</div>
+      <div className="ta-notes">內容同美股報告 {x.date} 第 02 章（新一期美股報告發佈後才會更新）</div>
       <iframe ref={ifr} className="ta-idxf" title="指數位階" srcDoc={doc} onLoad={onLoad} />
     </div>
   );
@@ -1959,7 +1959,7 @@ function RsView({ rs, run, onCode, mk = "tw" }) {
               </div>
             ))}
           </div>
-          <div className="ta-notes ta-rs-foot">{M.note}資料到 {d.through}。</div>
+          <div className="ta-notes ta-rs-foot">{M.note}資料到 {d.through}（收盤後每日上傳一次）。</div>
         </>
       ) : !rs.error ? <div className="ta-ph">讀取中…</div> : null}
     </div>
@@ -2104,7 +2104,7 @@ function TtView({ x, mk = "tw", onCode }) {
           </div>
         )) : null}
       </div>
-      <div className="ta-notes ta-rs-foot">資料到 {isoD(x.day)}；母體＝{M.uni}；{TT_DEF}；{M.rs}。{sig ? "新進＝今天八條全部符合、前一個交易日沒有；跳出＝前一個交易日符合、今天不符合（原因＝今天沒過的條件）；天數＝連續符合的交易日數（≥＝往回算到資料起點）；符合以來 %／符合期間 %＝連續符合第一天收盤到今天收盤的還原報酬。" : ""}</div>
+      <div className="ta-notes ta-rs-foot">資料到 {isoD(x.day)}（收盤後每日上傳一次）；母體＝{M.uni}；{TT_DEF}；{M.rs}。{sig ? "新進＝今天八條全部符合、前一個交易日沒有；跳出＝前一個交易日符合、今天不符合（原因＝今天沒過的條件）；天數＝連續符合的交易日數（≥＝往回算到資料起點）；符合以來 %／符合期間 %＝連續符合第一天收盤到今天收盤的還原報酬。" : ""}</div>
     </div>
   );
 }
@@ -2246,6 +2246,17 @@ function OptView({ opt, run }) {
 }
 
 // ───────── 主頁 ─────────
+// 〔立刻更新〕（12-01 Yoda「一打開就要全部自動更新 還要新增一個[立刻更新]按鈕」）：每個分頁記上次抓好的時間；
+// 開頁＝每個分頁第一次打開都向伺服器重抓；分頁從背景切回來（或切回某分頁）距上次 ≥ 15 分鐘＝自動重抓那一頁
+const VIEWS = ["chart", "idx", "wave", "rs", "tt", "opt", "swing"];
+const STALE_MS = 15 * 60 * 1000;
+// 毫秒 → 台灣時間「HH:MM」（不是今天就加「MM-DD」）
+function hm(ms) {
+  if (!(ms > 0)) return "";
+  const f = (x) => new Date(x + 8 * 3600e3).toISOString();
+  const a = f(ms), now = f(Date.now());
+  return (a.slice(0, 10) === now.slice(0, 10) ? "" : a.slice(5, 10) + " ") + a.slice(11, 16);
+}
 async function post(url, body, token) {
   const headers = { "Content-Type": "application/json" };
   if (token) headers.Authorization = "Bearer " + token;
@@ -2311,6 +2322,11 @@ export default function TaPage() {
   const [rsMkt, setRsMkt] = useState(readRsMkt); // tw｜us，記在 localStorage
   const pickRsMkt = (k) => { setRsMkt(k); lsSet(RS_MKT_KEY, k); };
   const rsSeq = useRef({});
+  const rsBody = useRef({});                    // 市場 → 最後一次計算送的條件
+  const [rks, setRks] = useState({});           // 分頁 → 第幾次〔立刻更新〕（子元件換 key 重抓）
+  const [pid] = useState(() => String(Date.now()));   // 這次開頁的代號：子元件的分頁記憶體只認同一次開頁
+  const rkOf = (v) => pid + "." + (rks[v] || 0);
+  const [rfNote, setRfNote] = useState("");
   const [tt, setTt] = useState({});             // 趨勢樣板：市場 → {busy}｜{data}｜{error}；市場切換跟區間強弱共用 rsMkt
   const [opt, setOpt] = useState({});           // 選擇權：{sym, exp, busy, data（同商品換到期日時留著上一份）}｜{sym, exp, error}
   const optSeq = useRef(0);
@@ -2388,21 +2404,30 @@ export default function TaPage() {
     if (typeof s.token === "string" && s.token) { tok.current = s.token; lsSet(TOK_KEY, s.token); if (s.wm) setWm(s.wm); }
     return post(url, body, tok.current);
   }, []);
+  // 每個分頁各一個 call：記「抓取中幾支、上次抓好時間、上次失敗原因」（工具列〔立刻更新〕旁顯示、15 分鐘自動重抓用）
+  const [nt, setNt] = useState({});
+  const calls = useMemo(() => Object.fromEntries(VIEWS.map((v) => [v, async (url, body) => {
+    setNt((a) => ({ ...a, [v]: { ...a[v], n: ((a[v] && a[v].n) || 0) + 1 } }));
+    const j = await call(url, body);
+    setNt((a) => { const x = a[v] || {}; return { ...a, [v]: { n: Math.max(0, (x.n || 1) - 1), at: j.ok ? Date.now() : x.at, err: j.ok ? "" : j.error || "讀取失敗" } }; });
+    return j;
+  }])), [call]);
 
   // 查一個週期：快取有就用；同一個 sym|tf 正在抓就共用那一次（共振的背景 1H／4H 跟使用者點週期不重複打）
   const fly = useRef(new Map());
-  const fetchTf = useCallback((s, t) => {
+  // mode：省略＝頁面記憶體有就用；"net"＝不用頁面記憶體（伺服器 15 分鐘快取照吃）；"fresh"＝〔立刻更新〕連伺服器快取也跳過（伺服器限同一檔 60 秒一次）
+  const fetchTf = useCallback((s, t, mode) => {
     const ck = s + "|" + t;
-    if (cache.current.has(ck)) return Promise.resolve({ ok: true, data: cache.current.get(ck) });
+    if (!mode && cache.current.has(ck)) return Promise.resolve({ ok: true, data: cache.current.get(ck) });
     if (!fly.current.has(ck)) {
-      fly.current.set(ck, call("/api/ta-live", { symbol: s, tf: t }).then((j) => {
+      fly.current.set(ck, calls.chart("/api/ta-live", { symbol: s, tf: t, ...(mode === "fresh" ? { fresh: true } : {}) }).then((j) => {
         fly.current.delete(ck);
         if (j.ok) cache.current.set(ck, j.data);
         return j;
       }));
     }
     return fly.current.get(ck);
-  }, [call]);
+  }, [calls]);
 
   const load = useCallback(async (s, t) => {
     s = String(s || "").trim().toUpperCase();
@@ -2526,43 +2551,88 @@ export default function TaPage() {
     if (phase !== "app" || view !== "idx" || (idx && !idx.error)) return;
     let live = true;
     setIdx(null);
-    call("/api/ta-idx", {}).then((j) => {
+    calls.idx("/api/ta-idx", {}).then((j) => {
       if (!live || gate(j)) return;
       setIdx(j.ok ? { date: j.date, html: j.html } : { error: j.error || "讀取失敗" });
     });
     return () => { live = false; };
-  }, [phase, view, gate, call]);
+  }, [phase, view, gate, calls, rks.idx]);   // rks.idx：〔立刻更新〕清掉 idx 後再抓
 
   const runRs = useCallback(async (mk, body) => {   // 區間強弱：每按一次「計算」打一次；每個市場只收自己最後一次的回應
     const my = (rsSeq.current[mk] = (rsSeq.current[mk] || 0) + 1);
     const up = (fn) => setRs((a) => ({ ...a, [mk]: fn(a[mk]) }));
+    rsBody.current[mk] = body;   // 〔立刻更新〕用同一組起迄日／門檻重算
     up((o) => ({ ...(o || {}), busy: true, error: "" }));
-    const j = await call("/api/ta-rs", { ...body, market: mk });
+    const j = await calls.rs("/api/ta-rs", { ...body, market: mk });
     if (my !== rsSeq.current[mk]) return;
     if (gate(j)) { setRs({}); return; }   // 登入過期：清掉 busy，重新登入後 !rs[市場] 會自動重算
     up((o) => (j.ok ? { data: j, busy: false, error: "" } : { ...(o || {}), busy: false, error: j.error || "讀取失敗", range: j.range }));
-  }, [gate, call]);
+  }, [gate, calls]);
   useEffect(() => { if (phase === "app" && view === "rs" && !rs[rsMkt]) runRs(rsMkt, {}); }, [phase, view, rs, rsMkt, runRs]);   // 每個市場第一次打開＝近 1 月
   const rsCode = useCallback((c) => { pickView("chart"); load(c, "D"); }, [load]);
   useEffect(() => {   // 趨勢樣板：每個市場第一次打開抓一次（失敗按重試＝清掉該市場再抓）
     if (phase !== "app" || view !== "tt" || tt[rsMkt]) return;
     const mk = rsMkt;
     setTt((a) => ({ ...a, [mk]: { busy: true } }));
-    call("/api/ta-rs", { op: "tt", market: mk }).then((j) => {
+    calls.tt("/api/ta-rs", { op: "tt", market: mk }).then((j) => {
       if (gate(j)) { setTt({}); return; }
       setTt((a) => ({ ...a, [mk]: j.ok ? { data: j } : { error: j.error || "讀取失敗" } }));
     });
-  }, [phase, view, tt, rsMkt, gate, call]);
+  }, [phase, view, tt, rsMkt, gate, calls]);
   const runOpt = useCallback(async (s, e) => {   // 選擇權：只收最後一次的回應；商品選擇記在 localStorage
     const my = ++optSeq.current;
     lsSet(OPT_KEY, s);
     setOpt((o) => ({ sym: s, exp: e, busy: true, data: o.sym === s ? o.data : null }));
-    const j = await call("/api/ta-opt", e ? { symbol: s, expiry: e } : { symbol: s });
+    const j = await calls.opt("/api/ta-opt", e ? { symbol: s, expiry: e } : { symbol: s });
     if (my !== optSeq.current) return;
     if (gate(j)) { setOpt({}); return; }   // 重新登入後 !opt.sym 會自動再抓
     setOpt(j.ok ? { sym: s, exp: j.expiry, data: j } : { sym: s, exp: e, error: j.error || "讀取失敗" });
-  }, [gate, call]);
+  }, [gate, calls]);
   useEffect(() => { if (phase === "app" && view === "opt" && optSub === "calc" && !opt.sym) runOpt(readOptSym(), ""); }, [phase, view, optSub, opt.sym, runOpt]);
+  // 重抓目前分頁：force＝〔立刻更新〕（K 線跳過伺服器 15 分鐘快取）；自動（15 分鐘）不帶 force
+  const refresh = (v, force) => {
+    const bump = () => setRks((a) => ({ ...a, [v]: (a[v] || 0) + 1 }));
+    setRfNote("");
+    if (v === "chart") {
+      if (!sym) return;
+      const s = sym, t = tf, my = ++seq.current;
+      setBusy(true);
+      fetchTf(s, t, force ? "fresh" : "net").then((j) => {
+        if (my !== seq.current) return;
+        setBusy(false);
+        if (j.quota) setQuota(j.quota);
+        if (!j.ok) { gate(j); return; }   // 失敗：舊圖留著，原因顯示在〔立刻更新〕旁
+        for (const k of [...cache.current.keys()]) if (k !== s + "|" + t) cache.current.delete(k);   // 其他週期／代號下次點到再抓新的
+        setErr(null); setData(j.data);
+        if (force && j.cached) setRfNote("同一檔 60 秒內只重抓一次，這次沿用剛抓的");
+      });
+    } else if (v === "idx") { setIdx(null); bump(); }
+    else if (v === "rs") { if (rs[rsMkt]) runRs(rsMkt, rsBody.current[rsMkt] || {}); }
+    else if (v === "tt") setTt((a) => ({ ...a, [rsMkt]: undefined }));
+    else if (v === "opt" && optSub !== "short") { if (opt.sym) runOpt(opt.sym, opt.exp || ""); }
+    else bump();   // 波浪／波段訊號／作空試算：子元件換 key 重掛＝重抓
+  };
+  const rfRef = useRef(refresh); rfRef.current = refresh;
+  const ntRef = useRef(nt); ntRef.current = nt;
+  useEffect(() => {   // 切到這個分頁、或從背景切回來：上次抓好超過 15 分鐘就自動重抓（還沒抓過的由各分頁自己的「第一次打開」去抓）
+    if (phase !== "app") return undefined;
+    const f = () => {
+      const x = ntRef.current[view];
+      if (document.visibilityState === "visible" && x && x.at && !x.n && Date.now() - x.at >= STALE_MS) rfRef.current(view, false);
+    };
+    f();
+    document.addEventListener("visibilitychange", f);
+    return () => document.removeEventListener("visibilitychange", f);
+  }, [phase, view]);
+  const ns = nt[view] || {};
+  const rfBtn = (
+    <div className="ta-rf">
+      <button type="button" className="ta-tab ta-rfbtn" data-rf="" aria-label="立刻更新目前分頁的資料" title="重抓目前分頁的資料"
+        disabled={!!ns.n || (view === "chart" && !sym)} onClick={() => refresh(view, true)}>⟳ 立刻更新</button>
+      <span className={"ta-rfst" + (ns.err && !ns.n ? " warn" : "")} role="status" aria-live="polite"
+        title={ns.err && !ns.n ? ns.err : undefined}>{ns.n ? "更新中…" : ns.err ? "更新失敗：" + ns.err : ns.at ? "已更新 " + hm(ns.at) + (view === "chart" && rfNote ? "（" + rfNote + "）" : "") : ""}</span>
+    </div>
+  );
   const mktSeg = (
     <div className="ta-seg ta-rs-mkt" role="group" aria-label="市場">
       {RS_MKTS.map(([k, nm]) => <button key={k} type="button" aria-pressed={rsMkt === k} className={"ta-tab" + (rsMkt === k ? " on" : "")} onClick={() => pickRsMkt(k)}>{nm}</button>)}
@@ -2709,6 +2779,7 @@ export default function TaPage() {
               <button type="button" aria-pressed={view === "swing"} className={"ta-tab" + (view === "swing" ? " on" : "")}
                 onClick={() => pickView(view === "swing" ? "chart" : "swing")}>波段訊號</button>
             </div>
+            {rfBtn}
             {busy ? <span className="ta-kbd">計算中…</span> : null}
           </div>
           {/* 全螢幕中切到別的分頁／圖沒畫出來：離開鈕照樣看得到（CSS 退路沒有 Esc 的手機才不會卡住） */}
@@ -2722,7 +2793,7 @@ export default function TaPage() {
           ) : null}
           {view === "wave" ? (
             <div className="ta-pane">
-              <Boundary reset={view}><WaveView call={call} gate={gate} /></Boundary>
+              <Boundary reset={view}><WaveView key={rkOf("wave")} rk={rkOf("wave")} call={calls.wave} gate={gate} /></Boundary>
             </div>
           ) : null}
           {view === "rs" ? (
@@ -2750,13 +2821,13 @@ export default function TaPage() {
               <div className="ta-seg ta-opt-sub" role="group" aria-label="選擇權子分頁">
                 {OPT_SUBS.map(([k, nm]) => <button key={k} type="button" aria-pressed={optSub === k} className={"ta-tab" + (optSub === k ? " on" : "")} onClick={() => pickOptSub(k)} data-sub={k}>{nm}</button>)}
               </div>
-              {optSub === "short" ? <Boundary reset={optSub}><ShortView call={call} gate={gate} SortTable={SortTable} /></Boundary>
+              {optSub === "short" ? <Boundary reset={optSub}><ShortView key={rkOf("opt")} rk={rkOf("opt")} call={calls.opt} gate={gate} SortTable={SortTable} /></Boundary>
                 : <Boundary reset={opt}>{opt.sym ? <OptView opt={opt} run={runOpt} /> : <div className="ta-ph">讀取中…</div>}</Boundary>}
             </div>
           ) : null}
           {view === "swing" ? (
             <div className="ta-pane">
-              <Boundary reset={view}><SwingView call={call} gate={gate} /></Boundary>
+              <Boundary reset={view}><SwingView key={rkOf("swing")} call={calls.swing} gate={gate} /></Boundary>
             </div>
           ) : null}
           <div className="ta-pane" hidden={view !== "chart"}>
@@ -2774,6 +2845,7 @@ export default function TaPage() {
                   <h2><span className="mono">{symInfo.code || sym}</span>{titleName(symInfo, symInfo.code || sym, zh)}</h2>
                   <span className="ta-px mono">{fnum(lastB && lastB.c)} <span className={ud(chg)}>{fpct(chg)}</span></span>
                   <span className="ta-chip asof">{TF_ZH[d.tf]}・最後定案 {d.asof || "—"}</span>
+                  {d.fetched_at > 0 ? <span className="ta-chip" data-k="fetched" title="計算引擎向行情來源抓資料的時間（台灣時間）；盤中最多每 15 分鐘抓一次">{hm(d.fetched_at * 1000)} 抓取</span> : null}
                   {unfB ? <span className="ta-chip warn">{d.unfinished_label || "盤中未定"} {fnum(unfB.c)}</span> : null}
                   <span className="ta-chip" data-mkt={symInfo.market || ""}>{mktBadge(symInfo)}</span>
                   {symInfo.market === "fut" && typeof symInfo.contract === "string" && symInfo.contract ? <span className="ta-chip" title="連續月目前接的合約">連續月・{symInfo.contract}</span> : null}

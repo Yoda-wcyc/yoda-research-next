@@ -6,17 +6,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 //   iframe → 父頁 {type:'ta-wave-h', h}；父頁 → iframe {type:'ta-wave-theme', theme:'light'|'dark'}
 // props：call／gate＝page.jsx 的同名函式（need-login 換票重試、閘門處理）
 const isLight = () => document.documentElement.getAttribute("data-theme") === "light";
-let memo = null;   // shortcut: 抓到一次就留在這個分頁的記憶體，切回 K 線再切回來不重抓；要看新報告重新整理頁面
+let memo = null;   // {rk, date, html}：抓到一次就留著，切回 K 線再切回來不重抓；rk 換了（重新開頁、〔立刻更新〕）才重抓
 
-export default function WaveView({ call, gate }) {
-  const [x, setX] = useState(memo);
+export default function WaveView({ call, gate, rk = "" }) {
+  const [x, setX] = useState(() => (memo && memo.rk === rk ? memo : null));
   const ifr = useRef(null);
   useEffect(() => {
     if (x && !x.error) return;
     let live = true;
     call("/api/ta-wave", {}).then((j) => {
       if (!live || gate(j)) return;
-      if (j.ok) memo = { date: j.date, html: j.html };
+      if (j.ok) memo = { rk, date: j.date, html: j.html };
       setX(j.ok ? memo : { error: j.error || "讀取失敗" });
     });
     return () => { live = false; };
@@ -39,7 +39,7 @@ export default function WaveView({ call, gate }) {
   if (x.error) return <div className="ta-err"><span>{x.error}</span></div>;
   return (
     <div className="ta-idx">
-      <div className="ta-notes">內容同專題研究「波浪理論」{x.date} 會員版互動圖</div>
+      <div className="ta-notes">內容同專題研究「波浪理論」{x.date} 會員版互動圖（新一期報告發佈後才會更新）</div>
       <iframe ref={ifr} className="ta-idxf" title="波浪" sandbox="allow-scripts" srcDoc={doc} />
     </div>
   );

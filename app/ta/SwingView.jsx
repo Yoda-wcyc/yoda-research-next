@@ -43,7 +43,7 @@ export default function SwingView({ call, gate }) {
   if (x.error) return <div className="ta-err" role="alert"><span>{x.error}</span><button type="button" className="ta-btn" onClick={() => setX(null)}>重試</button></div>;
   return (
     <div className="ta-idx">
-      <div className="ta-notes">資料到 {x.through} 收盤</div>
+      <div className="ta-notes">資料到 {x.through} 收盤（美股報告做完後上傳）</div>
       <Frame html={x.html} />
     </div>
   );

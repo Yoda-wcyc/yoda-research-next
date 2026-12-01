@@ -1,4 +1,4 @@
-import { authOf, TA_GRACE_SEC, owners, store, todayTaipei, cleanSym, symKey, callEngine, renewTa, TFS, DAILY_MAX } from '../../../lib/ta-live';
+import { authOf, TA_GRACE_SEC, owners, store, todayTaipei, cleanSym, symKey, callEngine, freshOk, renewTa, TFS, DAILY_MAX } from '../../../lib/ta-live';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -8,7 +8,9 @@ export const maxDuration = 60;
 //
 //   POST  Authorization: Bearer <會員登入票>
 //     {action:'status'}            → {ok, owner, quota, wm, token?}   （頁面一進來先問：開通了沒、今天剩幾檔；token＝換發的 aud:'ta' 長效票）
-//     {symbol:'2330', tf:'D'}      → {ok, owner, quota, wm, data:<引擎回應>}
+//     {symbol:'2330', tf:'D', fresh?} → {ok, owner, quota, wm, cached, data:<引擎回應>}
+//       fresh:true＝〔立刻更新〕跳過伺服器 15 分鐘快取（同一會員同一檔 60 秒內只放行一次，其餘照吃快取、cached:true）；
+//       今天查過的代號再查（含 fresh）不另扣額度
 //   失敗 → {ok:false, reason, error, quota?}
 //     reason：need-login 401｜not-enabled 403｜bad-request 400｜quota-exceeded 429｜symbol-not-found 404/422｜coming-soon 422｜
 //             daily-only 422（台指期／費半期只有日K／週K，選 1H／4H 時；頁面自動改查日K）｜upstream 502｜error 500
@@ -57,12 +59,12 @@ export async function POST(req) {
       return R({ ok: false, reason: 'quota-exceeded', error: '今天的 ' + DAILY_MAX + ' 檔額度用完了（台灣時間午夜重算）；今天查過的代號仍可再看', quota: quota(used.length) }, 429);
     }
 
-    const { status, body: eb } = await callEngine(sym, tf);
+    const { status, body: eb, cached } = await callEngine(sym, tf, body.fresh === true && freshOk(sub, key));
     if (status === 200 && eb && eb.ok) {
       const k2 = symKey((eb.symbol && eb.symbol.yahoo) || sym);
       let n = used.length;
       if (!owner && !used.includes(k2)) { await st.add(sub, day, k2); n++; }
-      return R({ ok: true, owner, quota: quota(n), wm, data: eb });
+      return R({ ok: true, owner, quota: quota(n), wm, cached: !!cached, data: eb });
     }
     const msg = (eb && eb.error && eb.error.message) || '';
     if (status === 400 || status === 404 || status === 422) {   // 查無／不支援（指數、加密貨幣、資料太少）：不扣額度

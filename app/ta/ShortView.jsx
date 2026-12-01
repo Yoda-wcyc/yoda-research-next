@@ -26,7 +26,8 @@ const DEF = { cap: "1000000", bp: "5", rf: "4.0", ivA: "10", ivB: "25", nqiv: ""
 const DEF_DAYS = [182, 182, 91];
 let FORM0 = null;          // 切回原試算再切回來，輸入還在（這個分頁的記憶體）
 let IV_SEEDED = false;     // NQ／MNQ 估算 IV 已用 QQQ 價平 IV 預填過
-export const MEMO = {};    // 代號 → {base, by:{到期日: rows}}；shortcut: 抓到就留著，要新報價重新整理頁面
+export const MEMO = {};    // 代號 → {base, by:{到期日: rows}}；抓到就留著，rk 換了（重新開頁、〔立刻更新〕）才清掉重抓
+let MEMO_RK;
 
 function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
@@ -100,10 +101,13 @@ function stOf(c, day) {
   return c.last_on && Date.parse(day) - Date.parse(c.last_on) <= 14 * 864e5 ? 1 : 0;
 }
 
-export default function ShortView({ call, gate, SortTable }) {
+export default function ShortView({ call, gate, SortTable, rk }) {
   const [sym, setSymS] = useState(() => { const s = lsGet(SYM_KEY); return ORDER.includes(s) ? s : "QQQ"; });
   const [f, setF] = useState(() => FORM0 || DEF);
-  const [db, setDb] = useState(() => ({ ...MEMO }));
+  const [db, setDb] = useState(() => {
+    if (rk !== undefined && rk !== MEMO_RK) { for (const k of Object.keys(MEMO)) delete MEMO[k]; MEMO_RK = rk; }
+    return { ...MEMO };
+  });
   const [err, setErr] = useState({});          // 代號 → 錯誤字
   const [ckv, setCkv] = useState({});
   const [live, setLive] = useState(null);       // op:'ck' 結果；null＝讀取中或抓不到（用快照）

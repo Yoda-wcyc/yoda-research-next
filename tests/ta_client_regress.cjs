@@ -126,7 +126,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     .replace('"../../lib/ta-scenario"', JSON.stringify(path.join(ROOT, "lib", "ta-scenario.js").replace(/\\/g, "/")))
     .replace('"./WaveView"', JSON.stringify(path.join(ROOT, "app", "ta", "WaveView.jsx").replace(/\\/g, "/")))
     .replace('"./ShortView"', JSON.stringify(path.join(ROOT, "app", "ta", "ShortView.jsx").replace(/\\/g, "/")))
-    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readPo, ScBtns, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readB5, readC5, barEndTf, co5Live, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, TopVolume, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readSr, readKk, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules };\n";
+    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readPo, ScBtns, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readB5, readC5, barEndTf, co5Live, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, TopVolume, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readSr, readKk, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS };\n";
   const Mod = require("module");
   const libSrc = transformSync(fs.readFileSync(path.join(ROOT, "lib", "ta-trade.js"), "utf8"), opts).code;
   const lib = new Mod(path.join(ROOT, "lib", "ta-trade.js")); lib.paths = Mod._nodeModulePaths(ROOT); lib._compile(libSrc, lib.id);
@@ -706,7 +706,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
   await t("趨勢樣板（11-17）：分頁在區間強弱右邊、記得住；多空兩張表七欄可排序＋十列視窗、點代號回 K 線；折線紅多綠空；註腳只寫事實", async () => {
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
     assert.ok(/>區間強弱<\/button>\s*<button[^]*?pickView\(view === "tt" \? "chart" : "tt"\)}>趨勢樣板<\/button>/.test(raw), "分頁鈕「趨勢樣板」要緊接在「區間強弱」右邊");
-    assert.ok(raw.includes('call("/api/ta-rs", { op: "tt", market: mk })'), "要打 /api/ta-rs op:'tt' 帶 market");
+    assert.ok(raw.includes('calls.tt("/api/ta-rs", { op: "tt", market: mk })'), "要打 /api/ta-rs op:'tt' 帶 market");
     const st = {}; globalThis.localStorage = { getItem: (k) => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: (k) => { delete st[k]; } };
     st.yoda_ta_view = "tt"; assert.strictEqual(P.readView(), "tt");
     st.yoda_ta_view = "junk"; assert.strictEqual(P.readView(), "chart");
@@ -791,7 +791,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
   await t("選擇權（11-23）：分頁在趨勢樣板右邊、記得住；下拉 11 檔分組；買 Call 表七欄可排序、預設報酬 % 高到低、十列視窗；試算最多賺；守門字", async () => {
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
     assert.ok(/>趨勢樣板<\/button>\s*<button[^]*?pickView\(view === "opt" \? "chart" : "opt"\)}>選擇權<\/button>/.test(raw), "分頁鈕「選擇權」要緊接在「趨勢樣板」右邊");
-    assert.ok(raw.includes('call("/api/ta-opt", e ? { symbol: s, expiry: e } : { symbol: s })'), "要打 /api/ta-opt");
+    assert.ok(raw.includes('calls.opt("/api/ta-opt", e ? { symbol: s, expiry: e } : { symbol: s })'), "要打 /api/ta-opt");
     const st = {}; globalThis.localStorage = { getItem: (k) => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: (k) => { delete st[k]; } };
     st.yoda_ta_view = "opt"; assert.strictEqual(P.readView(), "opt");
     assert.strictEqual(P.readOptSym(), "QQQ"); st.yoda_ta_opt_sym = "NVDA"; assert.strictEqual(P.readOptSym(), "NVDA"); st.yoda_ta_opt_sym = "AMD"; assert.strictEqual(P.readOptSym(), "QQQ");
@@ -1243,7 +1243,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
     assert.ok(raw.includes('import WaveView from "./WaveView";'), "import WaveView");
     assert.ok(/pickView\(view === "idx" \? "chart" : "idx"\)}>指數位階<\/button>\s*<button[^>]*aria-pressed={view === "wave"}[^>]*\s*onClick={\(\) => pickView\(view === "wave" \? "chart" : "wave"\)}>波浪<\/button>\s*<button[^]*?>區間強弱</.test(raw), "「波浪」緊接在「指數位階」右邊、「區間強弱」左邊");
-    assert.ok(/{view === "wave" \? \(\s*<div className="ta-pane">\s*<Boundary reset={view}><WaveView call={call} gate={gate} \/><\/Boundary>/.test(raw), "view===wave 才畫，帶 call／gate");
+    assert.ok(/{view === "wave" \? \(\s*<div className="ta-pane">\s*<Boundary reset={view}><WaveView key={rkOf\("wave"\)} rk={rkOf\("wave"\)} call={calls\.wave} gate={gate} \/><\/Boundary>/.test(raw), "view===wave 才畫，帶 call／gate");
     const st = {}; globalThis.localStorage = { getItem: (k) => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: (k) => { delete st[k]; } };
     st.yoda_ta_view = "wave"; assert.strictEqual(P.readView(), "wave");
     st.yoda_ta_view = "waves"; assert.strictEqual(P.readView(), "chart");
@@ -1254,7 +1254,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
     assert.ok(raw.includes('import SwingView from "./SwingView";'));
     assert.ok(/>選擇權<\/button>\s*<button[^>]*aria-pressed={view === "swing"}[^>]*\s*onClick={\(\) => pickView\(view === "swing" \? "chart" : "swing"\)}>波段訊號<\/button>/.test(raw), "「波段訊號」緊接在「選擇權」右邊");
-    assert.ok(/{view === "swing" \? \(\s*<div className="ta-pane">\s*<Boundary reset={view}><SwingView call={call} gate={gate} \/><\/Boundary>/.test(raw), "view===swing 才畫");
+    assert.ok(/{view === "swing" \? \(\s*<div className="ta-pane">\s*<Boundary reset={view}><SwingView key={rkOf\("swing"\)} call={calls\.swing} gate={gate} \/><\/Boundary>/.test(raw), "view===swing 才畫");
     const st = {}; globalThis.localStorage = { getItem: (k) => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: (k) => { delete st[k]; } };
     st.yoda_ta_view = "swing"; assert.strictEqual(P.readView(), "swing");
   });
@@ -1294,6 +1294,57 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const r1 = { trades: [tr(-1, "2026-11-23 12:00")], open: { side: 1, entry_t: "2026-11-23 13:00" } }, r4 = { trades: [tr(-1, "2026-11-23 09:00")], open: { side: 1, entry_t: "2026-11-23 12:00" } };
     assert.ok(P.mtfBlink(r1, r4, "Asia/Taipei", "all", now), "測資 all 會閃");
     assert.strictEqual(P.mtfBlink(r1, r4, "Asia/Taipei", "none", now), null, "全關不閃");
+  });
+
+  // ---------- 〔立刻更新〕（12-01 Yoda「技術分析 網站 一打開就要全部自動更新 還要新增一個[立刻更新]按鈕」）----------
+  await t("立刻更新：工具列有鈕（aria-label、更新中…／已更新 HH:MM／更新失敗：原因），按下＝refresh(目前分頁, true)", async () => {
+    const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
+    assert.ok(/<button type="button" className="ta-tab ta-rfbtn" data-rf="" aria-label="立刻更新目前分頁的資料"[^>]*onClick=\{\(\) => refresh\(view, true\)\}>⟳ 立刻更新<\/button>/.test(raw), "鈕＋aria-label＋按下重抓目前分頁");
+    assert.ok(raw.includes('role="status" aria-live="polite"') && raw.includes('ns.n ? "更新中…" : ns.err ? "更新失敗：" + ns.err : ns.at ? "已更新 " + hm(ns.at)'), "狀態字");
+    const bar = raw.slice(raw.indexOf('<div className="ta-tabs" data-view={view}>'), raw.indexOf("{/* 全螢幕中切到別的分頁"));
+    assert.ok(bar.includes("{rfBtn}"), "鈕在工具列裡");
+    assert.deepStrictEqual(P.VIEWS, ["chart", "idx", "wave", "rs", "tt", "opt", "swing"], "七個分頁都記時間");
+    for (const v of P.VIEWS) if (v !== "chart") assert.ok(raw.includes("calls." + v + "(") || raw.includes("call={calls." + v + "}"), v + " 走 calls." + v + "（記更新時間）");
+    assert.ok(raw.includes('calls.chart("/api/ta-live", { symbol: s, tf: t, ...(mode === "fresh" ? { fresh: true } : {}) })'), "K 線立刻更新帶 fresh:true");
+    const rf = raw.slice(raw.indexOf("const refresh = (v, force) =>"), raw.indexOf("const rfRef = useRef(refresh)"));
+    assert.ok(rf.includes('fetchTf(s, t, force ? "fresh" : "net")'), "K 線：按鈕跳過伺服器快取；自動重抓只跳過頁面記憶體");
+    assert.ok(rf.includes("if (!j.ok) { gate(j); return; }"), "K 線重抓失敗：舊圖留著（不 setData(null)）");
+    assert.ok(rf.includes("runRs(rsMkt, rsBody.current[rsMkt] || {})"), "區間強弱：用同一組條件重算");
+    assert.ok(rf.includes("setTt((a) => ({ ...a, [rsMkt]: undefined }))") && rf.includes("runOpt(opt.sym, opt.exp") && rf.includes("setIdx(null); bump();") && rf.includes("else bump();"), "其他分頁都會重抓");
+  });
+  await t("立刻更新：開頁就向伺服器抓（no-store、子分頁記憶體只認這次開頁）；切回來距上次 ≥ 15 分鐘自動重抓目前分頁", async () => {
+    const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
+    assert.ok(/fetch\(url, \{ method: "POST", headers, body: JSON\.stringify\(body\), cache: "no-store" \}\)/.test(raw), "瀏覽器不吃 fetch 快取");
+    assert.strictEqual(P.STALE_MS, 15 * 60 * 1000);
+    const ef = raw.slice(raw.indexOf("const ntRef = useRef(nt)"), raw.indexOf("const ns = nt[view] || {};"));
+    assert.ok(ef.includes('document.addEventListener("visibilitychange", f)') && ef.includes("Date.now() - x.at >= STALE_MS) rfRef.current(view, false)") && ef.includes("}, [phase, view]);"), "背景切回／切分頁 15 分鐘自動重抓（不帶 force）");
+    assert.ok(raw.includes("const [pid] = useState(() => String(Date.now()));") && raw.includes('<WaveView key={rkOf("wave")} rk={rkOf("wave")}') && raw.includes('<ShortView key={rkOf("opt")} rk={rkOf("opt")}') && raw.includes('<SwingView key={rkOf("swing")}'), "子分頁帶這次開頁＋第幾次更新");
+    const wv = fs.readFileSync(path.join(ROOT, "app", "ta", "WaveView.jsx"), "utf8");
+    assert.ok(wv.includes("useState(() => (memo && memo.rk === rk ? memo : null))") && wv.includes("memo = { rk, date: j.date, html: j.html }"), "波浪：rk 不同就重抓");
+    // 作空試算：MEMO 只認同一個 rk（render 時就清，SSR 驗得到）
+    global.React = React;   // ShortView 用 classic JSX 轉譯（這裡沒幫它補 require("react")）
+    const SV = shMod.exports, sv = (rk) => renderToString(React.createElement(SV.default, { call: () => new Promise(() => {}), gate: () => false, SortTable: () => null, rk }));
+    SV.MEMO.ZZZ = { base: { x: 1 } }; sv("p1.0");
+    assert.ok(!SV.MEMO.ZZZ, "新的開頁／更新：舊報價清掉");
+    SV.MEMO.ZZZ = { base: { x: 1 } }; sv("p1.0");
+    assert.ok(SV.MEMO.ZZZ, "同一個 rk（切子分頁再回來）：留著不重抓");
+    sv(undefined); assert.ok(SV.MEMO.ZZZ, "沒給 rk（舊呼叫法）不清");
+    delete SV.MEMO.ZZZ; delete global.React;
+  });
+  await t("立刻更新：hm＝台灣時間 HH:MM（不是今天加 MM-DD）；K 線標題列有「HH:MM 抓取」；每個分頁寫資料到哪天／多久更新；手機寬不撐寬", async () => {
+    const realNow = Date.now;
+    try {
+      Date.now = () => Date.UTC(2026, 11, 1, 2, 0);   // 台灣 12-01 10:00
+      assert.strictEqual(P.hm(Date.UTC(2026, 11, 1, 1, 5)), "09:05");
+      assert.strictEqual(P.hm(Date.UTC(2026, 10, 30, 13, 30)), "11-30 21:30");
+      assert.strictEqual(P.hm(0), ""); assert.strictEqual(P.hm(undefined), "");
+    } finally { Date.now = realNow; }
+    const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
+    assert.ok(raw.includes('{d.fetched_at > 0 ? <span className="ta-chip" data-k="fetched"') && raw.includes("{hm(d.fetched_at * 1000)} 抓取</span>"), "K 線：引擎抓資料時間");
+    assert.ok(raw.includes("第 02 章（新一期美股報告發佈後才會更新）") && raw.includes("資料到 {d.through}（收盤後每日上傳一次）") && raw.includes("資料到 {isoD(x.day)}（收盤後每日上傳一次）") && raw.includes("CBOE 延遲報價（約 15 分鐘）"), "指數位階／區間強弱／趨勢樣板／選擇權");
+    assert.ok(fs.readFileSync(path.join(ROOT, "app", "ta", "WaveView.jsx"), "utf8").includes("（新一期報告發佈後才會更新）") && fs.readFileSync(path.join(ROOT, "app", "ta", "SwingView.jsx"), "utf8").includes("資料到 {x.through} 收盤（美股報告做完後上傳）"), "波浪／波段訊號");
+    const css = fs.readFileSync(path.join(ROOT, "app", "ta", "ta.css"), "utf8"), mob = css.slice(css.lastIndexOf("@media (max-width:760px)"));
+    assert.ok(/\.ta-rf\{[^}]*margin-left:0;flex-wrap:wrap;max-width:100%\}/.test(mob) && /\.ta-rfst\{white-space:normal;max-width:100%\}/.test(mob), "手機寬換行、不撐出水平捲動");
   });
 
   console.log(fails ? "FAILED " + fails : "all passed");
