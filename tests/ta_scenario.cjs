@@ -457,5 +457,32 @@ t("用字：劇本名稱、條件、價位由來、算不出的原因不寫機�
   for (const w of ["建議", "應該", "最佳", "推薦", "機率", "%的", "停利", "2R", "加碼", "出一半", "保本"]) assert.ok(!txt.includes(w), w);
 });
 
+// 抵扣價（Yoda 11-30）：SMA N、最後一根 t → 抵扣 K＝t−N+1、價＝那根收盤；不足 N 根不給、EMA 回空、同一根合併
+t("抵扣價 deductionPoints：N=5/20/60 的索引與價格（2330 日K）、跟 SMA 遞推一致", () => {
+  const n = TW.length, r = S.deductionPoints(TW, [5, 20, 60], "sma");
+  assert.deepStrictEqual(r.map((x) => [x.i, x.ns]), [[n - 60, [60]], [n - 20, [20]], [n - 5, [5]]]);
+  for (const x of r) assert.strictEqual(x.c, TW[x.i].c);
+  // 驗定義：SMA(t+1) − SMA(t) ＝ (新收盤 − 抵扣價) / N → 下一根收盤高於抵扣價，均線上彎
+  const nxt = 999999, ext = TW.concat([{ ...TW[n - 1], c: nxt }]);
+  for (const x of r) { const N = x.ns[0], m = TT.smaSeq(ext.map((b) => b.c), N); assert.ok(Math.abs((m[n] - m[n - 1]) - (nxt - x.c) / N) < 1e-6 * nxt, "N=" + N); }
+});
+t("抵扣價：資料不足 N 根不給、剛好 N 根給第 0 根；EMA／其他類型回空；壞輸入回空", () => {
+  const b = TW.slice(0, 20);
+  assert.deepStrictEqual(S.deductionPoints(b, [5, 20, 60], "sma").map((x) => [x.i, x.ns]), [[0, [20]], [15, [5]]]);
+  assert.deepStrictEqual(S.deductionPoints(TW, [5, 20, 60], "ema"), []);
+  assert.deepStrictEqual(S.deductionPoints(null, [5], "sma"), []);
+  assert.deepStrictEqual(S.deductionPoints([], [5], "sma"), []);
+});
+t("抵扣價：兩條均線扣同一根 → 合併一筆、週期由小到大；不改輸入、跟劇本方向無關（不吃 dir）", () => {
+  const b = NQ.slice(0, 100), snap = JSON.stringify(b);
+  const r = S.deductionPoints(b, [34, 13, 34], "sma");
+  assert.deepStrictEqual(r.map((x) => [x.i, x.ns]), [[66, [34]], [87, [13]]]);
+  const m = S.deductionPoints(b, [13, 13, 60], "sma");
+  assert.deepStrictEqual(m.map((x) => [x.i, x.ns]), [[40, [60]], [87, [13]]], "重複週期只寫一次");
+  const fake = [{ c: 1 }, { c: 2 }, { c: 3 }];
+  assert.deepStrictEqual(S.deductionPoints(fake, [2, 2], "sma"), [{ i: 1, c: 2, ns: [2] }]);
+  assert.strictEqual(JSON.stringify(b), snap, "不改輸入");
+});
+
 console.log(fails ? "FAILED " + fails : "all passed");
 process.exit(fails ? 1 : 0);

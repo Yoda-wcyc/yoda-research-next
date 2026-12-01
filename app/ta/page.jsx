@@ -7,7 +7,7 @@ import { OPT_GROUPS, optSym, dte, fmtTs, candidates, cost as optCost, pnl as opt
 import WaveView from "./WaveView";
 import ShortView from "./ShortView";
 import SwingView from "./SwingView";
-import { scenarios, US_EARLY } from "../../lib/ta-scenario";
+import { scenarios, US_EARLY, deductionPoints } from "../../lib/ta-scenario";
 
 // 會員技術分析（獨立網站版·2026-11-08 Yoda 定）
 //
@@ -36,6 +36,8 @@ import { scenarios, US_EARLY } from "../../lib/ta-scenario";
 //           後成立那根收完起 8 小時（現在時鐘）自動停、點過就停（localStorage yoda_ta_b5co_gone）；減少動態＝不閃、改粗外框
 //   劇本（11-24）：工具列「空轉多劇本」「多轉空劇本」一次只開一顆、再按收起（不記 localStorage）；週K 停用。按下才算（lib/ta-scenario.js，結果 memo），
 //           圖右邊接半透明示意 K＋「今天」線＋四個子分頁（可能性高→低）＋圖下點位表與價位由來；示意 K 只上圖，不進回測、訊號、五階段、共振
+//   抵扣價（11-30 Yoda）：劇本（任一顆）開著才畫；交易的三條 SMA 各在「下一根要扣掉的那根」實際 K 收盤畫黃色圓點＋週期（同一根合併「13／34」），
+//           滑過看白話說明；算法 lib/ta-scenario.js deductionPoints；可見區間外不畫；EMA 沒有抵扣價 → 圖下一行小字
 // 資料全部來自 Python 計算引擎（ta-engine，契約見 docs/ta-engine-contract.md）；最後一根盤中未定只上圖，不進訊號與回測。
 
 const TOK_KEY = "yoda_ta_jwt";
@@ -369,7 +371,7 @@ function keyKAll(full, nf) {
 // KH＝KChart 的 T+PH+GP+VH+B（全螢幕時用它和容器寬高反推 viewBox 寬）
 const KW = 1000, KH = 526, KL = 62, KR = 178, ZOOM_MIN = 10;
 
-function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, top, rolls, brush, srOn = true, kk = null, f5 = null, onCo5 = null, sc = null, w = KW }) {
+function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, top, rolls, brush, srOn = true, kk = null, f5 = null, onCo5 = null, sc = null, dd = null, w = KW }) {
   const ch = d.chart || {};
   const bars = full.bars.slice(a, b), n = bars.length;
   if (n < 2) return <div className="ta-nochart">沒有 K 線資料</div>;
@@ -594,6 +596,26 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, top, rolls, bru
   smas.forEach(([m, arr], k) => poly(arr, m.toLowerCase(), MA_COL[k], 1.6, true));
   if (yrOn) poly(yr, yrW ? "sma52" : "sma240", YR_COL, 1.2, true, "yr");
   poly(sc && ch.exit_line ? ch.exit_line.slice(0, sc.at) : ch.exit_line, "exit_ma", EMA_COL, 1, false);   // 出場線是引擎算的（實際 K），不畫進示意段
+  // 抵扣價（11-30）：dd＝ChartArea 算好的 deductionPoints（只有劇本開著才給）；黃點畫在那根實際 K 的收盤、壓在 K 棒與均線上面，旁邊寫週期；
+  // 佔位先記進 placed（後面進出場等記號的字避開它）；點本身最後才畫（跟 ✕ 同價也看得到），感應區只比點大一點，旁邊記號照樣滑得到；可見區間外不畫
+  const ddEls = [];
+  for (const q of dd || []) {
+    if (q.i < a || q.i >= b) continue;
+    const x = X(q.i - a), y = Y(q.c), s = q.ns.join("／"), w = tw(s) * 0.88, px = fpx(q.c);
+    const info = { title: "均線抵扣價 " + px, sub: String(full.bars[q.i].t) + " 這根的收盤", cls: "dd",
+      rows: q.ns.map((n) => [n + " 均線", "抵扣價 " + px + "（下一根扣掉這根；下一根收盤高於 " + px + "，均線上彎）"]) };
+    const show = (pin) => (e) => { if (pin) e.stopPropagation(); onTip && onTip("dd", info, e, pin); };
+    const bx = ([lx, ly, an]) => { const x0 = an === "start" ? lx : an === "end" ? lx - w : lx - w / 2; return [x0, ly - 10, x0 + w, ly + 2]; };
+    const cands = [[x + 7, y + 4, "start"], [x - 7, y + 4, "end"], [x, y - 8, "middle"], [x, y + 15, "middle"]];
+    const [lx, ly, an] = cands.find((c) => !busyAt(bx(c))) || cands[0];
+    placed.push([x - 5, y - 5, x + 5, y + 5], bx([lx, ly, an]));
+    ddEls.push(<g key={"dd" + q.i} className="dd-dot mk-hit" data-tip="dd" data-i={q.i} data-ns={q.ns.join()} data-p={q.c} onMouseEnter={show(false)} onMouseLeave={() => onTip && onTip(null)}
+      onClick={show(true)} onFocus={show(false)} onBlur={() => onTip && onTip(null)} tabIndex={0} role="button" aria-label={s + " 均線抵扣價 " + px}>
+      <circle cx={x} cy={y} r="6" fill="transparent" />
+      <circle className="dd-c" cx={x} cy={y} r="4.2" fill="#ffd21f" stroke="#0b0f15" strokeWidth="1.4" />
+      <text className="dd-t" x={lx} y={ly} textAnchor={an}>{s}</text>
+    </g>);
+  }
   // 支撐（白實線）／壓力（白虛線）
   const lab = [];   // {y, t, col, nt}
   srl.forEach(([x, side]) => {
@@ -899,7 +921,7 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, top, rolls, bru
     const f = (dd - 8) / dd;
     leads.push(<line key={"ld" + leads.length} className="mk-lead" x1={px} y1={py} x2={px + (mx - px) * f} y2={py + (my - py) * f} stroke={col} strokeWidth="1" />);
   }
-  els.push(...kkEls, ...rkEls, ...islEls, ...unfEls, ...leads, ...tlab, ...f5Late, ...f5Els, ...scEls);  // 右側標籤避讓（由上到下排、不重疊、不超出價格區）；圖外的價位貼邊、加 ↑／↓
+  els.push(...kkEls, ...rkEls, ...islEls, ...unfEls, ...leads, ...tlab, ...f5Late, ...f5Els, ...scEls, ...ddEls);  // 右側標籤避讓（由上到下排、不重疊、不超出價格區）；圖外的價位貼邊、加 ↑／↓
   for (const z of lab) {
     if (z.y < T) { z.y = T; z.t = "↑" + z.t; }
     else if (z.y > T + PH) { z.y = T + PH; z.t = "↓" + z.t; }
@@ -1126,6 +1148,8 @@ function ChartArea({ d, p = DEF_P, srOn, kkOn = true, b5On = false, c5On = false
   const scK = !scr ? 0 : scPick[0] === scr ? scPick[1] : Math.max(0, scr.list.findIndex(Boolean));
   const setScK = (i) => setScPick([scr, i]);
   const cur = scr ? scr.list[scK] : null;
+  // 抵扣價（11-30）：劇本開著才算，只用已收完的實際 K；跟方向、子分頁無關
+  const dd = useMemo(() => (scr ? deductionPoints(full.bars.slice(0, nf), p.ma_n, p.ma) : null), [!!scr, full, nf, p.ma, p.ma_n.join()]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [po, setPo] = useState(readPo);
   const pickPo = () => { setPo(!po); lsSet(PO_KEY, po ? "0" : "1"); };
   const fullX = useMemo(() => {
@@ -1280,22 +1304,23 @@ function ChartArea({ d, p = DEF_P, srOn, kkOn = true, b5On = false, c5On = false
   }, [tip]);
   const trd = d.trade || {};
   useEffect(() => setTip(null), [d.trade]);   // 參數一改、交易就換了，舊的說明作廢
-  const info = !tip ? null : tip.kind === "s5" || tip.kind === "sc" ? tip.t : trd.ctx && trd.p ? (tip.kind === "entry" ? explainEntry(trd, trd.p, tip.t) : explainExit(trd, trd.p, tip.t)) : null;
+  const info = !tip ? null : tip.kind === "s5" || tip.kind === "sc" || tip.kind === "dd" ? tip.t : trd.ctx && trd.p ? (tip.kind === "entry" ? explainEntry(trd, trd.p, tip.t) : explainExit(trd, trd.p, tip.t)) : null;
   return (
     <>
       <ScTabs scr={scr} k={scK} onPick={setScK} po={po} onPo={pickPo} fsBtn={fsBtn} />
       <div ref={kref} className={"ta-kwrap" + (fine ? " fine" : "")} onPointerDown={kDown} onPointerMove={kMove} onPointerUp={kUp} onPointerCancel={kUp}
         onClickCapture={(e) => { if (ate.current) { ate.current = false; e.stopPropagation(); } }} onDoubleClick={fine ? reset : undefined}>
         <KChart d={d} full={fullX} smas={smas} yr={yr} a={a} b={b} onTip={onTip} gaps={cur ? gapsAll.filter((x) => x.i < nf) : gapsAll} islands={cur ? islAll.filter((x) => x.i1 < nf) : islAll}
-          top={top} rolls={rollsAll} brush={brush} srOn={srOn} kk={kk} f5={f5b} onCo5={onCo5} sc={cur ? { at: nf, dir: scr.dir, name: cur.name, plan: po ? [] : cur.plan } : null} w={kw} />
+          top={top} rolls={rollsAll} brush={brush} srOn={srOn} kk={kk} f5={f5b} onCo5={onCo5} sc={cur ? { at: nf, dir: scr.dir, name: cur.name, plan: po ? [] : cur.plan } : null} dd={dd} w={kw} />
         {fine && (a !== def0 || b !== NX) ? <button type="button" className="ta-kreset" onPointerDown={(e) => e.stopPropagation()} onClick={reset}>重設</button> : null}
       </div>
       {cur ? <div className="ta-scfoot">示意，不是預測</div> : null}
+      {scr && p.ma !== "sma" ? <div className="ta-scfoot" data-ddnote="">EMA 沒有抵扣價（改 SMA 才會顯示）</div> : null}
       {NX > NAV_MIN ? <RangeNav bars={fullX.bars} a={a} b={b} onChange={setR} /> : null}
       {scr && !po ? <ScPlan scr={scr} cur={cur} no={scr.nos && scr.nos[scK]} /> : null}
       <BlockTabs d={d} view={view} />
       {info ? (
-        <div ref={box} className={"ta-tipbox " + (tip.kind === "s5" ? "s5t-" + info.cls : tip.kind === "sc" ? info.cls : tip.t.side === 1 ? "long" : "short")} role="tooltip" style={{ left: 0, top: 0, visibility: "hidden" }}>
+        <div ref={box} className={"ta-tipbox " + (tip.kind === "s5" ? "s5t-" + info.cls : tip.kind === "sc" || tip.kind === "dd" ? info.cls : tip.t.side === 1 ? "long" : "short")} role="tooltip" style={{ left: 0, top: 0, visibility: "hidden" }}>
           <div className="tt">{info.title}{tip.kind === "entry" && trd.open && trd.open.entry_i === tip.t.entry_i ? <span className="hold">持倉中</span>
             : tip.kind === "s5" && info.status ? <span className="hold">{info.status}</span> : null}</div>
           <div className="ts">{info.sub}</div>

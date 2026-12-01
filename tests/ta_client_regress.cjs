@@ -1083,6 +1083,41 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const srcCA = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
     assert.ok(/const gone = rng\[0\] > NX - 2;\s*const b = gone \? NX : Math\.min\(rng\[1\], NX\), a = gone \? def0 :/.test(srcCA), "收起劇本後區間回預設");
   });
+  await t("抵扣價（11-30 Yoda）：劇本開著（空轉多、多轉空都一樣）才在三條 SMA 的抵扣 K 收盤畫黃點＋週期；關劇本不畫；EMA 不畫、圖下一行小字；可見區間外不畫；滑過說明白話", async () => {
+    const fx = JSON.parse(fs.readFileSync(path.join(ROOT, "tests", "ta_5stage_nq4h.json"), "utf8"));
+    const B = fx.bars, n = B.length, col = (j) => B.map((x) => x[j]);
+    const d = { tf: "4H", symbol: { yahoo: "NQ=F", code: "NQ1!", market: "fut", timezone: "America/New_York" }, bars_completed: n,
+      history: { t: col(0), o: col(1), h: col(2), l: col(3), c: col(4), v: col(5) }, chart: { bars: B.slice(-120).map((x) => ({ t: x[0], o: x[1], h: x[2], l: x[3], c: x[4], v: x[5] })) } };
+    const ca = (sc, p) => renderToString(React.createElement(P.ChartArea, { d, p, srOn: false, kkOn: false, sc })).replace(/<!-- -->/g, "");
+    const sma = lib3.normParams({ ma: "sma", ma_n: [8, 13, 34] }).p, ema = lib3.normParams({ ma: "ema", ma_n: [8, 13, 34] }).p;
+    const dots = (h) => [...h.matchAll(/<g class="dd-dot mk-hit" data-tip="dd" data-i="(\d+)" data-ns="([\d,]+)" data-p="([\d.]+)"/g)].map((m) => [+m[1], m[2], +m[3]]);
+    assert.deepStrictEqual(dots(ca(null, sma)), [], "劇本關：不畫");
+    const want = [[n - 34, "34", B[n - 34][4]], [n - 13, "13", B[n - 13][4]], [n - 8, "8", B[n - 8][4]]];
+    const up = ca("up", sma), dn = ca("dn", sma);
+    assert.deepStrictEqual(dots(up), want, "空轉多：三條 SMA 各一點，在抵扣 K 收盤");
+    assert.deepStrictEqual(dots(dn), want, "多轉空：同一組");
+    assert.ok(/<circle class="dd-c"[^>]*fill="#ffd21f" stroke="#0b0f15"/.test(up) && /<text class="dd-t"[^>]*>34<\/text>/.test(up), "黃點＋深色描邊＋週期小字");
+    assert.ok(!up.includes("EMA 沒有抵扣價"), "SMA 不寫 EMA 那行");
+    const he = ca("up", ema);
+    assert.deepStrictEqual(dots(he), [], "EMA：不畫");
+    assert.strictEqual((he.match(/<div class="ta-scfoot" data-ddnote="">EMA 沒有抵扣價（改 SMA 才會顯示）<\/div>/g) || []).length, 1, "EMA：圖下一行小字");
+    assert.ok(!ca(null, ema).includes("EMA 沒有抵扣價"), "劇本關：EMA 那行也不寫");
+    // 可見區間外不畫（KChart 直接給 a：從 n-20 起，只剩 8、13 兩點）
+    const full = P.fullSeries(d), dd = scLib.exports.deductionPoints(full.bars, [8, 13, 34], "sma");
+    const kc = renderToString(React.createElement(P.KChart, { d, full, smas: [], yr: null, a: n - 20, b: n, srOn: false, dd })).replace(/<!-- -->/g, "");
+    assert.deepStrictEqual(dots(kc).map((x) => x[1]), ["13", "8"], "34 那根在可見範圍外");
+    // 合併：同一根 → 一個點、小字「13／34」；滑過說明每條一行
+    let tip = null;
+    const mg = [{ i: n - 13, c: B[n - 13][4], ns: [13, 34] }];
+    const el = P.KChart({ d, full, smas: [], yr: null, a: n - 60, b: n, srOn: false, dd: mg, onTip: (k, t) => { tip = [k, t]; } });
+    const find = (x) => (!x || typeof x !== "object" ? null : x.props && x.props.className === "dd-dot mk-hit" ? x : [].concat(x.props ? x.props.children : x).reduce((r, c) => r || find(c), null));
+    const g = find(el);
+    assert.ok(g && renderToString(g).includes(">13／34</text>"), "合併小字");
+    g.props.onMouseEnter({ clientX: 1, clientY: 1 });
+    assert.strictEqual(tip[0], "dd"); assert.strictEqual(tip[1].rows.length, 2);
+    const px = lib3.fpx(B[n - 13][4]);
+    assert.deepStrictEqual(tip[1].rows[1], ["34 均線", "抵扣價 " + px + "（下一根扣掉這根；下一根收盤高於 " + px + "，均線上彎）"]);
+  });
   await t("劇本點位一個數字（11-24）：同一點的價位虛線、右側標籤、點位表都是成交價；觸發價寫在條件欄（NQ 4H 兩個方向，進場成交價≠觸發價）", async () => {
     const fx = JSON.parse(fs.readFileSync(path.join(ROOT, "tests", "ta_5stage_nq4h.json"), "utf8"));
     // 11-24 稽核加距離上限後 NQ 4H 多轉空四條都算不出：多轉空改用上下翻轉的 NQ（＝原資料空轉多的鏡像，四條照樣有）
