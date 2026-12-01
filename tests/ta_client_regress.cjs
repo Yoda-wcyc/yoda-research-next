@@ -1410,12 +1410,18 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     // 12-01 Yoda：未來區最多佔繪圖區寬 25%（長組 20/60/120 要 59 根）；放不下的後幾根不畫、字樣寫「後 M 根未畫」；右軸「下一根」照標；摘要表照算
     const pw = 1000 - 62 - 178, zw = (h) => { const m = h.match(/<rect class="cr-zone" x="([\d.]+)" y="[\d.]+" width="([\d.]+)"/); return m ? +m[2] : null; };
     const pL = lib3.normParams({ ma: "sma", ma_n: [20, 60, 120] }).p, rL = crLib.exports.crit(C, n - 2, [20, 60, 120]);
-    const lg = ca({ d, p: pL, crOn: true }), F = rL.ks.length, hid = +(lg.match(/data-hid="(\d+)"/) || [])[1];
-    assert.ok(F > 40 && zw(lg) <= pw * 0.25 + 0.5 && zw(lg) >= pw * 0.2, "長組未來區 ≤ 25% 寬：" + zw(lg) + "/" + pw);
+    // 審查修正：未來區只留到已開的層最後有值的那根（② 預設關 → 長組只到 ③① 的最後一根，不必截）
+    const lastOf = (ks) => Math.max(...rL.ks.filter((q) => ks.some((k) => q[k] != null)).map((q) => q.k));
+    const F13 = lastOf(["U", "D", "U1", "D1"]), F = lastOf(["U", "D", "U1", "D1", "X2"]);
+    const l0 = ca({ d, p: pL, crOn: true });
+    assert.ok(F > 40 && F13 < F && l0.includes("未來 " + F13 + " 根") && !/data-hid="[1-9]/.test(l0) && zw(l0) < pw * 0.2, "② 關：未來區只到第 " + F13 + " 根、不截：" + zw(l0) + "/" + pw);
+    const lg = ca({ d, p: pL, crOn: true, cr2: true }), hid = +(lg.match(/data-hid="(\d+)"/) || [])[1];
+    assert.ok(zw(lg) <= pw * 0.25 + 0.5, "② 開：長組未來區 ≤ 25% 寬：" + zw(lg) + "/" + pw);
     assert.ok(hid > 0 && (lg.includes("未來 " + F + " 根（後 " + hid + " 根未畫）") || lg.includes(">後 " + hid + " 根未畫</text>")), "截掉的根數寫出來");
     assert.ok(lg.includes(lib3.fpx(rL.ks[0].U1)) && lg.includes("data-crpanel"), "右軸「下一根」照標、摘要表照算");
     assert.ok(zw(on) <= pw * 0.25 + 0.5 && !/data-hid="[1-9]/.test(on), "短組放得下：全畫、不寫未畫");
-    assert.ok(raw.includes("Math.floor((b - a - 4 * (NX - nf)) / 3)"), "上限公式");
+    const scl = ca({ d, p: pL, crOn: true, cr2: true, sc: "up" }), sh = +(scl.match(/data-hid="(\d+)"/) || [])[1];
+    assert.ok(sh > 0 && scl.includes(">臨界線後 " + sh + " 根未畫</text>"), "劇本開著被截：示意區底部寫幾根沒畫");
     const cssRaw = fs.readFileSync(path.join(ROOT, "app", "ta", "ta.css"), "utf8");
     assert.ok(/html\[data-theme="light"\] \.ta-cr\{--cr-u:#d92b39;--cr-d:#17955a\}/.test(cssRaw) && /\.ta-crtbl th,\.ta-crtbl td,\.ta-crlbt th,\.ta-crlbt td\{padding:4px 5px;white-space:normal\}/.test(cssRaw), "淺色主題、手機寬換行");
   });

@@ -40,7 +40,7 @@ import { crit, holdAt, lookback } from "../../lib/ta-critical";
 //   抵扣價（11-30 Yoda）：劇本（任一顆）開著才畫；交易的三條 SMA 各在「下一根要扣掉的那根」實際 K 收盤畫黃色圓點＋週期（同一根合併「13／34」），
 //           滑過看白話說明；算法 lib/ta-scenario.js deductionPoints；可見區間外不畫；EMA 沒有抵扣價 → 圖下一行小字
 //   均線臨界點（12-01 Yoda，demo 1201d 移植）：工具列獨立開關〔均線臨界點〕（記 localStorage yoda_ta_cr，預設關；旁邊小勾選 ② 記 yoda_ta_cr2，預設關；不綁劇本）。
-//           交易的三條 SMA、只用已收完的 K（lib/ta-critical.js）：圖右接「未來 m−1 根」區畫 ③① 紅綠階梯線（② 紅綠相間）、右側標籤同價合併、畫面外加箭頭＋虛框；
+//           交易的三條 SMA、只用已收完的 K（lib/ta-critical.js）：圖右接「未來 m−1 根」區（只留到已開的層最後有值的那根、最多佔繪圖區寬 25%，超出不畫）畫 ③① 紅綠階梯線（② 紅綠相間）、右側標籤同價合併、畫面外加箭頭＋虛框；
 //           抵扣黃點跟劇本共用；圖下精簡摘要表＋可收合回看統計（預設 N 根內不重複計／可切每次都算）；EMA → 圖下一行小字、不硬算
 // 資料全部來自 Python 計算引擎（ta-engine，契約見 docs/ta-engine-contract.md）；最後一根盤中未定只上圖，不進訊號與回測。
 
@@ -379,6 +379,12 @@ const KW = 1000, KH = 526, KL = 62, KR = 178, ZOOM_MIN = 10;
 const CR_U = "#ff5a66", CR_D = "#3fcf86", CR_MID = "#c9d1db";
 const CR_LN = [["U", 3, CR_U, "", 2.2], ["D", 3, CR_D, "", 2.2], ["X2", 2, null, "5 5", 1.6], ["U1", 1, CR_U, "6 3", 1.4], ["D1", 1, CR_D, "6 3", 1.4]];
 const CR_LY = "①②③";
+// 已開的層最後有值的是第幾根（0＝都沒有）：② 關著時長組 20/60/120 只到第 20 根，未來區不必留到第 59 根
+function crLast(r, ly) {
+  const ks = CR_LN.filter((z) => ly[z[1]]).map((z) => z[0]);
+  for (let z = r.ks.length; z > 0; z--) if (ks.some((k) => r.ks[z - 1][k] != null)) return z;
+  return 0;
+}
 function crWhy(w, k) {
   if (!w) return "";
   if (w.type === "flat") return "第 " + k + " 根時" + "短中長"[w.j] + "均線（" + w.N + "）裡全是同一價、走平，不算往上彎／往下彎";
@@ -723,13 +729,15 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, top, rolls, bru
       for (const z of tags) lab.push({ y: Y(z.v), t: z.ly + " " + fpx(z.v), col: z.col || CR_MID, nt: "", box: z.v > hi || z.v < lo, cr: 1 });
     }
     // 「未來 N 根」放在未來區正中間；區太窄就拆兩行，不跨過分隔虛線；底部有 ▼ 箭頭時整體往上抬；劇本開著不寫（示意區已有框和「示意 K →」）
-    if (!sc) {
-      const F = cr.r.ks.length, M = Math.max(0, F - (bE - cr.at)), x1 = Math.min(xr, X(cr.at + F - 1 - a) + step / 2), cx = (crX + x1) / 2;
-      const s = "未來 " + F + " 根" + (M ? "（後 " + M + " 根未畫）" : ""), [s1, s2] = M ? ["未來 " + F + " 根", "後 " + M + " 根未畫"] : ["未來", F + " 根"];   // M＝超過 25% 寬沒畫的根數
-      const yb = T + PH - (crS.some(([, q]) => crL.some(([k]) => q[k] != null && q[k] < lo)) ? 16 : 6);
+    // F＝已開的層最後有值的那根；M＝超過 25% 寬沒畫的根數（只在看到最右邊時算，往左捲不算截掉）
+    const F = cr.fv, M = b >= full.bars.length ? Math.max(0, F - (bE - cr.at)) : 0;
+    const yb = T + PH - (crS.some(([, q]) => crL.some(([k]) => q[k] != null && q[k] < lo)) ? 16 : 6);
+    if (!sc && F) {
+      const x1 = Math.min(xr, X(cr.at + F - 1 - a) + step / 2), cx = (crX + x1) / 2;
+      const s = "未來 " + F + " 根" + (M ? "（後 " + M + " 根未畫）" : ""), [s1, s2] = M ? ["未來 " + F + " 根", "後 " + M + " 根未畫"] : ["未來", F + " 根"];
       if (tw(s) <= x1 - crX - 6) els.push(<text key="crf" className="cr-f" x={cx} y={yb} textAnchor="middle" data-hid={M}>{s}</text>);
       else els.push(<text key="crf" className="cr-f" x={cx} y={yb - 14} textAnchor="middle" data-hid={M}>{s1}</text>, <text key="crf2" className="cr-f" x={cx} y={yb} textAnchor="middle">{s2}</text>);
-    }
+    } else if (sc && M) els.push(<text key="crf" className="cr-f" x={xr - 6} y={yb} textAnchor="end" data-hid={M}>{"臨界線後 " + M + " 根未畫"}</text>);   // 劇本開著被 25% 截掉：示意區底部補一行
   }
   // 持倉中：右側標籤（跟撐壓一起避讓）
   const op = trd.open;
@@ -1317,8 +1325,10 @@ function ChartArea({ d, p = DEF_P, srOn, kkOn = true, b5On = false, c5On = false
   const b = gone ? NX : Math.min(rng[1], NX), a = gone ? def0 : Math.max(0, Math.min(rng[0], b - 2));
   // 均線臨界點的未來區：看到最右邊時，右邊補到「最後一根收完的 K＋m−1 根」（盤中未定那根／示意 K 已佔的格不重補）
   // 12-01 Yoda：未來區（含盤中那根／示意 K）最多佔繪圖區寬 25%，放不下的後幾根不畫（每根寬度跟真 K 一樣），未來區字樣寫「後 M 根未畫」
-  // （NX−nf＋ext）≤（b−a＋ext）／4 ⇔ ext ≤（b−a−4(NX−nf)）／3
-  const ext = crR && b >= NX ? Math.max(0, Math.min(nf + crR.r.ks.length - NX, Math.floor((b - a - 4 * (NX - nf)) / 3))) : 0;
+  // （NX−nf＋ext）≤（b−a＋ext）／4 ⇔ ext ≤（b−a−4(NX−nf)）／3；只補到已開的層最後有值的那根（crFv）；
+  // 沒有盤中那根時至少補 1 格（框選放大到 2～3 根也留得下右軸「下一根」）
+  const crLy = { 1: true, 2: cr2, 3: true }, crFv = crR ? crLast(crR.r, crLy) : 0;
+  const ext = crFv && b >= NX ? Math.max(NX === nf ? 1 : 0, Math.min(nf + crFv - NX, Math.floor((b - a - 4 * (NX - nf)) / 3))) : 0;
   // 框選放大＋雙擊／重設（只桌機：pointer: fine；框選另外只認滑鼠）。位移不到 5px 當點擊，標記的 hover／點擊照舊
   const [fine, setFine] = useState(false);
   useEffect(() => { try { setFine(window.matchMedia("(pointer: fine)").matches); } catch (er) {} }, []);
@@ -1463,7 +1473,7 @@ function ChartArea({ d, p = DEF_P, srOn, kkOn = true, b5On = false, c5On = false
         onClickCapture={(e) => { if (ate.current) { ate.current = false; e.stopPropagation(); } }} onDoubleClick={fine ? reset : undefined}>
         <KChart d={d} full={fullX} smas={smas} yr={yr} a={a} b={b} onTip={onTip} gaps={cur ? gapsAll.filter((x) => x.i < nf) : gapsAll} islands={cur ? islAll.filter((x) => x.i1 < nf) : islAll}
           top={top} rolls={rollsAll} brush={brush} srOn={srOn} kk={kk} f5={f5b} onCo5={onCo5} sc={cur ? { at: nf, dir: scr.dir, name: cur.name, plan: po ? [] : cur.plan } : null} dd={dd}
-          cr={crR ? { at: nf, r: crR.r, ly: { 1: true, 2: cr2, 3: true }, per: crPer } : null} ext={ext} w={kw} />
+          cr={crR ? { at: nf, r: crR.r, ly: crLy, per: crPer, fv: crFv } : null} ext={ext} w={kw} />
         {fine && (a !== def0 || b !== NX) ? <button type="button" className="ta-kreset" onPointerDown={(e) => e.stopPropagation()} onClick={reset}>重設</button> : null}
       </div>
       {cur ? <div className="ta-scfoot">示意，不是預測</div> : null}
