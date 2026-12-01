@@ -41,7 +41,7 @@ import { crit, holdAt, lookback } from "../../lib/ta-critical";
 //           滑過看白話說明；算法 lib/ta-scenario.js deductionPoints；可見區間外不畫；EMA 沒有抵扣價 → 圖下一行小字
 //   均線臨界點（12-01 Yoda，demo 1201d 移植）：工具列獨立開關〔均線臨界點〕（記 localStorage yoda_ta_cr，預設關；旁邊小勾選 ② 記 yoda_ta_cr2，預設關；不綁劇本）。
 //           交易的三條 SMA、只用已收完的 K（lib/ta-critical.js）：圖右接「未來 m−1 根」區畫 ③① 紅綠階梯線（② 紅綠相間）、右側標籤同價合併、畫面外加箭頭＋虛框；
-//           抵扣黃點跟劇本共用；圖下精簡摘要表＋可收合回看統計（每次都算／N 根內不重複計）；EMA → 圖下一行小字、不硬算
+//           抵扣黃點跟劇本共用；圖下精簡摘要表＋可收合回看統計（預設 N 根內不重複計／可切每次都算）；EMA → 圖下一行小字、不硬算
 // 資料全部來自 Python 計算引擎（ta-engine，契約見 docs/ta-engine-contract.md）；最後一根盤中未定只上圖，不進訊號與回測。
 
 const TOK_KEY = "yoda_ta_jwt";
@@ -724,10 +724,11 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, top, rolls, bru
     }
     // 「未來 N 根」放在未來區正中間；區太窄就拆兩行，不跨過分隔虛線；底部有 ▼ 箭頭時整體往上抬；劇本開著不寫（示意區已有框和「示意 K →」）
     if (!sc) {
-      const F = cr.r.ks.length, x1 = Math.min(xr, X(cr.at + F - 1 - a) + step / 2), cx = (crX + x1) / 2, s = "未來 " + F + " 根";
+      const F = cr.r.ks.length, M = Math.max(0, F - (bE - cr.at)), x1 = Math.min(xr, X(cr.at + F - 1 - a) + step / 2), cx = (crX + x1) / 2;
+      const s = "未來 " + F + " 根" + (M ? "（後 " + M + " 根未畫）" : ""), [s1, s2] = M ? ["未來 " + F + " 根", "後 " + M + " 根未畫"] : ["未來", F + " 根"];   // M＝超過 25% 寬沒畫的根數
       const yb = T + PH - (crS.some(([, q]) => crL.some(([k]) => q[k] != null && q[k] < lo)) ? 16 : 6);
-      if (tw(s) <= x1 - crX - 6) els.push(<text key="crf" className="cr-f" x={cx} y={yb} textAnchor="middle">{s}</text>);
-      else els.push(<text key="crf" className="cr-f" x={cx} y={yb - 14} textAnchor="middle">未來</text>, <text key="crf2" className="cr-f" x={cx} y={yb} textAnchor="middle">{F + " 根"}</text>);
+      if (tw(s) <= x1 - crX - 6) els.push(<text key="crf" className="cr-f" x={cx} y={yb} textAnchor="middle" data-hid={M}>{s}</text>);
+      else els.push(<text key="crf" className="cr-f" x={cx} y={yb - 14} textAnchor="middle" data-hid={M}>{s1}</text>, <text key="crf2" className="cr-f" x={cx} y={yb} textAnchor="middle">{s2}</text>);
     }
   }
   // 持倉中：右側標籤（跟撐壓一起避讓）
@@ -1143,7 +1144,7 @@ function ScPlan({ scr, cur, no }) {
 const CR_H = [5, 10, 20];
 const crState = (v) => (v === 1 ? "完全多頭排列" : v === -1 ? "完全空頭排列" : "未完全排列");
 function CritPanel({ cr, ly2 = false, per, bars, tf }) {
-  const [nd, setNd] = useState(false);
+  const [nd, setNd] = useState(true);   // 12-01 Yoda：預設 N 根內不重複計（觀察期不重疊）
   const { r, h, lb } = cr, q = r.ks[0], [s, m, l] = r.ns, f = nd ? "nd" : "ev";
   const px = (v, sg, w) => (v != null ? <>{sg > 0 ? "高於" : "低於"} <b className={sg > 0 ? "u" : "d"}>{fpx(v)}</b></> : <span className="mut">下一根不可能{w ? "（" + crWhy(w, 1) + "）" : ""}</span>);
   // 每根收在現價：③ 最晚第 s−2 根、① 第 s−1 根、② 第 m−2 根還有可能（之後短均線等於現價／走平／短＝中）
@@ -1315,7 +1316,9 @@ function ChartArea({ d, p = DEF_P, srOn, kkOn = true, b5On = false, c5On = false
   const gone = rng[0] > NX - 2;
   const b = gone ? NX : Math.min(rng[1], NX), a = gone ? def0 : Math.max(0, Math.min(rng[0], b - 2));
   // 均線臨界點的未來區：看到最右邊時，右邊補到「最後一根收完的 K＋m−1 根」（盤中未定那根／示意 K 已佔的格不重補）
-  const ext = crR && b >= NX ? Math.max(0, nf + crR.r.ks.length - NX) : 0;
+  // 12-01 Yoda：未來區（含盤中那根／示意 K）最多佔繪圖區寬 25%，放不下的後幾根不畫（每根寬度跟真 K 一樣），未來區字樣寫「後 M 根未畫」
+  // （NX−nf＋ext）≤（b−a＋ext）／4 ⇔ ext ≤（b−a−4(NX−nf)）／3
+  const ext = crR && b >= NX ? Math.max(0, Math.min(nf + crR.r.ks.length - NX, Math.floor((b - a - 4 * (NX - nf)) / 3))) : 0;
   // 框選放大＋雙擊／重設（只桌機：pointer: fine；框選另外只認滑鼠）。位移不到 5px 當點擊，標記的 hover／點擊照舊
   const [fine, setFine] = useState(false);
   useEffect(() => { try { setFine(window.matchMedia("(pointer: fine)").matches); } catch (er) {} }, []);
