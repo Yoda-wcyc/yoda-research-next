@@ -135,6 +135,48 @@ at.push(["路由：gzip 炸彈（解開 > 8MB）→ 400；金鑰錯 → 403", as
   assert.strictEqual(r.status, 400); assert.ok(r.j.error.startsWith("請求內容無法解析"), r.j.error);
   assert.strictEqual((await send(Object.assign({}, version("us_rs_panel", "20261114", Buffer.from("x"))[0], { key: "nope" }))).status, 403);
 }]);
+// P7 專用上傳鑰 TA_UPLOAD_KEY（雲端重算用）：只准三個資料集、不准 force；沒設＝關閉
+const TA = "ta-" + crypto.randomBytes(8).toString("hex");
+const taSend = (o) => send(Object.assign({}, o, { key: TA }));
+at.push(["專用鑰：三個資料集都能傳（第一段過驗證）；us_rs_panel 傳完換 latest", async () => {
+  process.env.TA_UPLOAD_KEY = TA;
+  for (const name of ["tw_rs_panel", "us_rs_panel", "swing"]) {
+    const r = await taSend(version(name, "20261130", crypto.randomBytes(2000))[0]);
+    assert.strictEqual(r.status, 200, name + " " + JSON.stringify(r.j)); assert.strictEqual(r.j.done, false);
+  }
+  for (const b of version("us_rs_panel", "20261130", crypto.randomBytes(2000))) assert.strictEqual((await taSend(b)).status, 200);
+  assert.strictEqual(lat().through, "20261130");
+}]);
+at.push(["專用鑰：別的資料名 → 403；帶 force:true → 403（倒退也放不了）", async () => {
+  process.env.TA_UPLOAD_KEY = TA;
+  for (const name of ["reports", "tw_rs_panelx", undefined]) {
+    const b = Object.assign({}, version("us_rs_panel", "20261130", Buffer.from("x"))[0], { name });
+    assert.strictEqual((await taSend(b)).status, 403, String(name));
+  }
+  const v = version("us_rs_panel", "20261101", crypto.randomBytes(2000));
+  assert.strictEqual((await taSend(Object.assign({}, v[0], { force: true }))).status, 403);
+  await taSend(v[0]);
+  const r = await taSend(v[1]);                                              // 不帶 force：倒退照樣 409
+  assert.strictEqual(r.status, 409); assert.strictEqual(lat().through, "20261130");
+}]);
+at.push(["專用鑰沒設／空字串／空白：空 key、沒 key 一律 403；ADMIN_KEY 照舊可用（含 force）", async () => {
+  const b0 = version("us_rs_panel", "20261201", crypto.randomBytes(2000))[0];
+  for (const env of [undefined, "", "  "]) {
+    if (env === undefined) delete process.env.TA_UPLOAD_KEY; else process.env.TA_UPLOAD_KEY = env;
+    for (const key of ["", "  ", undefined, null, TA]) {
+      const r = await send(Object.assign({}, b0, { key }));
+      assert.strictEqual(r.status, 403, JSON.stringify({ env, key }));
+    }
+  }
+  process.env.TA_UPLOAD_KEY = TA;
+  assert.strictEqual((await send(Object.assign({}, b0, { key: TA.slice(0, -1) }))).status, 403);   // 差一個字
+  const v = version("us_rs_panel", "20261102", crypto.randomBytes(2000));
+  await send(v[0]);
+  assert.strictEqual((await send(Object.assign({}, v[1], { force: true }))).status, 200);           // ADMIN_KEY＋force 照舊放行
+  assert.strictEqual(lat().through, "20261102");
+  const saved = process.env.ADMIN_KEY; delete process.env.ADMIN_KEY;
+  try { assert.strictEqual((await send(Object.assign({}, b0, { key: "" }))).status, 403); } finally { process.env.ADMIN_KEY = saved; }
+}]);
 (async () => {
   for (const [name, fn] of at) { try { await fn(); console.log("ok  ", name); } catch (e) { fails++; console.log("FAIL", name, "→", e && e.message); } }
   console.log(fails ? fails + " FAIL" : "all ok");

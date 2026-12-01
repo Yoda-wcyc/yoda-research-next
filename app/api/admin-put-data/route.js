@@ -3,6 +3,17 @@ import { put, get } from '../../../lib/data-blob';
 import { checkPart, partsComplete, assemble, partPath, latestPath, SCHEMA_OF, schemaOf } from '../../../lib/data-parts';
 import { valid as validSwing } from '../../../lib/ta-swing';
 import { gunzipSync } from 'zlib';
+import crypto from 'crypto';
+
+// 雲端重算（GitHub Actions）用的專用鑰 TA_UPLOAD_KEY（2026-12-01，PLAN P7）：只准送這三個資料集、不准 force（不准倒退）。全站 ADMIN_KEY 不進 GitHub。
+//   另寫一份不沿用 DATASETS：白名單以後加新資料集時，專用鑰不會跟著變大。
+const TA_NAMES = new Set(['tw_rs_panel', 'us_rs_panel', 'swing']);
+// 固定時間比對；鑰沒設／空白＝這把鑰整個關閉（空的 key 不會撞上空的鑰）
+function keyIs(got, want) {
+  if (!want || !want.trim() || typeof got !== 'string') return false;
+  const a = Buffer.from(got), b = Buffer.from(want);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -24,7 +35,9 @@ export async function POST(req) {
     return J({ ok: false, error: '請求內容無法解析：' + String((e && e.message) || e) }, 400);
   }
 
-  if (!process.env.ADMIN_KEY || !body || body.key !== process.env.ADMIN_KEY) {
+  const isAdmin = !!body && keyIs(body.key, process.env.ADMIN_KEY);
+  const isTa = !isAdmin && !!body && keyIs(body.key, process.env.TA_UPLOAD_KEY) && TA_NAMES.has(body.name) && body.force !== true;
+  if (!isAdmin && !isTa) {
     return J({ ok: false, error: '管理密碼錯誤' }, 403);
   }
   const c = checkPart(body);
