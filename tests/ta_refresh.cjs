@@ -1,5 +1,6 @@
 // /ta〔立刻更新〕伺服器端（2026-12-01 Yoda「技術分析 網站 一打開就要全部自動更新 還要新增一個[立刻更新]按鈕」）。跑法：node tests/ta_refresh.cjs（失敗 exit 1）
-//  1. /api/ta-live fresh:true 跳過伺服器 15 分鐘快取；同一會員同一檔 60 秒內只真的打一次引擎（其餘回快取、cached:true）；別的會員不受影響
+//  1. /api/ta-live fresh:true 跳過伺服器 15 分鐘快取；同一會員同一檔 60 秒內只真的打一次引擎（其餘回快取、cached:true）；全站同一檔同一週期 60 秒內抓過也回快取
+//  3. fresh 打不到引擎：15 分鐘內有快取就退回（stale:true），查無代號照實回
 //  2. 同一天同一檔重抓（含 fresh）不另扣每日額度；額度滿了，今天查過的那檔照樣能〔立刻更新〕，新的代號照擋
 // 引擎（fetch）換成假的；名單／額度用 TA_MOCK_STORE（記憶體），不碰 Neon。頁面端守門在 tests/ta_client_regress.cjs。
 const fs = require("fs"), path = require("path"), assert = require("assert"), Mod = require("module");
@@ -46,6 +47,9 @@ async function t(name, fn) { try { await fn(); console.log("ok  ", name); } catc
     assert.strictEqual(hits.length, 1, "一般重抓：吃伺服器快取"); assert.strictEqual(r.j.cached, true); assert.strictEqual(r.j.quota.used, 1);
     T += 5000;
     r = await ask("M1", { symbol: "2330", tf: "D", fresh: true });
+    assert.strictEqual(hits.length, 1, "伺服器 60 秒內才抓過：照回快取"); assert.strictEqual(r.j.cached, true);
+    T += 60000;
+    r = await ask("M1", { symbol: "2330", tf: "D", fresh: true });
     assert.strictEqual(hits.length, 2, "立刻更新：真的打引擎"); assert.strictEqual(r.j.cached, false); assert.strictEqual(r.j.quota.used, 1, "同日同檔不另扣");
     assert.strictEqual(r.j.data.fetched_at, Math.floor(T / 1000));
     T += 10000;
@@ -54,12 +58,12 @@ async function t(name, fn) { try { await fn(); console.log("ok  ", name); } catc
     r = await ask("M1", { symbol: "2330.TW", tf: "D", fresh: true });
     assert.strictEqual(hits.length, 2, "2330.TW＝同一檔，一樣節流"); assert.strictEqual(r.j.quota.used, 1);
     r = await ask("M2", { symbol: "2330", tf: "D", fresh: true });
-    assert.strictEqual(hits.length, 3, "別的會員不受 M1 節流影響"); assert.strictEqual(r.j.quota.used, 1);
+    assert.strictEqual(hits.length, 2, "別的會員 60 秒內也按：全站同一檔同一週期 60 秒內抓過就回快取"); assert.strictEqual(r.j.cached, true); assert.strictEqual(r.j.quota.used, 1);
     T += 60000;
     r = await ask("M1", { symbol: "2330", tf: "D", fresh: true });
-    assert.strictEqual(hits.length, 4, "過 60 秒再放行一次"); assert.strictEqual(r.j.quota.used, 1, "一整天重抓同一檔都只算 1 檔");
+    assert.strictEqual(hits.length, 3, "過 60 秒再放行一次"); assert.strictEqual(r.j.quota.used, 1, "一整天重抓同一檔都只算 1 檔");
     r = await ask("M1", { symbol: "2330", tf: "D", fresh: "yes" });
-    assert.strictEqual(hits.length, 4, "fresh 只認 true"); assert.strictEqual(r.j.cached, true);
+    assert.strictEqual(hits.length, 3, "fresh 只認 true"); assert.strictEqual(r.j.cached, true);
   });
 
   await t("額度滿 30 檔：今天查過的那檔照樣能立刻更新（不扣、不擋），新的代號照擋 429", async () => {
@@ -71,6 +75,24 @@ async function t(name, fn) { try { await fn(); console.log("ok  ", name); } catc
     assert.strictEqual(r.status, 200); assert.strictEqual(r.j.quota.used, 30); assert.strictEqual(r.j.quota.left, 0); assert.strictEqual(hits.length, 1);
     r = await ask("M3", { symbol: "AAPL", tf: "D", fresh: true });
     assert.strictEqual(r.status, 429); assert.strictEqual(r.j.reason, "quota-exceeded"); assert.strictEqual(hits.length, 1, "被擋的不打引擎");
+  });
+
+  await t("立刻更新打不到引擎：15 分鐘內有快取就退回快取（stale:true）；查無代號照實回；沒快取照回 502", async () => {
+    hits = [];
+    let r = await ask("M2", { symbol: "MSFT", tf: "D" });
+    assert.strictEqual(r.status, 200); assert.strictEqual(hits.length, 1);
+    const ok = global.fetch;
+    T += 61000;
+    global.fetch = async (url) => { hits.push(String(url)); throw new Error("timeout"); };
+    r = await ask("M2", { symbol: "MSFT", tf: "D", fresh: true });
+    assert.strictEqual(r.status, 200); assert.strictEqual(r.j.cached, true); assert.strictEqual(r.j.stale, true); assert.strictEqual(hits.length, 2, "有真的試打引擎");
+    r = await ask("M2", { symbol: "AMZN", tf: "D", fresh: true });
+    assert.strictEqual(r.status, 502, "沒快取：照實回失敗");
+    T += 61000;
+    global.fetch = async (url) => { hits.push(String(url)); return { status: 404, json: async () => ({ ok: false, error: { code: "not_found", message: "查無" } }) }; };
+    r = await ask("M2", { symbol: "MSFT", tf: "D", fresh: true });
+    assert.strictEqual(r.status, 404, "引擎說查無：不退回快取");
+    global.fetch = ok;
   });
 
   Date.now = realNow;

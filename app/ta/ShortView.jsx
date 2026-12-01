@@ -101,7 +101,7 @@ function stOf(c, day) {
   return c.last_on && Date.parse(day) - Date.parse(c.last_on) <= 14 * 864e5 ? 1 : 0;
 }
 
-export default function ShortView({ call, gate, SortTable, rk }) {
+export default function ShortView({ call, ckCall = call, gate, SortTable, rk }) {   // ckCall：抓波段訊號門檻用，不記進選擇權的〔立刻更新〕狀態
   const [sym, setSymS] = useState(() => { const s = lsGet(SYM_KEY); return ORDER.includes(s) ? s : "QQQ"; });
   const [f, setF] = useState(() => FORM0 || DEF);
   const [db, setDb] = useState(() => {
@@ -118,12 +118,12 @@ export default function ShortView({ call, gate, SortTable, rk }) {
   useEffect(() => { try { setCkv(JSON.parse(lsGet(CK_KEY) || "{}") || {}); } catch (e) {} }, []);
   useEffect(() => {   // 抓不到（沒資料、網路）不打斷頁面，只標「用 11-25 快照」；登入過期照走閘門
     let on = true;
-    call("/api/ta-swing", { op: "ck" }).then((j) => {
+    ckCall("/api/ta-swing", { op: "ck" }).then((j) => {
       if (!on || gate(j)) return;
       if (j.ok && j.conds && typeof j.conds === "object") setLive(j); else setLiveErr(j.error || "讀取失敗");
     });
     return () => { on = false; };
-  }, [call, gate]);
+  }, [ckCall, gate]);
   const set = (k, v) => setF((o) => ({ ...o, [k]: v }));
   const put = (s, v) => { MEMO[s] = { ...(MEMO[s] || {}), ...v, by: { ...((MEMO[s] || {}).by || {}), ...(v.by || {}) } }; setDb({ ...MEMO }); };
 

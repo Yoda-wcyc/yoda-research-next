@@ -1305,12 +1305,26 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(bar.includes("{rfBtn}"), "鈕在工具列裡");
     assert.deepStrictEqual(P.VIEWS, ["chart", "idx", "wave", "rs", "tt", "opt", "swing"], "七個分頁都記時間");
     for (const v of P.VIEWS) if (v !== "chart") assert.ok(raw.includes("calls." + v + "(") || raw.includes("call={calls." + v + "}"), v + " 走 calls." + v + "（記更新時間）");
-    assert.ok(raw.includes('calls.chart("/api/ta-live", { symbol: s, tf: t, ...(mode === "fresh" ? { fresh: true } : {}) })'), "K 線立刻更新帶 fresh:true");
+    assert.ok(raw.includes('(bg ? call : calls.chart)("/api/ta-live", { symbol: s, tf: t, ...(mode === "fresh" ? { fresh: true } : {}) })'), "K 線立刻更新帶 fresh:true");
     const rf = raw.slice(raw.indexOf("const refresh = (v, force) =>"), raw.indexOf("const rfRef = useRef(refresh)"));
     assert.ok(rf.includes('fetchTf(s, t, force ? "fresh" : "net")'), "K 線：按鈕跳過伺服器快取；自動重抓只跳過頁面記憶體");
     assert.ok(rf.includes("if (!j.ok) { gate(j); return; }"), "K 線重抓失敗：舊圖留著（不 setData(null)）");
     assert.ok(rf.includes("runRs(rsMkt, rsBody.current[rsMkt] || {})"), "區間強弱：用同一組條件重算");
-    assert.ok(rf.includes("setTt((a) => ({ ...a, [rsMkt]: undefined }))") && rf.includes("runOpt(opt.sym, opt.exp") && rf.includes("setIdx(null); bump();") && rf.includes("else bump();"), "其他分頁都會重抓");
+    assert.ok(rf.includes('else if (v === "tt") loadTt(rsMkt);') && rf.includes("runOpt(opt.sym, opt.exp") && rf.includes('calls.idx("/api/ta-idx", {}).then((j) => { if (!gate(j) && j.ok) setIdx(') && rf.includes("else bump();"), "其他分頁都會重抓（指數位階、趨勢樣板抓到才換，失敗留舊內容）");
+  });
+  await t("立刻更新（審查修正）：記憶體命中也遞增 seq（舊回應不蓋新選的週期）；換代號清掉按鈕旁舊錯誤；背景 1H／4H、作空試算的門檻不記狀態；趨勢樣板 seq 守門", async () => {
+    const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
+    const ld = raw.slice(raw.indexOf("const load = useCallback(async (s, t) =>"), raw.indexOf("const [mtf, setMtf] = useState(null);"));
+    assert.ok(ld.includes("if (cache.current.has(ck)) { ++seq.current; setBusy(false); setData(cache.current.get(ck)); return; }"), "記憶體命中遞增 seq");
+    assert.ok(ld.includes("setSym(s); setTf(t); setErr(null); clrChartSt();") && ld.includes("clrChartSt(); setErr({ reason"), "換代號／查詢失敗：清掉〔立刻更新〕旁的舊錯誤與節流提示");
+    assert.ok(raw.includes('setRfNote(""); setNt((a) => (a.chart && a.chart.err ? { ...a, chart: { ...a.chart, err: "" } } : a));'), "clrChartSt 內容");
+    assert.ok(raw.includes('(bg ? call : calls.chart)("/api/ta-live"') && raw.includes("MTF_TFS.map((k) => fetchTf(sym, k, undefined, true))"), "共振背景抓不記狀態");
+    assert.ok(raw.includes("call={calls.opt} ckCall={call}"), "作空試算：門檻用不記狀態的 call");
+    const sv = fs.readFileSync(path.join(ROOT, "app", "ta", "ShortView.jsx"), "utf8");
+    assert.ok(sv.includes("ShortView({ call, ckCall = call,") && sv.includes('ckCall("/api/ta-swing", { op: "ck" })') && !sv.includes('call("/api/ta-swing"'), "ShortView 門檻走 ckCall");
+    const tt = raw.slice(raw.indexOf("const loadTt = useCallback("), raw.indexOf("const runOpt = useCallback("));
+    assert.ok(tt.includes("if (my !== ttSeq.current[mk]) return;") && tt.includes("a[mk] && a[mk].data ? a[mk] : { error:"), "趨勢樣板：只收最後一次、失敗留舊表");
+    assert.ok(raw.includes('j.stale ? "行情來源沒回應，這次沿用上一次抓的"'), "引擎掛掉退回快取：照實說");
   });
   await t("立刻更新：開頁就向伺服器抓（no-store、子分頁記憶體只認這次開頁）；切回來距上次 ≥ 15 分鐘自動重抓目前分頁", async () => {
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");

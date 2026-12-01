@@ -179,7 +179,7 @@ const req = (tok) => ({ headers: { get: (k) => (k.toLowerCase() === "authorizati
     assert.strictEqual(r.status, 401);
     const pg = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
     assert.ok(!/post\("\/api\/ta-(idx|rs)"|post\("\/api\/ta-live", \{ symbol/.test(pg));
-    assert.ok(/calls\.chart\("\/api\/ta-live", \{ symbol/.test(pg) && /calls\.idx\("\/api\/ta-idx"/.test(pg) && /calls\.rs\("\/api\/ta-rs"/.test(pg));   // calls.X＝call 包一層記更新時間（12-01）
+    assert.ok(/\(bg \? call : calls\.chart\)\("\/api\/ta-live", \{ symbol/.test(pg) && /calls\.idx\("\/api\/ta-idx"/.test(pg) && /calls\.rs\("\/api\/ta-rs"/.test(pg));   // calls.X＝call 包一層記更新時間（12-01）
   });
   console.log(fails ? "\n" + fails + " FAIL" : "\nall ok");
   process.exit(fails ? 1 : 0);
