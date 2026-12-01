@@ -452,6 +452,32 @@ svg.ta-k .sc-todayt{fill:#ffffff;font-size:12px;font-weight:700;paint-order:stro
 svg.ta-k .sc-simt{fill:#c9d3df;font-size:12px;paint-order:stroke;stroke:#0b0f15;stroke-width:3px}
 svg.ta-k .sc-t{font-size:12px;font-weight:700;paint-order:stroke;stroke:#0b0f15;stroke-width:3px;cursor:default}
 
+/* 均線臨界點（12-01）：圖上「未來 N 根」字、工具列 ② 小勾選、圖下摘要表＋回看統計（深淺色） */
+svg.ta-k .cr-f{fill:#9aa4b2;font-size:12px;paint-order:stroke;stroke:#0b0f15;stroke-width:3px}
+.ta-tipbox.cr{border-left-color:#9aa4b2}
+.ta-cr2{display:inline-flex;align-items:center;gap:2px;font-size:calc(12px*var(--scale));color:var(--dim);cursor:pointer;user-select:none}
+.ta-cr2 input{width:13px;height:13px;margin:0;accent-color:var(--accent)}
+.ta-cr{margin:8px 0 10px;font-size:calc(13px*var(--scale));--cr-u:#ff5a66;--cr-d:#3fcf86}
+html[data-theme="light"] .ta-cr{--cr-u:#d92b39;--cr-d:#17955a}
+.ta-cr .mut{color:var(--dim)} .ta-cr b.u{color:var(--cr-u)} .ta-cr b.d{color:var(--cr-d)}
+.ta-crhd{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline}
+.ta-crnow{margin:2px 0 4px}
+.ta-crtbl td,.ta-crlbt td,.ta-crlbt th{white-space:normal}
+.ta-crtbl td:nth-child(2){white-space:nowrap}
+.ta-crtbl tr.dim td{opacity:.45}
+.ta-crtbl tr.now td{color:var(--dim);font-size:calc(12px*var(--scale));border-bottom:1px dashed var(--border)}
+.ta-crlb{margin-top:8px}
+.ta-crlb summary{cursor:pointer;font-weight:600}
+.ta-crlb .ta-seg{margin:6px 0}
+.ta-crcap,.ta-crnote{color:var(--dim);font-size:calc(12px*var(--scale));margin:4px 0 6px}
+.ta-crlbt{margin:2px 0 10px}
+.ta-crb{display:block;color:var(--dim);font-size:calc(11.5px*var(--scale))}
+.ta-crfew{color:var(--dim);font-size:calc(11px*var(--scale));border:1px solid var(--border);border-radius:4px;padding:0 4px;margin-left:4px;white-space:nowrap}
+@media (max-width:760px),(max-device-width:760px){
+  .ta-crtbl td:nth-child(2){white-space:normal}
+  .ta-crtbl th,.ta-crtbl td,.ta-crlbt th,.ta-crlbt td{padding:4px 5px;white-space:normal}
+}
+
 /* 全螢幕（11-24）：右欄鋪滿（Fullscreen API 或 CSS 退路 .ta-fsfb），底色＝圖表底色（淺色主題維持 surface，字才看得到）；鈕在圖上方「只看路徑」右邊（11-24 從工具列搬走，工具列組間還原 6、右留白 8） */
 .ta-right.ta-fs{border:0;border-radius:0}
 html:not([data-theme="light"]) .ta-right.ta-fs{background:#0b0f15}

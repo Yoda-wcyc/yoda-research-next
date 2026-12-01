@@ -124,9 +124,10 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     .replace('"../../lib/ta-opt"', JSON.stringify(path.join(ROOT, "lib", "ta-opt.js").replace(/\\/g, "/")))
     .replace('"../../lib/ta-5stage"', JSON.stringify(path.join(ROOT, "lib", "ta-5stage.js").replace(/\\/g, "/")))
     .replace('"../../lib/ta-scenario"', JSON.stringify(path.join(ROOT, "lib", "ta-scenario.js").replace(/\\/g, "/")))
+    .replace('"../../lib/ta-critical"', JSON.stringify(path.join(ROOT, "lib", "ta-critical.js").replace(/\\/g, "/")))
     .replace('"./WaveView"', JSON.stringify(path.join(ROOT, "app", "ta", "WaveView.jsx").replace(/\\/g, "/")))
     .replace('"./ShortView"', JSON.stringify(path.join(ROOT, "app", "ta", "ShortView.jsx").replace(/\\/g, "/")))
-    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readPo, ScBtns, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readB5, readC5, barEndTf, co5Live, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, TopVolume, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readSr, readKk, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS };\n";
+    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readPo, ScBtns, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readB5, readC5, readCr, readCr2, CritPanel, crInfo, barEndTf, co5Live, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, TopVolume, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readSr, readKk, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS };\n";
   const Mod = require("module");
   const libSrc = transformSync(fs.readFileSync(path.join(ROOT, "lib", "ta-trade.js"), "utf8"), opts).code;
   const lib = new Mod(path.join(ROOT, "lib", "ta-trade.js")); lib.paths = Mod._nodeModulePaths(ROOT); lib._compile(libSrc, lib.id);
@@ -139,6 +140,8 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
   s5Lib._compile(transformSync(fs.readFileSync(s5Lib.id, "utf8"), opts).code, s5Lib.id); require.cache[s5Lib.id] = s5Lib; s5Lib.loaded = true;
   const scLib = new Mod(path.join(ROOT, "lib", "ta-scenario.js")); scLib.filename = scLib.id; scLib.paths = Mod._nodeModulePaths(ROOT);   // 劇本（11-24）
   scLib._compile(transformSync(fs.readFileSync(scLib.id, "utf8"), opts).code, scLib.id); require.cache[scLib.id] = scLib; scLib.loaded = true;
+  const crLib = new Mod(path.join(ROOT, "lib", "ta-critical.js")); crLib._compile(transformSync(fs.readFileSync(crLib.id, "utf8"), opts).code, crLib.id);   // 均線臨界點（12-01；算法測試在 tests/ta_critical.cjs）
+  require.cache[crLib.id] = crLib; crLib.loaded = true;
   const wvMod = new Mod(path.join(ROOT, "app", "ta", "WaveView.jsx")); wvMod.filename = wvMod.id; wvMod.paths = Mod._nodeModulePaths(ROOT);   // 波浪分頁（11-24）
   wvMod._compile(transformSync(fs.readFileSync(wvMod.id, "utf8"), opts).code, wvMod.id); require.cache[wvMod.id] = wvMod; wvMod.loaded = true;
   const shLib = new Mod(path.join(ROOT, "lib", "ta-short.js")); shLib._compile(transformSync(fs.readFileSync(shLib.id, "utf8"), opts).code, shLib.id); require.cache[shLib.id] = shLib; shLib.loaded = true;   // 作空試算子分頁（11-26；測試在 tests/ta_short.cjs）
@@ -1225,7 +1228,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.deepStrictEqual(g2, [2], "不回應 → 退路"); assert.deepStrictEqual(g3, [], "成功（之後又離開）不誤退");
     assert.deepStrictEqual(g4, [2], "被拒只退一次（1.5 秒內按離開不會又跳回鋪滿）");
     assert.ok(/if \(e\.key === "Escape"\) setFs\(0\);/.test(raw), "退路 Esc 離開");
-    assert.ok(/\(W - KL - KR\)/.test(raw) && /live\.current = \{ a, b, N: NX, W: kw \}/.test(raw), "框選換算用目前的圖寬");
+    assert.ok(/\(W - KL - KR\)/.test(raw) && /live\.current = \{ a, b, N: NX, W: kw, ext \}/.test(raw), "框選換算用目前的圖寬（12-01：加均線臨界點未來區 ext）");
     assert.ok(/setKw\(Math\.max\(KW, Math\.round\(\(KH \* el\.clientWidth\) \/ h\)\)\)/.test(raw) && /if \(!fs \|\| !pane\) \{ setKw\(KW\);/.test(raw), "全螢幕量寬高反推圖寬、離開回 KW");
     const kh = (w) => renderToString(React.createElement(P.KChart, { d: { tf: "D", symbol: { yahoo: "X", market: "us" }, chart: {} }, full: { bars: [{ t: "2026-01-01", o: 1, h: 2, l: 0.5, c: 1.5, v: 1 }, { t: "2026-01-02", o: 1.5, h: 2.5, l: 1, c: 2, v: 1 }], c: [1.5, 2], k0: 0 }, smas: [], yr: null, a: 0, b: 2, gaps: [], islands: [], top: [], rolls: [], w }));
     assert.ok(kh(undefined).includes('viewBox="0 0 1000 526"') && kh(1600).includes('viewBox="0 0 1600 526"'), "KChart 依量到的寬重畫（高 526＝KH）");
@@ -1359,6 +1362,46 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(fs.readFileSync(path.join(ROOT, "app", "ta", "WaveView.jsx"), "utf8").includes("（新一期報告發佈後才會更新）") && fs.readFileSync(path.join(ROOT, "app", "ta", "SwingView.jsx"), "utf8").includes("資料到 {x.through} 收盤（美股報告做完後上傳）"), "波浪／波段訊號");
     const css = fs.readFileSync(path.join(ROOT, "app", "ta", "ta.css"), "utf8"), mob = css.slice(css.lastIndexOf("@media (max-width:760px)"));
     assert.ok(/\.ta-rf\{[^}]*margin-left:0;flex-wrap:wrap;max-width:100%\}/.test(mob) && /\.ta-rfst\{white-space:normal;max-width:100%\}/.test(mob), "手機寬換行、不撐出水平捲動");
+  });
+  await t("均線臨界點（12-01 Yoda）：工具列獨立開關、預設關、記 localStorage；只用已收完的 K；EMA 一行說明不硬算；② 預設不畫；週K 寫「每根」；不綁劇本", async () => {
+    const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
+    assert.ok(raw.includes('const CR_KEY = "yoda_ta_cr", CR2_KEY = "yoda_ta_cr2";') && raw.includes('function readCr() { return lsGet(CR_KEY) === "1"; }') && raw.includes('function readCr2() { return lsGet(CR2_KEY) === "1"; }'), "記 localStorage、只有存了 1 才開");
+    assert.strictEqual(P.readCr(), false, "沒存＝預設關"); assert.strictEqual(P.readCr2(), false, "② 預設關");
+    assert.ok(raw.includes('onClick={pickCr} data-cr>均線臨界點</button>') && raw.includes("crOn={crOn} cr2={cr2}"), "工具列鈕＋傳進圖");
+    assert.ok(/sc=\{SC_TFS\.includes\(d\.tf\) \? scOn : null\} crOn=\{crOn\}/.test(raw), "跟劇本各自獨立（週K 劇本停用、臨界點照樣傳）");
+    const fx = JSON.parse(fs.readFileSync(path.join(ROOT, "tests", "ta_5stage_nq4h.json"), "utf8"));
+    const B = fx.bars.map((x) => x.slice()), n = B.length;
+    B[n - 1][4] = B[n - 1][2] = B[n - 2][4] * 3;   // 最後一根盤中未定、價格亂跳：不能進臨界點
+    const col = (j) => B.map((x) => x[j]);
+    const dOf = (tf, nf) => ({ tf, symbol: { yahoo: "NQ=F", code: "NQ1!", market: "fut", timezone: "America/New_York" }, bars_completed: nf,
+      history: { t: col(0), o: col(1), h: col(2), l: col(3), c: col(4), v: col(5) }, chart: { bars: B.slice(-120).map((x) => ({ t: x[0], o: x[1], h: x[2], l: x[3], c: x[4], v: x[5] })) } });
+    const ce = console.error;
+    const ca = (o) => { console.error = () => {}; try { return renderToString(React.createElement(P.ChartArea, { srOn: false, kkOn: false, ...o })).replace(/<!-- -->/g, ""); } finally { console.error = ce; } };
+    const sma = lib3.normParams({ ma: "sma", ma_n: [5, 10, 20] }).p, ema = lib3.normParams({ ma: "ema", ma_n: [5, 10, 20] }).p;
+    const d = dOf("4H", n - 1);
+    const off = ca({ d, p: sma });
+    assert.ok(!off.includes('class="cr-l"') && !off.includes("data-crpanel") && !off.includes("dd-dot"), "關：不畫線、不出表、不畫黃點");
+    const on = ca({ d, p: sma, crOn: true });
+    const C = B.slice(0, n - 1).map((x) => x[4]), r = crLib.exports.crit(C, n - 2, [5, 10, 20]);
+    assert.ok(on.includes("data-crpanel") && on.includes(B[n - 2][0] + " 收盤 " + lib3.fpx(B[n - 2][4]) + "（最後一根已收完的 K）"), "摘要表的「今天」＝最後一根已收完的 K");
+    assert.ok(on.includes(lib3.fpx(r.ks[0].U1)) && !on.includes(lib3.fpx(B[n - 1][4])), "門檻用已收完的 K 算；盤中未定那根不進");
+    assert.deepStrictEqual([...on.matchAll(/<path class="cr-l" data-cr="(\w+)"/g)].map((x) => x[1]).filter((x, i, a) => a.indexOf(x) === i).sort(), ["D", "D1", "U", "U1"].filter((k) => r.ks.some((q) => q[k] != null)).sort(), "③① 畫、② 預設不畫");
+    assert.ok(/<tr class="dim" data-ly="2">/.test(on), "② 那兩列變淡");
+    assert.ok(ca({ d, p: sma, crOn: true, cr2: true }).includes('data-cr="X2"') || r.ks.every((q) => q.X2 == null), "勾 ② 才畫");
+    assert.ok(/<g class="dd-dot mk-hit"/.test(on), "抵扣黃點跟劇本共用、不綁劇本");
+    assert.ok(on.includes("未來 9 根") || on.includes(">未來</text>"), "未來區字");
+    assert.ok(on.includes("<th>每根收在現價</th>") && ca({ d: { ...dOf("D", n - 1) }, p: sma, crOn: true }).includes("<th>每天收在現價</th>") && ca({ d: dOf("W", n - 1), p: sma, crOn: true }).includes("<th>每根收在現價</th>"), "日K 每天、週K／4H 每根");
+    assert.ok(on.includes("N 根內不重複計") && /aria-pressed="true" class="ta-tab on" data-nd="0">每次都算/.test(on), "回看統計兩版切換、預設每次都算");
+    const he = ca({ d, p: ema, crOn: true });
+    assert.ok(!he.includes('class="cr-l"') && !he.includes("data-crpanel"), "EMA：不硬算");
+    assert.strictEqual((he.match(/<div class="ta-scfoot" data-ddnote="">EMA 沒有抵扣價（改 SMA 才會顯示）<\/div>/g) || []).length, 1, "EMA：一行說明");
+    assert.ok(!ca({ d, p: ema }).includes("EMA 沒有抵扣價"), "關著不寫");
+    const short = ca({ d: dOf("4H", 15), p: sma, crOn: true });
+    assert.ok(short.includes("data-crnote") && !short.includes("data-crpanel"), "K 不夠：一行說明");
+    const info = P.crInfo(r.ks[0], "每根");
+    assert.ok(info.sub === "假設從下一根起每根都收在同一價" && info.rows.length >= 4 && info.rows.every(([, v]) => !/買|賣|做多|做空/.test(v)), "浮動說明只描述價位");
+    const cssRaw = fs.readFileSync(path.join(ROOT, "app", "ta", "ta.css"), "utf8");
+    assert.ok(/html\[data-theme="light"\] \.ta-cr\{--cr-u:#d92b39;--cr-d:#17955a\}/.test(cssRaw) && /\.ta-crtbl th,\.ta-crtbl td,\.ta-crlbt th,\.ta-crlbt td\{padding:4px 5px;white-space:normal\}/.test(cssRaw), "淺色主題、手機寬換行");
   });
 
   console.log(fails ? "FAILED " + fails : "all passed");
