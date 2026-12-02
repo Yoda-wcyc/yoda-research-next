@@ -2,6 +2,6 @@
   "note": "這些檔是 Skill\\ 的副本，不要在這裡改；改 Skill\\ 再 python ta_engine.py --sync",
   "files": {
     "analyze_symbol.py": "a96444068cfca87c7978c4ecb9f2a6bbef16e49112423fe9abe76ad61019e789",
-    "ta_engine.py": "9d447014846d0a437c58dc06703571543ce2227e012eba6bd20983deccab310f"
+    "ta_engine.py": "be06586d5b2f9aa8b05c66717282051c2c24e7227b99c43ec23ba3f553744951"
   }
 }

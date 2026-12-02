@@ -646,6 +646,9 @@ TWF_CLOSED = frozenset(
     '2026-05-01 2026-06-19 2026-09-25 2026-09-28 2026-10-09 2026-10-26 2026-12-25 '
     '2027-01-01 2027-02-02 2027-02-03 2027-02-04 2027-02-05 2027-02-08 2027-02-09 2027-02-10 2027-03-01 2027-04-05 2027-04-06 '
     '2027-04-30 2027-06-09 2027-09-15 2027-09-28 2027-10-11 2027-10-25 2027-12-24 2027-12-31'.split())
+# 2028 官方表要等人事總處 2027 年中公告（12-02 查：TWSE queryYear=117 仍回 116 年表）→ 不推算；查詢年份不在表裡就註記
+TWF_YEARS = frozenset(int(d[:4]) for d in TWF_CLOSED)
+TWF_NO_CAL = '%d 年休市日表尚未建立，國定假日前的夜盤歸屬可能錯一天'
 TWF_SEE = {'SXF': {'code': '^SOX', 'text': '^SOX 是指數版（費城半導體指數，Yahoo 資料）'}}
 TWF_EXTRA = {'SXF': '費半期成交量小（日盤常只有幾十口），日盤收在台北 13:45（美股休市時）'}
 
@@ -1118,7 +1121,8 @@ def run_twf(raw, sp, tf, now, post=taifex_post, mis=None):
         final &= ~((bars.index == pend) if tf == 'D' else (wk(bars.index) == pend - pd.Timedelta(days=pend.weekday())))
     rolls = twf_rolls(df, tf, bars)
     out = analyze_bars(bars, 'fut', final, rolls, fut_note=TWF_NOTE)
-    out['notes'] += [x for x in (TWF_EXTRA.get(root), stale, live_note) if x]
+    no_cal = TWF_NO_CAL % nl.year if nl.year not in TWF_YEARS else None
+    out['notes'] += [x for x in (TWF_EXTRA.get(root), stale, live_note, no_cal) if x]
     sym = {'input': raw, 'code': sp['code'], 'yahoo': sp['code'], 'market': 'fut', 'type': 'FUTURE', 'name': sp['name'],
            'exchange': 'TAIFEX', 'currency': 'TWD', 'timezone': 'Asia/Taipei', 'has_volume': out['has_volume'],
            'contract': str(int(df['m'].iat[-1])), 'continuous': True,
@@ -1782,6 +1786,11 @@ def selftest():
             ok(rn['ok'] and len(calls_t) == TWF_MAX_REQ and rn['history']['t'][-1] == '2026-11-10',
                '沒有回補檔、期交所連得上：抓最近 %d 天照樣出圖' % (TWF_WIN * TWF_MAX_REQ))
             put_backfill(td_, tdf)
+            _CACHE.clear()
+            r28 = run('TXF1!', 'D', T_('2028-01-05 10:00', tz='Asia/Taipei').timestamp(), post=post_ok)
+            ok(TWF_NO_CAL % 2028 in r28['notes'] and not any('休市日表尚未建立' in n for n in rd['notes'] + rn['notes']),
+               '查詢日期在 2028（休市日表還沒有）→ 註記「2028 年休市日表尚未建立…」；2026 查詢不註記')
+            put_backfill(td_, tdf)
             j_ = {'schema': TWF_SCHEMA, 'through': '2026-01-02', 't': ['2026-01-02', '2026-01-02'], 'o': [1], 'h': [1, 1], 'l': [1, 1],
                   'c': [1, 1], 'v': [1, 1], 'm': [1, 1]}
             ok(len(twf_problems(j_)) == 3 and twf_problems({'schema': 'x'}) and taifex_load('TX') is not None and taifex_load('NOPE') is None,
@@ -1911,6 +1920,15 @@ def selftest():
     finally:
         globals()['TWF_DIR'] = old_dir
         _CACHE.clear()
+
+    try:                                           # Skill 端才有 tw_holidays（Vercel 副本沒有 → 跳過）
+        import tw_holidays as TWHOL
+    except ImportError:
+        TWHOL = None
+    if TWHOL:
+        fb = {d for ds in TWHOL._FALLBACK.values() for d in ds if T_(d).weekday() < 5}
+        ok(fb == set(TWF_CLOSED) and TWF_YEARS == set(TWHOL._FALLBACK),
+           'TWF_CLOSED＝tw_holidays._FALLBACK 的平日、年份一致（%s；_FALLBACK 補新年度時這裡要一起補）' % sorted(TWF_YEARS))
 
     # 授權
     calls.clear()
