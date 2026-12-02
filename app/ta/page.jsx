@@ -3136,7 +3136,7 @@ export default function TaPage() {
           <form className="ta-ltools" onSubmit={submit}>
             <label className="ta-lab" htmlFor="ta-in">輸入代號</label>
             <div className="ta-inrow">
-              <input id="ta-in" type="search" className="ta-q" placeholder="2330、00878、NVDA、NQ1!、台指期" value={q}
+              <input id="ta-in" type="search" className="ta-q" placeholder="2330、台灣加權指數、NVDA、NQ1!、台指期" value={q}
                 onChange={(e) => setQ(e.target.value)} autoComplete="off" spellCheck={false} enterKeyHint="search"
                 role="combobox" aria-expanded={dd !== null && !q && recent.length > 0} aria-controls="ta-dd"
                 aria-activedescendant={dd !== null && dd >= 0 && !q && dd < recent.length ? "ta-dd-" + dd : undefined}
