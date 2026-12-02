@@ -513,7 +513,7 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, top, rolls, bru
   // 缺口框（整段歷史，只畫跟區間有交集的）：未補／部分回補＝剩下的區間畫到右緣（部分回補的原缺口淡淡畫到回補那根）；已補＝缺口那根畫到回補那根。
   // 缺口旁的字（一律「缺」，島狀反轉的兩個寫「島」）：區間超過 250 根就不寫（同進出場 ✕ 的規則，十年日K 五百多個缺口字會糊成一片），框照畫
   // K 棒佔的框（影線左右各 1px、實體）：缺口字找位置用；超過 250 根不寫字就不算
-  const kBox = [];
+  const kBox = [], glAt = [];
   if (mkOn && n <= 250) bars.forEach((q, i) => {
     if (q.c == null) return;
     const op = q.o != null ? q.o : q.c, x = X(i);
@@ -548,9 +548,11 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, top, rolls, bru
       const gb = ([gx, gy]) => [gx - wd, gy - 11, gx, gy + 3];
       const kHit = (bx) => kBox.reduce((z, r) => z + Math.max(0, Math.min(bx[2], r[2]) - Math.max(bx[0], r[0])) * Math.max(0, Math.min(bx[3], r[3]) - Math.max(bx[1], r[1])), 0);
       const [gx, gy] = cands.find((c) => kHit(gb(c)) === 0 && !busyAt(gb(c))) || cands.find((c) => kHit(gb(c)) === 0) || cands.reduce((u, c) => (kHit(gb(c)) < kHit(gb(u)) ? c : u), cands[0]);   // 也不疊到別的缺口字、圖左上線名
+      const mk = ([gx, gy]) => <text key={"gl" + k} className={"gl " + (x.dir === "up" ? "up" : "dn") + (x.fill === "full" ? " filled" : "")} x={gx}
+        y={gy} textAnchor="end">{ts}<title>{gapName(x)}</title></text>;
+      glAt.push({ key: "gl" + k, pi: placed.length, cands, gb, kHit, mk });
       placed.push(gb([gx, gy]));
-      els.push(<text key={"gl" + k} className={"gl " + (x.dir === "up" ? "up" : "dn") + (x.fill === "full" ? " filled" : "")} x={gx}
-        y={gy} textAnchor="end">{ts}<title>{gapName(x)}</title></text>);
+      els.push(mk([gx, gy]));
     }
   });
   const islWant = [];
@@ -1027,6 +1029,15 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, top, rolls, bru
     if (dd <= 20) continue;
     const f = (dd - 8) / dd;
     leads.push(<line key={"ld" + leads.length} className="mk-lead" x1={px} y1={py} x2={px + (mx - px) * f} y2={py + (my - py) * f} stroke={col} strokeWidth="1" />);
+  }
+  // 12-02：缺字先放、後面的字（停損、進出場、島狀反轉…）擠不下時會壓到它 → 被壓到的缺字改到它別的候選位置（不壓 K、不撞任何字）；都沒空位就留原位
+  for (const g of glAt) {
+    const ov = (bx) => placed.some((p, j) => j !== g.pi && bx[0] < p[2] && bx[2] > p[0] && bx[1] < p[3] && bx[3] > p[1]);
+    if (!ov(placed[g.pi])) continue;
+    const c = g.cands.find((u) => g.kHit(g.gb(u)) === 0 && !ov(g.gb(u)));
+    if (!c) continue;
+    placed[g.pi] = g.gb(c);
+    els[els.findIndex((e) => e && e.key === g.key)] = g.mk(c);
   }
   els.push(...kkEls, ...rkEls, ...islEls, ...unfEls, ...leads, ...tlab, ...f5Late, ...f5Els, ...scEls, ...ddEls);  // 右側標籤避讓（由上到下排、不重疊、不超出價格區）；圖外的價位貼邊、加 ↑／↓
   for (const z of lab) {

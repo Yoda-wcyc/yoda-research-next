@@ -333,6 +333,23 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const hit = K.filter((k) => gl[0][0] < k[2] && gl[0][2] > k[0] && gl[0][1] < k[3] && gl[0][3] > k[1]);
     assert.strictEqual(hit.length, 0, "缺字框 " + gl[0].map(Math.round) + " 壓到 K 棒 " + JSON.stringify(hit));
   });
+  await t("缺字被後放的字壓到（12-02 審查）：改到它別的候選位置（不壓 K、不被字蓋住）", async () => {
+    const d = mkD(), full = P.fullSeries(d), n = full.bars.length, B = full.bars;
+    const gp = { i: 30, dir: "up", bottom: 88.1, top: 88.3, fill: "none", open_bottom: 88.1, open_top: 88.3 };   // 缺口價放在 K 最低點下面（缺口不撐座標）：缺字原位貼圖底，正好被前兩根的「換月」字壓到
+    const kc = (rolls) => renderToString(React.createElement(P.KChart, { d, full, smas: [], a: 0, b: n, gaps: [gp], islands: [], top: [], rolls })).replace(/<!-- -->/g, "");
+    const glOf = (h) => [...h.matchAll(/<text class="gl [^"]*" x="([-\d.]+)" y="([-\d.]+)" text-anchor="end">缺/g)].map((m) => [+m[1] - 12, +m[2] - 11, +m[1], +m[2] + 3]);
+    const h0 = kc([]), h = kc([{ i: 28, t: B[28].t }]);
+    const rl = [...h.matchAll(/<text class="roll-t" x="([-\d.]+)" y="([-\d.]+)"/g)].map((m) => [+m[1], +m[2] - 11, +m[1] + 24, +m[2] + 4]);
+    const g0 = glOf(h0), g = glOf(h);
+    assert.ok(rl.length === 1 && g0.length === 1 && g.length === 1, "換月字、缺字各一");
+    const ov = (u, v) => u[0] < v[2] && u[2] > v[0] && u[1] < v[3] && u[3] > v[1];
+    assert.ok(ov(g0[0], rl[0]), "前提：缺字原位跟換月字重疊（" + g0[0].map(Math.round) + "／" + rl[0].map(Math.round) + "）");
+    assert.ok(!ov(g[0], rl[0]), "缺字 " + g[0].map(Math.round) + " 仍被換月字 " + rl[0].map(Math.round) + " 蓋住");
+    const K = [];
+    for (const m of h.matchAll(/<path d="([^"]+)" stroke="#[0-9a-fA-F]+" stroke-width="1" fill="none"/g)) for (const z of m[1].matchAll(/M([\d.]+) ([\d.]+)V([\d.]+)/g)) K.push([+z[1] - 0.5, +z[2], +z[1] + 0.5, +z[3]]);
+    for (const m of h.matchAll(/<path class="bd" d="([^"]*)"/g)) for (const z of m[1].matchAll(/M([\d.]+) ([\d.]+)h([\d.]+)v([\d.]+)/g)) K.push([+z[1], +z[2], +z[1] + +z[3], +z[2] + +z[4]]);
+    assert.ok(K.length >= 2 * n - 1 && !K.some((k) => ov(g[0], k)), "搬過去的缺字不得壓 K 棒");
+  });
   await t("標記開關（12-02 一顆）：關掉 → 缺口（含島字）、島狀反轉、前五大量、撐壓線四種都從 svg 消失，關鍵K 照畫；打開四種都在；撐壓不再撐大座標；yoda_ta_marks 只有 \"0\" 算關、沒存過沿用舊 yoda_ta_sr、不能用＝開", async () => {
     const d = mkD(), full = P.fullSeries(d), n = full.bars.length, c = full.bars[30].c, hi = Math.max(...full.bars.map((x) => x.h));
     d.signals = { sr_levels: { support: [{ price: full.bars[n - 1].l }], resistance: [{ price: hi * 1.02 }] } };
