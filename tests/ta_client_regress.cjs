@@ -315,6 +315,24 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.deepStrictEqual(lab, ["缺|向上缺口", "島|向下缺口・島"], "缺口字：" + lab.join("、"));
     assert.ok(!/突破缺口|逃逸缺口|>突</.test(h), "不得出現引擎分類字");
   });
+  await t("標記位置（12-02 ③）：前五大量名次圈不超出價格區頂（貼頂又撞圖左上線名 → 改放 K 下方）；「缺」字框不壓 K 棒（實體＋影線）", async () => {
+    const d = mkD(), full = P.fullSeries(d), n = full.bars.length, B = full.bars, T = 16;
+    B[0].h = Math.max(...B.map((x) => x.h)) + 5;   // 第一根最高、又是第 1 名 → 上方只放得下一格且撞到圖左上線名（原本往上錯開到 y≈0 被切掉）
+    Object.assign(B[29], { o: 100, c: 101, h: 101.2, l: 99.5 }); Object.assign(B[30], { o: 101.5, c: 103, h: 103.5, l: 101.3 });   // 窄缺口（< 字高）：原位置會壓到前一根
+    const gp = { i: 30, dir: "up", bottom: 101.2, top: 101.3, fill: "none", open_bottom: 101.2, open_top: 101.3 };
+    const h = renderToString(React.createElement(P.KChart, { d, full, smas: [["SMA5", full.c.map(() => NaN)], ["SMA10", full.c.map(() => NaN)]], a: 0, b: n, gaps: [gp], islands: [], top: [{ i: 0, rank: 1 }], rolls: [] })).replace(/<!-- -->/g, "");
+    const mk = [...h.matchAll(/<text class="mk" x="([-\d.]+)" y="([-\d.]+)"[^>]*data-rank="1"/g)].map((m) => +m[2]);
+    assert.ok(mk.length === 1 && mk[0] - 12 >= T, "名次圈框頂 " + (mk[0] - 12) + " < 價格區頂 " + T);
+    const K = [];
+    for (const m of h.matchAll(/<path d="([^"]+)" stroke="#[0-9a-fA-F]+" stroke-width="1" fill="none"/g)) for (const z of m[1].matchAll(/M([\d.]+) ([\d.]+)V([\d.]+)/g)) K.push([+z[1] - 0.5, +z[2], +z[1] + 0.5, +z[3]]);
+    for (const m of h.matchAll(/<path class="bd" d="([^"]*)"/g)) for (const z of m[1].matchAll(/M([\d.]+) ([\d.]+)h([\d.]+)v([\d.]+)/g)) K.push([+z[1], +z[2], +z[1] + +z[3], +z[2] + +z[4]]);
+    for (const m of h.matchAll(/<rect class="bd top" x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/g)) K.push([+m[1], +m[2], +m[1] + +m[3], +m[2] + +m[4]]);
+    assert.ok(K.length >= 2 * n - 1, "K 棒框 " + K.length);   // 第 1 名那根的影線是單獨的 line（不在圖左缺口附近，不收）
+    const gl = [...h.matchAll(/<text class="gl [^"]*" x="([-\d.]+)" y="([-\d.]+)" text-anchor="end">缺/g)].map((m) => [+m[1] - 11, +m[2] - 10, +m[1], +m[2] + 2]);
+    assert.strictEqual(gl.length, 1, "缺字");
+    const hit = K.filter((k) => gl[0][0] < k[2] && gl[0][2] > k[0] && gl[0][1] < k[3] && gl[0][3] > k[1]);
+    assert.strictEqual(hit.length, 0, "缺字框 " + gl[0].map(Math.round) + " 壓到 K 棒 " + JSON.stringify(hit));
+  });
   await t("標記開關（12-02 一顆）：關掉 → 缺口（含島字）、島狀反轉、前五大量、撐壓線四種都從 svg 消失，關鍵K 照畫；打開四種都在；撐壓不再撐大座標；yoda_ta_marks 只有 \"0\" 算關、沒存過沿用舊 yoda_ta_sr、不能用＝開", async () => {
     const d = mkD(), full = P.fullSeries(d), n = full.bars.length, c = full.bars[30].c, hi = Math.max(...full.bars.map((x) => x.h));
     d.signals = { sr_levels: { support: [{ price: full.bars[n - 1].l }], resistance: [{ price: hi * 1.02 }] } };
@@ -1456,6 +1474,19 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(info.title.startsWith("第 10 根") && info.rows.length === 3 && [info.sub, ...info.rows.map(([, v]) => v)].every((v) => !/買|賣|做多|做空/.test(v)), "浮動說明只描述均線值與狀態");
     const cssRaw = fs.readFileSync(path.join(ROOT, "app", "ta", "ta.css"), "utf8");
     assert.ok(/html\[data-theme="light"\] \.ta-cr\{--cr-u:#d92b39;--cr-d:#17955a;/.test(cssRaw) && /\.ta-crabc th,\.ta-crabc td,\.ta-crlbt th,\.ta-crlbt td\{padding:4px 5px;white-space:normal\}/.test(cssRaw) && !cssRaw.includes(".ta-cr2"), "淺色主題、手機寬換行、② 勾選樣式拿掉");
+    // ④ 12-02：b 剛好等於現價 a（例台積電 a＝b＝2,280）→ 右軸 a、b 標籤同一高度左右並排、框不重疊；b 線改虛線（a 細白實線疊在上面看得出兩條）
+    const rb = { ...r, b: r.close, bk: r.bk || 1 };
+    const ab = renderToString(React.createElement(P.KChart, { d, full, smas, yr: null, a: nf - 40, b: nf, srOn: false, cr: { at: nf, r: rb, u: "根", sk: 0, on: false } })).replace(/<!-- -->/g, "");
+    const tag = {};
+    for (const m of ab.matchAll(/<rect class="cr-tag" x="([-\d.]+)" y="([-\d.]+)" width="([\d.]+)" height="18"[^>]*>(?:<\/rect>)?<text[^>]*data-cr="(\w)"[^>]*>([^<]+)</g)) tag[m[4]] = { bx: [+m[1], +m[2], +m[1] + +m[3], +m[2] + 18], t: m[5] };
+    assert.ok(tag.a && tag.b && tag.a.t === "a " + lib3.fpx(r.close) && tag.b.t === "b " + lib3.fpx(r.close), "a、b 兩個標籤都在：" + JSON.stringify(tag));
+    const [p, q] = [tag.a.bx, tag.b.bx];
+    assert.ok(!(p[0] < q[2] && p[2] > q[0] && p[1] < q[3] && p[3] > q[1]), "a、b 標籤框重疊 " + JSON.stringify([p, q]));
+    assert.ok(p[1] === q[1] && q[0] > p[2], "並排：同一高度、b 在 a 右邊");
+    assert.ok(/<line class="cr-v" data-cr="b"[^>]*stroke-dasharray="9 5"/.test(ab) && !/<line class="cr-v" data-cr="a"[^>]*stroke-dasharray/.test(ab), "b 線虛線、a 線實線");
+    const rf = { ...r, b: (r.close + Math.min(...full.bars.slice(nf - 40, nf).map((x) => x.l))) / 2 };   // b 在現價與區間最低的中間：離 a 遠（b＝nf：不含價格亂跳的盤中那根，座標才不會被壓扁）
+    const far = renderToString(React.createElement(P.KChart, { d, full, smas, yr: null, a: nf - 40, b: nf, srOn: false, cr: { at: nf, r: rf, u: "根", sk: 0, on: false } }));
+    assert.ok(/<line class="cr-v" data-cr="b"/.test(far) && !/<line class="cr-v" data-cr="b"[^>]*stroke-dasharray/.test(far) && !far.includes("data-side"), "b 離 a 遠：照舊實線、標籤不並排");
   });
 
   console.log(fails ? "FAILED " + fails : "all passed");

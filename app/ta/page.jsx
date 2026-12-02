@@ -512,6 +512,13 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, top, rolls, bru
   });
   // 缺口框（整段歷史，只畫跟區間有交集的）：未補／部分回補＝剩下的區間畫到右緣（部分回補的原缺口淡淡畫到回補那根）；已補＝缺口那根畫到回補那根。
   // 缺口旁的字（一律「缺」，島狀反轉的兩個寫「島」）：區間超過 250 根就不寫（同進出場 ✕ 的規則，十年日K 五百多個缺口字會糊成一片），框照畫
+  // K 棒佔的框（影線左右各 1px、實體）：缺口字找位置用；超過 250 根不寫字就不算
+  const kBox = [];
+  if (mkOn && n <= 250) bars.forEach((q, i) => {
+    if (q.c == null) return;
+    const op = q.o != null ? q.o : q.c, x = X(i);
+    kBox.push([x - 1, Y(q.h != null ? q.h : Math.max(op, q.c)), x + 1, Y(q.l != null ? q.l : Math.min(op, q.c))], [x - bw / 2, Y(Math.max(op, q.c)), x + bw / 2, Y(Math.min(op, q.c))]);
+  });
   (mkOn ? gaps || [] : []).forEach((x, k) => {
     if (x.top == null || x.bottom == null || x.i >= b) return;
     const gi = oi(x.i), fi = x.fill_i != null ? oi(x.fill_i) : null;
@@ -535,10 +542,15 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, top, rolls, bru
     }
     const ts = isIslGap(x) ? "島" : "缺";
     if (gi >= 0 && gi < n && n <= 250) {
-      const gy = (Y(x.top) + Y(x.bottom)) / 2 + 4;
-      placed.push([x0 - 3 - tw(String(ts)), gy - 11, x0 - 3, gy + 3]);
-      els.push(<text key={"gl" + k} className={"gl " + (x.dir === "up" ? "up" : "dn") + (x.fill === "full" ? " filled" : "")} x={x0 - 3}
-        y={(Y(x.top) + Y(x.bottom)) / 2 + 4} textAnchor="end">{ts}<title>{gapName(x)}</title></text>);
+      // 12-02：字不壓 K 棒（實體＋影線）。先試原位（缺口左邊、垂直置中）；撞到就貼前一根 K 的缺口那端外側（向上缺口＝前一根最高點上方、向下＝最低點下方），再往外錯開，最後試缺口那根右邊
+      const wd = tw(String(ts)), up = x.dir === "up", edge = up ? Y(x.bottom) - 4 : Y(x.top) + 12, out = up ? -14 : 14;
+      const cands = [[x0 - 3, (Y(x.top) + Y(x.bottom)) / 2 + 4], [x0 - 3, edge], [x0 - 3, edge + out], [x0 - 3, edge + 2 * out], [x0 + step / 2 + bw / 2 + 3 + wd, (Y(x.top) + Y(x.bottom)) / 2 + 4]];
+      const gb = ([gx, gy]) => [gx - wd, gy - 11, gx, gy + 3];
+      const kHit = (bx) => kBox.reduce((z, r) => z + Math.max(0, Math.min(bx[2], r[2]) - Math.max(bx[0], r[0])) * Math.max(0, Math.min(bx[3], r[3]) - Math.max(bx[1], r[1])), 0);
+      const [gx, gy] = cands.find((c) => kHit(gb(c)) === 0 && !busyAt(gb(c))) || cands.find((c) => kHit(gb(c)) === 0) || cands.reduce((u, c) => (kHit(gb(c)) < kHit(gb(u)) ? c : u), cands[0]);   // 也不疊到別的缺口字、圖左上線名
+      placed.push(gb([gx, gy]));
+      els.push(<text key={"gl" + k} className={"gl " + (x.dir === "up" ? "up" : "dn") + (x.fill === "full" ? " filled" : "")} x={gx}
+        y={gy} textAnchor="end">{ts}<title>{gapName(x)}</title></text>);
     }
   });
   const islWant = [];
@@ -615,7 +627,7 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, top, rolls, bru
       one.push(<rect key={"v" + i} className={"vb" + (rk ? " top" : "")} x={x - bw / 2} y={VY(v)} width={bw} height={Math.max(0.5, VB - VY(v))}
         fill={rk ? GOLD : col} fillOpacity={rk ? 1 : 0.3} />);
     }
-    if (rk) rkAt.push([i, x, h, v, rk]);   // 編號等進出場記號放好再找位置
+    if (rk) rkAt.push([i, x, h, v, rk, l]);   // 編號等進出場記號放好再找位置
     if (unf) unfAt.push([i, x]);
   });
   els.push(<path key="wu" d={pth.wu} stroke={K_UP} strokeWidth="1" fill="none" />, <path key="wd" d={pth.wd} stroke={K_DN} strokeWidth="1" fill="none" />);
@@ -695,14 +707,21 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, top, rolls, bru
     lab.push({ y: Y(r.p), t: "劇本" + r.name + " " + fpx(r.p), col: scCol[r.kind], nt: "", tip: scTip(r) });
   });
   // 抵扣價推演：a／b／c 三條水平線整段橫跨＋右軸大標籤（畫面外的改虛框，右側標籤本來就會補 ↑／↓）；b、c 線旁寫白話（放不下就縮短）
+  // 12-02：b／c 跟 a 幾乎同價（線距 < 字高 14px，例 a＝b＝2,280）→ 右軸標籤跟 a 同一高度左右並排（不往下錯開，免得看成 b 比 a 低）、b／c 線改虛線（a 細白實線疊在上面，看得出兩條）
+  const crA = crV.find((z) => z[0] === "a"), crIn = (v) => v <= hi && v >= lo;
+  let crW = crA ? tw("a " + fpx(crA[1])) + 8 : 0;   // 並排的標籤要塞得進右側欄（塞不下照舊上下錯開）
+  const crNear = (k, v) => k !== "a" && crA && crIn(v) && crIn(crA[1]) && Math.abs(Y(v) - Y(crA[1])) < 14 && crW + tw(k + " " + fpx(v)) + 12 <= R - 9 && (crW += tw(k + " " + fpx(v)) + 12);
+  const crSide = [];
   for (const [k, v, col] of crV) {
-    const o = v > hi || v < lo;
-    lab.push({ y: Y(v), t: k + " " + fpx(v), col, nt: "", box: o, big: !o, cr: k });
+    const o = v > hi || v < lo, near = crNear(k, v);
+    if (near) crSide.push({ t: k + " " + fpx(v), col, cr: k });
+    else lab.push({ y: Y(v), t: k + " " + fpx(v), col, nt: "", box: o, big: !o, cr: k, side: k === "a" ? crSide : null });
     if (o) continue;
     // b／c 加淡色底帶（跟 SMA 紅、下跌 K 綠分得開）；模擬時未來區的 a 線改淡點線，推演 K 才看得到
     if (k !== "a") els.push(<rect key={"crb" + k} className="cr-band" x={L} y={Y(v) - 4} width={xr - L} height={8} fill={col} fillOpacity=".12" pointerEvents="none" />);
     const xa = k === "a" && crX != null ? crX : xr;
-    els.push(<line key={"crv" + k} className="cr-v" data-cr={k} x1={L} x2={xa} y1={Y(v)} y2={Y(v)} stroke={col} strokeWidth={k === "a" ? 1.4 : 2.6} strokeOpacity={k === "a" ? 0.8 : 0.9} pointerEvents="none" />);
+    els.push(<line key={"crv" + k} className="cr-v" data-cr={k} x1={L} x2={xa} y1={Y(v)} y2={Y(v)} stroke={col} strokeWidth={k === "a" ? 1.4 : 2.6} strokeOpacity={k === "a" ? 0.8 : 0.9}
+      strokeDasharray={near ? "9 5" : undefined} pointerEvents="none" />);
     if (xa < xr) els.push(<line key="crafut" className="cr-va" x1={xa} x2={xr} y1={Y(v)} y2={Y(v)} stroke={col} strokeWidth="1.4" strokeOpacity=".35" strokeDasharray="2 4" pointerEvents="none" />);
     if (k === "a") continue;
     let s = crT.line[k][0];
@@ -803,10 +822,14 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, top, rolls, bru
   els.push(...entMk);
   // 前五大量編號：相鄰幾根都上榜、或碰到 ▲▼✕ 時往上錯開，不疊在一起（量區的編號同樣錯開）
   const rkEls = [];
-  for (const [i, x, h, v, rk] of rkAt) {
-    let my = Y(h) - 5;
-    for (let k = 0; k < 5 && busyAt([x - 7, my - 12, x + 7, my + 3]); k++) my -= 14;
-    placed.push([x - 7, my - 12, x + 7, my + 3]);
+  for (const [i, x, h, v, rk, l] of rkAt) {
+    // 12-02：只在價格區內找位置（K 上方往上錯開，框頂不超過 T；上方都撞（貼頂、圖左上線名）改放 K 下方往下錯開）；都撞選重疊最少的
+    const mb = (y) => [x - 7, y - 12, x + 7, y + 3], mc = [];
+    for (let k = 0, y = Y(h) - 5; k < 6 && y - 12 >= T; k++, y -= 14) mc.push(y);
+    for (let k = 0, y = Y(l) + 15; k < 6 && y + 3 <= T + PH; k++, y += 14) mc.push(y);
+    if (!mc.length) mc.push(Math.max(T + 12, Y(h) - 5));
+    const my = mc.find((y) => !busyAt(mb(y))) ?? mc.reduce((u, y) => (hitArea(mb(y)) < hitArea(mb(u)) ? y : u), mc[0]);
+    placed.push(mb(my));
     rkEls.push(<text key={"m" + i} className="mk" x={x} y={my} textAnchor="middle" data-rank={rk}>{mark(rk)}</text>);
     if (v > 0) {
       // 量區編號只在量區內找位置（量柱頂上方→往上錯開到量區頂→往下壓進量柱），不會跑進價格區或換月那一列；都撞就選重疊最少的
@@ -1025,6 +1048,12 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, top, rolls, bru
     if (z.box || z.big) els.push(<rect key={"lb" + k} className={z.big ? "cr-tag" : "cr-box"} x={xr + 7} y={ty - 9} width={tw(z.t) * (z.cr ? 1 : 0.92) + 8} height={18} rx="3"
       fill={z.big ? z.col : "#0b0f15"} stroke={z.col} strokeDasharray={z.big ? undefined : "3 2"} />);
     els.push(<text key={"lt" + k} className={"srl" + (z.cr ? " cr-tt" : "") + (z.tip ? " mk-lab" : "")} {...z.tip} x={xr + 11} y={ty + 4} style={{ fill: z.big ? "#0b0f15" : z.col }} data-cr={z.cr}>{z.t}</text>);
+    let sx = xr + 7 + tw(z.t) + 8 + 4;   // 跟 a 幾乎同價的 b／c：同一高度接在 a 標籤右邊
+    for (const q of z.side || []) {
+      els.push(<rect key={"lb" + k + q.cr} className="cr-tag" x={sx} y={ty - 9} width={tw(q.t) + 8} height={18} rx="3" fill={q.col} stroke={q.col} />);
+      els.push(<text key={"lt" + k + q.cr} className="srl cr-tt" x={sx + 4} y={ty + 4} style={{ fill: "#0b0f15" }} data-cr={q.cr} data-side="">{q.t}</text>);
+      sx += tw(q.t) + 12;
+    }
     if (z.nt) els.push(<text key={"ln" + k} className="srn" x={xr + 10} y={ty + 17}>{z.nt}</text>);
   });
   const lc = bars[n - 1].c;
