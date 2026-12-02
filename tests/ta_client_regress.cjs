@@ -127,7 +127,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     .replace('"../../lib/ta-critical"', JSON.stringify(path.join(ROOT, "lib", "ta-critical.js").replace(/\\/g, "/")))
     .replace('"./WaveView"', JSON.stringify(path.join(ROOT, "app", "ta", "WaveView.jsx").replace(/\\/g, "/")))
     .replace('"./ShortView"', JSON.stringify(path.join(ROOT, "app", "ta", "ShortView.jsx").replace(/\\/g, "/")))
-    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readPo, ScBtns, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readB5, readC5, readCr, readCr2, CritPanel, crInfo, barEndTf, co5Live, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, TopVolume, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readSr, readKk, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS };\n";
+    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readPo, ScBtns, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readB5, readC5, readCr, CritPanel, CritSum, crInfo, barEndTf, co5Live, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, TopVolume, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readSr, readKk, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS };\n";
   const Mod = require("module");
   const libSrc = transformSync(fs.readFileSync(path.join(ROOT, "lib", "ta-trade.js"), "utf8"), opts).code;
   const lib = new Mod(path.join(ROOT, "lib", "ta-trade.js")); lib.paths = Mod._nodeModulePaths(ROOT); lib._compile(libSrc, lib.id);
@@ -140,7 +140,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
   s5Lib._compile(transformSync(fs.readFileSync(s5Lib.id, "utf8"), opts).code, s5Lib.id); require.cache[s5Lib.id] = s5Lib; s5Lib.loaded = true;
   const scLib = new Mod(path.join(ROOT, "lib", "ta-scenario.js")); scLib.filename = scLib.id; scLib.paths = Mod._nodeModulePaths(ROOT);   // 劇本（11-24）
   scLib._compile(transformSync(fs.readFileSync(scLib.id, "utf8"), opts).code, scLib.id); require.cache[scLib.id] = scLib; scLib.loaded = true;
-  const crLib = new Mod(path.join(ROOT, "lib", "ta-critical.js")); crLib._compile(transformSync(fs.readFileSync(crLib.id, "utf8"), opts).code, crLib.id);   // 均線臨界點（12-01；算法測試在 tests/ta_critical.cjs）
+  const crLib = new Mod(path.join(ROOT, "lib", "ta-critical.js")); crLib._compile(transformSync(fs.readFileSync(crLib.id, "utf8"), opts).code, crLib.id);   // 抵扣價推演（12-02；算法測試在 tests/ta_critical.cjs）
   require.cache[crLib.id] = crLib; crLib.loaded = true;
   const wvMod = new Mod(path.join(ROOT, "app", "ta", "WaveView.jsx")); wvMod.filename = wvMod.id; wvMod.paths = Mod._nodeModulePaths(ROOT);   // 波浪分頁（11-24）
   wvMod._compile(transformSync(fs.readFileSync(wvMod.id, "utf8"), opts).code, wvMod.id); require.cache[wvMod.id] = wvMod; wvMod.loaded = true;
@@ -1228,7 +1228,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.deepStrictEqual(g2, [2], "不回應 → 退路"); assert.deepStrictEqual(g3, [], "成功（之後又離開）不誤退");
     assert.deepStrictEqual(g4, [2], "被拒只退一次（1.5 秒內按離開不會又跳回鋪滿）");
     assert.ok(/if \(e\.key === "Escape"\) setFs\(0\);/.test(raw), "退路 Esc 離開");
-    assert.ok(/\(W - KL - KR\)/.test(raw) && /live\.current = \{ a, b, N: NX, W: kw, ext \}/.test(raw), "框選換算用目前的圖寬（12-01：加均線臨界點未來區 ext）");
+    assert.ok(/\(W - KL - KR\)/.test(raw) && /live\.current = \{ a, b, N: NX, W: kw, ext \}/.test(raw), "框選換算用目前的圖寬（12-01 加未來區 ext；12-02 抵扣價推演模擬沿用）");
     assert.ok(/setKw\(Math\.max\(KW, Math\.round\(\(KH \* el\.clientWidth\) \/ h\)\)\)/.test(raw) && /if \(!fs \|\| !pane\) \{ setKw\(KW\);/.test(raw), "全螢幕量寬高反推圖寬、離開回 KW");
     const kh = (w) => renderToString(React.createElement(P.KChart, { d: { tf: "D", symbol: { yahoo: "X", market: "us" }, chart: {} }, full: { bars: [{ t: "2026-01-01", o: 1, h: 2, l: 0.5, c: 1.5, v: 1 }, { t: "2026-01-02", o: 1.5, h: 2.5, l: 1, c: 2, v: 1 }], c: [1.5, 2], k0: 0 }, smas: [], yr: null, a: 0, b: 2, gaps: [], islands: [], top: [], rolls: [], w }));
     assert.ok(kh(undefined).includes('viewBox="0 0 1000 526"') && kh(1600).includes('viewBox="0 0 1600 526"'), "KChart 依量到的寬重畫（高 526＝KH）");
@@ -1363,15 +1363,22 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const css = fs.readFileSync(path.join(ROOT, "app", "ta", "ta.css"), "utf8"), mob = css.slice(css.lastIndexOf("@media (max-width:760px)"));
     assert.ok(/\.ta-rf\{[^}]*margin-left:0;flex-wrap:wrap;max-width:100%\}/.test(mob) && /\.ta-rfst\{white-space:normal;max-width:100%\}/.test(mob), "手機寬換行、不撐出水平捲動");
   });
-  await t("均線臨界點（12-01 Yoda）：工具列獨立開關、預設關、記 localStorage；只用已收完的 K；EMA 一行說明不硬算；② 預設不畫；週K 寫「每根」；不綁劇本", async () => {
+  await t("抵扣價推演（12-02 Yoda，原均線臨界點）：改名、無三層線與 ② 勾選；a／b／c 線＋右軸大標籤＋摘要；〔開始模擬〕；只用已收完的 K；EMA 不硬算；不綁劇本", async () => {
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
-    assert.ok(raw.includes('const CR_KEY = "yoda_ta_cr", CR2_KEY = "yoda_ta_cr2";') && raw.includes('function readCr() { return lsGet(CR_KEY) === "1"; }') && raw.includes('function readCr2() { return lsGet(CR2_KEY) === "1"; }'), "記 localStorage、只有存了 1 才開");
-    assert.strictEqual(P.readCr(), false, "沒存＝預設關"); assert.strictEqual(P.readCr2(), false, "② 預設關");
-    assert.ok(raw.includes('onClick={pickCr} data-cr>均線臨界點</button>') && raw.includes("crOn={crOn} cr2={cr2}"), "工具列鈕＋傳進圖");
-    assert.ok(/sc=\{SC_TFS\.includes\(d\.tf\) \? scOn : null\} crOn=\{crOn\}/.test(raw), "跟劇本各自獨立（週K 劇本停用、臨界點照樣傳）");
+    assert.ok(raw.includes('const CR_KEY = "yoda_ta_cr";') && raw.includes('function readCr() { return lsGet(CR_KEY) === "1"; }'), "記 localStorage（key 沿用 yoda_ta_cr、舊值照讀）、只有存了 1 才開");
+    assert.strictEqual(P.readCr(), false, "沒存＝預設關");
+    assert.ok(raw.includes('onClick={pickCr} data-cr>抵扣價推演</button>') && raw.includes("crOn={crOn} fsBtn={fsBtn}"), "工具列鈕改名＋傳進圖");
+    assert.ok(!/>均線臨界點</.test(raw) && !raw.includes("yoda_ta_cr2") && !raw.includes("data-cr2") && !/CR_LN|crLast|holdAt|X2all/.test(raw), "改名、② 勾選與三層線拿掉");
+    assert.ok(/sc=\{SC_TFS\.includes\(d\.tf\) \? scOn : null\} crOn=\{crOn\}/.test(raw), "跟劇本各自獨立（週K 劇本停用、推演照樣傳）");
+    // 換商品／週期：ChartArea key＝代號|週期 → 重掛、計時器跟著卸載清掉；換均線／多收完一根 K／關開關：crKey 換了 → 回到未模擬、計時器清掉
+    assert.ok(raw.includes('<ChartArea key={(symInfo.yahoo || sym) + "|" + d.tf}'), "換商品／週期重掛 ChartArea");
+    assert.ok(raw.includes('const crKey = crR ? [nf, crR.r.close, p.ma_n.join()].join("|") : "";') && raw.includes("const sim = crKey && simS.key === crKey ? simS : { key: crKey, k: 0, on: false, play: false };"), "key 換了就回到未模擬");
+    assert.ok(/const id = setInterval\([^\n]+CR_MS\);\s+return \(\) => clearInterval\(id\);\s+\}, \[sim\.play, crKey\]\);/.test(raw), "計時器：停下／換 key／卸載都清掉");
+    assert.ok(raw.includes('matchMedia("(prefers-reduced-motion: reduce)")') && raw.includes("k: red ? CR_H : k0, on: true, play: !red"), "減少動態：一次畫完");
+    assert.ok(/const CR_U = "#ff5a66", CR_D = "#3fcf86", CR_A = "#e6e9ee", CR_H = 20, CR_MS = 450;/.test(raw), "20 根、每根 0.45 秒");
     const fx = JSON.parse(fs.readFileSync(path.join(ROOT, "tests", "ta_5stage_nq4h.json"), "utf8"));
     const B = fx.bars.map((x) => x.slice()), n = B.length;
-    B[n - 1][4] = B[n - 1][2] = B[n - 2][4] * 3;   // 最後一根盤中未定、價格亂跳：不能進臨界點
+    B[n - 1][4] = B[n - 1][2] = B[n - 2][4] * 3;   // 最後一根盤中未定、價格亂跳：不能進推演
     const col = (j) => B.map((x) => x[j]);
     const dOf = (tf, nf) => ({ tf, symbol: { yahoo: "NQ=F", code: "NQ1!", market: "fut", timezone: "America/New_York" }, bars_completed: nf,
       history: { t: col(0), o: col(1), h: col(2), l: col(3), c: col(4), v: col(5) }, chart: { bars: B.slice(-120).map((x) => ({ t: x[0], o: x[1], h: x[2], l: x[3], c: x[4], v: x[5] })) } });
@@ -1380,50 +1387,46 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const sma = lib3.normParams({ ma: "sma", ma_n: [5, 10, 20] }).p, ema = lib3.normParams({ ma: "ema", ma_n: [5, 10, 20] }).p;
     const d = dOf("4H", n - 1);
     const off = ca({ d, p: sma });
-    assert.ok(!off.includes('class="cr-l"') && !off.includes("data-crpanel") && !off.includes("dd-dot"), "關：不畫線、不出表、不畫黃點");
+    assert.ok(!off.includes('class="cr-v"') && !off.includes("data-crsum") && !off.includes("data-crpanel") && !off.includes("dd-dot") && !off.includes("data-crgo"), "關：不畫線、沒摘要、沒模擬鈕、不畫黃點");
     const on = ca({ d, p: sma, crOn: true });
     const C = B.slice(0, n - 1).map((x) => x[4]), r = crLib.exports.crit(C, n - 2, [5, 10, 20]);
-    assert.ok(on.includes("data-crpanel") && on.includes(B[n - 2][0] + " 收盤 " + lib3.fpx(B[n - 2][4]) + "（最後一根已收完的 K）"), "摘要表的「今天」＝最後一根已收完的 K");
-    assert.ok(on.includes(lib3.fpx(r.ks[0].U1)) && !on.includes(lib3.fpx(B[n - 1][4])), "門檻用已收完的 K 算；盤中未定那根不進");
-    assert.deepStrictEqual([...on.matchAll(/<path class="cr-l" data-cr="(\w+)"/g)].map((x) => x[1]).filter((x, i, a) => a.indexOf(x) === i).sort(), ["D", "D1", "U", "U1"].filter((k) => r.ks.some((q) => q[k] != null)).sort(), "③① 畫、② 預設不畫");
-    assert.ok(/<tr class="dim" data-ly="2">/.test(on), "② 那兩列變淡");
-    assert.ok(ca({ d, p: sma, crOn: true, cr2: true }).includes('data-cr="X2"') || r.ks.every((q) => q.X2 == null), "勾 ② 才畫");
+    assert.ok(on.includes("data-crsum") && on.includes(B[n - 2][0] + " 收盤 " + lib3.fpx(B[n - 2][4]) + "（最後一根已收完的 K）"), "摘要的「今天」＝最後一根已收完的 K");
+    assert.ok(on.indexOf("data-crsum") < on.indexOf('<svg class="ta-k"') && on.indexOf("data-crpanel") > on.indexOf('<svg class="ta-k"'), "摘要在圖上方、回看統計在圖下");
+    assert.ok(!on.includes(lib3.fpx(B[n - 1][4])), "盤中未定那根不進");
+    const vs = [["b", r.b], ["a", r.close], ["c", r.c]].filter((z) => z[1] != null);
+    assert.ok(vs.length >= 2 && vs.every(([k, v]) => on.includes(">" + k + " " + lib3.fpx(v) + "</text>") && on.includes('data-abc="' + k + '"')), "右軸 a／b／c 大標籤＋摘要三列：" + vs.map((z) => z.join(" ")).join("、"));
+    assert.deepStrictEqual([...on.matchAll(/<tr data-abc="(\w)"/g)].map((x) => x[1]), ["b", "a", "c"], "摘要三列 b／a／c");
+    if (r.b != null) assert.ok(on.includes("之後每根都收在 " + lib3.fpx(r.b) + " 以上 → 第 " + r.bk + " 根變多頭排列"), "b 白話");
+    if (r.c != null) assert.ok(on.includes("之後每根都收在 " + lib3.fpx(r.c) + " 以下 → 第 " + r.ck + " 根變空頭排列"), "c 白話");
+    assert.ok(/<line class="cr-v" data-cr="a"/.test(on) || on.includes('class="cr-box"'), "a 水平線");
+    assert.ok(/data-crgo="">開始模擬<\/button>/.test(on) && !on.includes("data-crre") && !on.includes('class="cr-zone"') && !on.includes('class="cr-ma"'), "未模擬：只有〔開始模擬〕、沒有未來區與推演線");
+    assert.ok(!/[①②③]/.test(on.slice(on.indexOf("data-crsum") - 40, on.indexOf('<svg class="ta-k"'))) && !/[①②③]/.test(on.slice(on.indexOf("data-crpanel") - 40).split("</details>")[0]) && !/臨界/.test(on), "推演的字沒有 ①②③、沒有「臨界」");
+    assert.ok(on.includes("收盤站上三個抵扣價的最高價之後…（回看統計）"), "回看統計標題白話");
     assert.ok(/<g class="dd-dot mk-hit"/.test(on), "抵扣黃點跟劇本共用、不綁劇本");
-    assert.ok(on.includes("未來 9 根") || on.includes(">未來</text>"), "未來區字");
-    assert.ok(on.includes("<th>每根收在現價</th>") && ca({ d: { ...dOf("D", n - 1) }, p: sma, crOn: true }).includes("<th>每天收在現價</th>") && ca({ d: dOf("W", n - 1), p: sma, crOn: true }).includes("<th>每根收在現價</th>"), "日K 每天、週K／4H 每根");
-    assert.ok(on.includes("每次都算") && /aria-pressed="true" class="ta-tab on" data-nd="1">N 根內不重複計/.test(on) && /aria-pressed="false" class="ta-tab" data-nd="0">每次都算/.test(on) && on.includes("目前是「N 根內不重複計」"), "回看統計兩版切換、預設 N 根內不重複計（12-01 Yoda）");
-    const he = ca({ d, p: ema, crOn: true });
-    assert.ok(!he.includes('class="cr-l"') && !he.includes("data-crpanel"), "EMA：不硬算");
-    assert.strictEqual((he.match(/<div class="ta-scfoot" data-ddnote="">EMA 沒有抵扣價（改 SMA 才會顯示）<\/div>/g) || []).length, 1, "EMA：一行說明");
-    assert.ok(!ca({ d, p: ema }).includes("EMA 沒有抵扣價"), "關著不寫");
-    const short = ca({ d: dOf("4H", 15), p: sma, crOn: true });
-    assert.ok(short.includes("data-crnote") && !short.includes("data-crpanel"), "K 不夠：一行說明");
-    const info = P.crInfo(r.ks[0], "每根");
-    assert.ok(info.sub === "假設從下一根起每根都收在同一價" && info.rows.length >= 4 && info.rows.every(([, v]) => !/買|賣|做多|做空/.test(v)), "浮動說明只描述價位");
-    // 12-01 審查修正：嚴格大於／小於寫「高於／低於」不寫「以上／以下」；回看統計非日K 寫「全部 K」；短均線 2 時 ③ 寫「這組均線不可能成立」；劇本開著不寫「未來 N 根」；畫面外箭頭每段只畫頭尾
-    assert.ok(info.rows.every(([, v]) => !/以上|以下/.test(v)) && !/以上|以下/.test(on.split("ta-crtbl")[1].split("</table>")[0]) && on.includes("高於 <b"), "高於／低於");
+    assert.ok(on.includes("每根都收在") && ca({ d: dOf("D", n - 1), p: sma, crOn: true }).includes("之後每天都收在") && ca({ d: dOf("W", n - 1), p: sma, crOn: true }).includes("之後每週都收在"), "日K 天、週K 週、4H 根");
+    assert.ok(on.includes("每次都算") && /aria-pressed="true" class="ta-tab on" data-nd="1">N 根內不重複計/.test(on) && on.includes("目前是「N 根內不重複計」"), "回看統計預設 N 根內不重複計（12-01 Yoda）");
     assert.ok(on.includes("全部 K") && !on.includes("全部日子") && ca({ d: dOf("D", n - 1), p: sma, crOn: true }).includes("全部日子"), "回看統計：日K 全部日子、其他全部 K");
-    const p234 = lib3.normParams({ ma: "sma", ma_n: [2, 3, 4] }).p;
-    assert.ok(ca({ d, p: p234, crOn: true }).includes("這組均線不可能成立"), "短均線 2：③ 不寫「0 根內不成立」");
-    assert.ok(!/未來 \d+ 根|>未來<\/text>/.test(ca({ d, p: sma, crOn: true, sc: "up" })), "劇本開著不寫未來 N 根");
-    assert.ok(/const oo = crS\.map/.test(raw) && raw.includes("oo[j - 1] !== oo[j] || oo[j + 1] !== oo[j]"), "畫面外箭頭只畫每段頭尾");
-    // 12-01 Yoda：未來區最多佔繪圖區寬 25%（長組 20/60/120 要 59 根）；放不下的後幾根不畫、字樣寫「後 M 根未畫」；右軸「下一根」照標；摘要表照算
-    const pw = 1000 - 62 - 178, zw = (h) => { const m = h.match(/<rect class="cr-zone" x="([\d.]+)" y="[\d.]+" width="([\d.]+)"/); return m ? +m[2] : null; };
-    const pL = lib3.normParams({ ma: "sma", ma_n: [20, 60, 120] }).p, rL = crLib.exports.crit(C, n - 2, [20, 60, 120]);
-    // 審查修正：未來區只留到已開的層最後有值的那根（② 預設關 → 長組只到 ③① 的最後一根，不必截）
-    const lastOf = (ks) => Math.max(...rL.ks.filter((q) => ks.some((k) => q[k] != null)).map((q) => q.k));
-    const F13 = lastOf(["U", "D", "U1", "D1"]), F = lastOf(["U", "D", "U1", "D1", "X2"]);
-    const l0 = ca({ d, p: pL, crOn: true });
-    assert.ok(F > 40 && F13 < F && l0.includes("未來 " + F13 + " 根") && !/data-hid="[1-9]/.test(l0) && zw(l0) < pw * 0.2, "② 關：未來區只到第 " + F13 + " 根、不截：" + zw(l0) + "/" + pw);
-    const lg = ca({ d, p: pL, crOn: true, cr2: true }), hid = +(lg.match(/data-hid="(\d+)"/) || [])[1];
-    assert.ok(zw(lg) <= pw * 0.25 + 0.5, "② 開：長組未來區 ≤ 25% 寬：" + zw(lg) + "/" + pw);
-    assert.ok(hid > 0 && (lg.includes("未來 " + F + " 根（後 " + hid + " 根未畫）") || lg.includes(">後 " + hid + " 根未畫</text>")), "截掉的根數寫出來");
-    assert.ok(lg.includes(lib3.fpx(rL.ks[0].U1)) && lg.includes("data-crpanel"), "右軸「下一根」照標、摘要表照算");
-    assert.ok(zw(on) <= pw * 0.25 + 0.5 && !/data-hid="[1-9]/.test(on), "短組放得下：全畫、不寫未畫");
-    const scl = ca({ d, p: pL, crOn: true, cr2: true, sc: "up" }), sh = +(scl.match(/data-hid="(\d+)"/) || [])[1];
-    assert.ok(sh > 0 && scl.includes(">臨界線後 " + sh + " 根未畫</text>"), "劇本開著被截：示意區底部寫幾根沒畫");
+    const he = ca({ d, p: ema, crOn: true });
+    assert.ok(!he.includes('class="cr-v"') && !he.includes("data-crsum") && !he.includes("data-crgo"), "EMA：不硬算");
+    assert.strictEqual((he.match(/<div class="ta-scfoot" data-ddnote="">EMA 沒有抵扣價（改 SMA 才會顯示）<\/div>/g) || []).length, 1, "EMA：一行說明");
+    const short = ca({ d: dOf("4H", 15), p: sma, crOn: true });
+    assert.ok(short.includes("data-crnote") && short.includes("算不出抵扣價推演") && !short.includes("data-crsum"), "K 不夠：一行說明");
+    // 模擬走到第 10 根（KChart 直接給 sk／on／ext）：未來區、推演 K、三條虛線、目前那根直線、感應區 10 塊、黃點落在 t+k+1−N（扣到推演 K 就在現價）
+    const full = P.fullSeries(d), nf = n - 1, smas = lib3.maLines(full.c, sma).map((arr, k) => [lib3.maName(sma, k + 1), arr]);
+    const ddAt = (k) => crLib.exports.dedAt(r, k).map(({ N, i }) => ({ i, c: i <= r.t ? C[i] : r.close, ns: [N], sim: i > r.t }));
+    const kc = (sk) => renderToString(React.createElement(P.KChart, { d, full, smas, yr: null, a: nf - 40, b: full.bars.length, srOn: false, dd: ddAt(sk),
+      cr: { at: nf, r, u: "根", sk, on: true }, ext: Math.max(0, nf + 20 - full.bars.length) })).replace(/<!-- -->/g, "");
+    const s10 = kc(10);
+    assert.ok(s10.includes('class="cr-zone"') && s10.includes('class="cr-simk"') && s10.includes('class="cr-now"') && s10.includes(">未來 20 根</text>"), "未來區＋推演 K＋目前那根＋未來 20 根");
+    assert.strictEqual((s10.match(/class="cr-ma"/g) || []).length, 3, "三條均線虛線往右延伸");
+    assert.strictEqual((s10.match(/class="cr-hit"/g) || []).length, 10, "走過的 10 根各一塊感應區");
+    assert.deepStrictEqual([...s10.matchAll(/data-tip="dd" data-i="(\d+)"/g)].map((x) => +x[1]).sort((u, v) => u - v), [5, 10, 20].map((N) => r.t + 11 - N).sort((u, v) => u - v), "黃點＝第 10 根之後下一根要扣掉的那根");
+    assert.ok(s10.includes('data-p="' + r.close + '"'), "扣到推演出來的 K：黃點落在現價");
+    assert.strictEqual((kc(0).match(/class="cr-ma"/g) || []).length, 0, "第 0 根：還沒有推演線");
+    const info = P.crInfo(r, 10, "根");
+    assert.ok(info.title.startsWith("第 10 根") && info.rows.length === 3 && [info.sub, ...info.rows.map(([, v]) => v)].every((v) => !/買|賣|做多|做空/.test(v)), "浮動說明只描述均線值與狀態");
     const cssRaw = fs.readFileSync(path.join(ROOT, "app", "ta", "ta.css"), "utf8");
-    assert.ok(/html\[data-theme="light"\] \.ta-cr\{--cr-u:#d92b39;--cr-d:#17955a\}/.test(cssRaw) && /\.ta-crtbl th,\.ta-crtbl td,\.ta-crlbt th,\.ta-crlbt td\{padding:4px 5px;white-space:normal\}/.test(cssRaw), "淺色主題、手機寬換行");
+    assert.ok(/html\[data-theme="light"\] \.ta-cr\{--cr-u:#d92b39;--cr-d:#17955a;/.test(cssRaw) && /\.ta-crabc th,\.ta-crabc td,\.ta-crlbt th,\.ta-crlbt td\{padding:4px 5px;white-space:normal\}/.test(cssRaw) && !cssRaw.includes(".ta-cr2"), "淺色主題、手機寬換行、② 勾選樣式拿掉");
   });
 
   console.log(fails ? "FAILED " + fails : "all passed");
