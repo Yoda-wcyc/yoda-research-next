@@ -470,7 +470,9 @@ html[data-theme="light"] .ta-cr{--cr-u:#d92b39;--cr-d:#17955a;--cr-a:#4b5563;--c
 .ta-crsim{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:8px 0 2px}
 .ta-crsim .ta-crgo{font-weight:600;border-color:var(--cr-a)} .ta-crsim .ta-crgo[data-crgo="b"]{border-color:var(--cr-u)} .ta-crsim .ta-crgo[data-crgo="c"]{border-color:var(--cr-d)}
 .ta-crsim .ta-crgo.on{background:var(--accent);border-color:var(--accent);color:#fff}   /* 播放中／播完的那個情境（12-02 a／b／c 三顆） */
+.ta-crst{flex-basis:100%;min-height:2.9em}   /* 12-02 審查：狀態字獨佔一列、預留兩行，播放中字長短變化圖不上下跳 */
 .ta-crst b{font-variant-numeric:tabular-nums}
+.ta-crcv{position:absolute;left:1px;top:1px;width:calc(100% - 2px);height:calc(100% - 2px);pointer-events:none}   /* 推演播放：會動的線／黃點畫在疊在 K 線圖上的 canvas（對齊 svg.ta-k 1px 邊框內） */
 .ta-crlbt td,.ta-crlbt th{white-space:normal}
 .ta-crlb{margin-top:8px}
 .ta-crlb summary{cursor:pointer;font-weight:600}

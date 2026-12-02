@@ -8,7 +8,7 @@ const { transformSync } = require(path.join(ROOT, "node_modules", "next", "dist"
 const Mod = require("module");
 const m = new Mod(path.join(ROOT, "lib", "ta-critical.js")); m.filename = m.id;
 m._compile(transformSync(fs.readFileSync(m.id, "utf8"), { jsc: { parser: { syntax: "ecmascript" }, target: "es2020" }, module: { type: "commonjs" } }).code, m.id);
-const { crit, dedAt, alignAt, lookback, crText, pathTxt, crScen, simPath, lerpPts, crStart, pxUp, pxDn } = m.exports;
+const { crit, dedAt, alignAt, lookback, crText, pathTxt, crScen, crShow, simPath, lerpPts, crStart, pxUp, pxDn } = m.exports;
 let fails = 0;
 function t(name, fn) { try { fn(); console.log("ok  ", name); } catch (e) { fails++; console.log("FAIL", name, "→", e && e.message); } }
 
@@ -115,7 +115,7 @@ t("摘要白話 crText：一律高於／低於；b 進位、c 捨去；現在已
   assert.ok(n >= 90);
 });
 
-t("播放三情境（a 現價／b／c）：每一根三條 SMA 與狀態＝把 X 接在後面直接算（0 差異）；a＝crit 的 a 路徑；多頭排列 ⇔ X > U(k)、空頭 ⇔ X < D(k)；b／c 在第 bk／ck 根成立", () => {
+t("播放三情境（a 現價／b／c）：每一根三條 SMA 與狀態＝把 X 接在後面直接算（0 差異）；a＝crit 的 a 路徑；多頭排列 ⇔ X > U(k)、空頭 ⇔ X < D(k)；b／c 在摘要寫的那根第一次成排列", () => {
   let n = 0, hb = 0, hc = 0;
   for (const s of FX.series) for (const c of s.cases) for (const d of c.days) {
     const r = crit(s.c, d.t, c.ns), tag = s.sym + " " + s.tf + " " + c.ns.join("/") + " t=" + d.t;
@@ -124,7 +124,7 @@ t("播放三情境（a 現價／b／c）：每一根三條 SMA 與狀態＝把 X
     for (const sc of ["a", "b", "c"]) {
       const q = crScen(r, sc);
       if (!q) continue;
-      const X = sc === "a" ? r.close : sc === "b" ? pxUp(r.b) : pxDn(r.c), Cx = s.c.slice(0, d.t + 1).concat(Array(20).fill(X));
+      const X = sc === "a" ? r.close : crShow(r, sc === "b" ? 1 : -1).v, Cx = s.c.slice(0, d.t + 1).concat(Array(20).fill(X));
       assert.strictEqual(q.close, X); assert.strictEqual(q.path.length, 20); assert.strictEqual(q.S, r.S);
       q.path.forEach((p, z) => {
         const i = d.t + p.k;
@@ -134,13 +134,36 @@ t("播放三情境（a 現價／b／c）：每一根三條 SMA 與狀態＝把 X
         assert.strictEqual(p.al[0] === 1, U != null && X > U, tag + " " + sc + " 多頭 k=" + p.k);
         assert.strictEqual(p.al[0] === -1, D != null && X < D, tag + " " + sc + " 空頭 k=" + p.k);
       });
-      if (sc === "b" && X > r.b) { assert.strictEqual(q.path[r.bk - 1].al[0], 1, "b 第 bk 根成多頭排列 " + tag); hb++; }
-      if (sc === "c" && X < r.c) { assert.strictEqual(q.path[r.ck - 1].al[0], -1, "c 第 ck 根成空頭排列 " + tag); hc++; }
+      if (sc !== "a") {   // 12-02 審查：不再跳過「顯示價＝門檻」；摘要寫的第幾根＝播放路徑上第一次成排列的那根
+        const sg = sc === "b" ? 1 : -1, w = crShow(r, sg), k = q.path.findIndex((z) => z.al[0] === sg) + 1;
+        assert.ok(k > 0 && k === w.k && (sg > 0 ? X > r.b && X <= pxUp(r.b) + 0.03 + 1e-9 : X < r.c && X >= pxDn(r.c) - 0.03 - 1e-9), tag + " " + sc + " 播放第 " + k + " 根成排列、摘要第 " + w.k + " 根");
+        if (sg > 0) hb++; else hc++;
+      }
       assert.ok(pathTxt(q, 1).length > 0);
     }
   }
   assert.ok(n > 9000 && hb > 0 && hc > 0, n + " 個值、b 成立 " + hb + "、c 成立 " + hc);
   assert.deepStrictEqual(simPath(FX.series[0].c, 100, [5, 10, 20], 1, 3).map((p) => p.k), [1, 2, 3]);
+});
+
+t("全 t 掃描（12-02 審查）：每個樣本、每一根 t，b／c 算得出 → 收在顯示價播放 20 根一定出現排列，第一次出現＝摘要寫的第幾根；顯示價嚴格在門檻外、最多多兩檔", () => {
+  const fmt = (x) => Number(x).toLocaleString("en-US", { maximumFractionDigits: 2 });
+  let n = 0, eq = 0, early = 0;
+  for (const s of FX.series) for (const c of s.cases) for (let tt = c.ns[2]; tt < s.c.length; tt++) {
+    const r = crit(s.c, tt, c.ns), x = crText(r, "天", fmt), tag = s.sym + " " + s.tf + " " + c.ns.join("/") + " t=" + tt;
+    for (const sg of [1, -1]) {
+      const th = sg > 0 ? r.b : r.c;
+      if (th == null) { assert.strictEqual(crScen(r, sg > 0 ? "b" : "c"), null, tag); continue; }
+      const q = crScen(r, sg > 0 ? "b" : "c"), k = q.path.findIndex((z) => z.al[0] === sg) + 1, w = crShow(r, sg), v0 = sg > 0 ? pxUp(th) : pxDn(th);
+      n++; if (q.close !== v0) eq++; if (k !== (sg > 0 ? r.bk : r.ck)) early++;
+      assert.ok(k > 0, tag + " " + sg + " 播放 20 根都沒成排列（顯示價 " + q.close + "、門檻 " + th + "）");
+      assert.ok(w.k === k && q.close === w.v && (sg > 0 ? x.bv : x.cv) === w.v, tag + " 摘要／播放同一個價與同一根");
+      assert.ok((sg > 0 ? x.b : x.c).includes("第 " + k + " 天"), tag + " 摘要寫第 " + k + " 天：" + (sg > 0 ? x.b : x.c));
+      assert.ok(sg * (q.close - th) > 0 && Math.abs(q.close - v0) <= 0.02 + 1e-9, tag + " 顯示價嚴格在門檻外");
+    }
+  }
+  console.log("  掃 " + n + " 個 b／c；顯示價多加一檔 " + eq + " 個；摘要根數比數學最早根晚／早（收在顯示價那條路徑） " + early + " 個");
+  assert.ok(n > 2000 && eq > 0, n + "／" + eq);
 });
 
 t("內插 lerpPts：t=0／0.5／1 落在第 0 根、兩根中點、第 1 根；中段小數、超出範圍夾住", () => {

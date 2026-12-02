@@ -1507,8 +1507,13 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(raw.includes('const crKey = crR ? [nf, crR.r.close, p.ma_n.join()].join("|") : "";') && raw.includes("const sim = crKey && simS.key === crKey ? simS : sim0;"), "key 換了就回到未模擬");
     assert.ok(raw.includes('useEffect(() => { pR.current = 0; setSimS((s) => (s.key === crKey ? s : { key: crKey, sc: "a", k: 0, on: false, play: false, run: 0 })); }, [crKey]);'), "關掉再打開／換回同一組均線：state 與播放位置都清掉，不接舊的（12-02 審查 med-1）");
     assert.ok(/if \(!sim\.play \|\| !act\) return undefined;[\s\S]{0,600}?id = requestAnimationFrame\(tick\);\s+return \(\) => cancelAnimationFrame\(id\);\s+\}, \[sim\.play, crKey, sim\.run, act\]\);/.test(raw) && !/setInterval\([^\n]*CR_MS/.test(raw), "rAF 迴圈：停下／換 key／重播／切分頁／卸載都取消；不用 setInterval");
-    assert.ok(raw.includes("if (t0 == null) t0 = last = now;") && raw.includes("if (now - last > 100) t0 += now - last - 1000 / 60;") && raw.includes("p0 + (now - t0) / CR_MS") && raw.includes("useLayoutEffect(() => { if (sim.on) paintR.current(pR.current); });"), "以時間為準；每次 render 後套回播放位置");
-    assert.ok(raw.includes('act={view === "chart"}') && raw.includes("s.play ? { ...s, play: false, k: Math.floor(pR.current + 1e-9) } : { ...s, play: true }"), "切到其他分頁先停；暫停記下整數根、繼續從播放位置接");
+    assert.ok(raw.includes("if (n++ >= 2) pR.current = Math.min(CR_H, pR.current + Math.min(50, now - last) / CR_MS);") && raw.includes("if (scn) paintR.current(pR.current, crMv);"), "以時間為準、前兩幀只起算、單幀最多 50ms（12-02 審查）；每次 render 後照播放位置重畫 canvas");
+    assert.ok(raw.includes('act={view === "chart"}') && raw.includes("s.play ? { ...s, play: false, k, fr: pR.current - k > 1e-9 } : { ...s, play: true }"), "切到其他分頁先停；暫停記下整數根＋是否停在兩根之間、繼續從播放位置接");
+    // 12-02 審查：每幀只重畫疊在上面的 canvas，不改 SVG 屬性（整張 SVG 不重新 layout／paint）；移動中黃點只畫在 canvas、SVG 不畫；關掉推演 canvas 整個拿掉
+    const pnt = raw.slice(raw.indexOf("paintR.current = (p, mv) => {"), raw.indexOf("useLayoutEffect(() => {   // 任何 render"));
+    assert.ok(pnt.length > 500 && !/setAttribute|querySelectorAll|transform/.test(pnt) && pnt.includes('cv.getContext("2d")') && pnt.includes("lerpPts(P, p)"), "paintR 只畫 canvas（不 setAttribute／不每幀 querySelectorAll／不 transform）");
+    assert.ok(raw.includes('{scn ? <canvas className="ta-crcv" data-crcv="" aria-hidden="true" /> : null}') && raw.includes("if (cr && cr.mv && q.lab) continue;") && raw.includes("mv: !!scn && crMv, g: crG"), "canvas 只在播放情境存在；移動中 SVG 不畫推演黃點");
+    assert.ok(!raw.includes("data-crpts") && !raw.includes("data-crcut") && !raw.includes("data-k0"), "舊的 SVG transform／剪裁寬度做法拿掉（劇本黃點不會殘留位移）");
     assert.ok(raw.includes("const curC = sim.on ? null : cur;") && raw.includes('sc={curC ? {') && raw.includes("data-crsc"), "模擬中先收起劇本示意 K（12-02 審查 H1）");
     assert.ok(raw.includes('(crR ? " cr-on" : "")'), "推演開著：名次／關鍵K 字調淡");
     assert.ok(raw.includes('matchMedia("(prefers-reduced-motion: reduce)")') && raw.includes("pR.current = red ? CR_H : 0;") && raw.includes("setSimS((s) => crStart(s, crKey, sc, CR_H, red));"), "減少動態：直接到最後一根（crStart 見 tests/ta_critical.cjs）");
@@ -1550,32 +1555,37 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.strictEqual((he.match(/<div class="ta-scfoot" data-ddnote="">EMA 沒有抵扣價（改 SMA 才會顯示）<\/div>/g) || []).length, 1, "EMA：一行說明");
     const short = ca({ d: dOf("4H", 15), p: sma, crOn: true });
     assert.ok(short.includes("data-crnote") && short.includes("算不出抵扣價推演") && !short.includes("data-crsum"), "K 不夠：一行說明");
-    // 模擬走到第 10 根（KChart 直接給 sk／on／ext）：未來區、推演 K、三條虛線、目前那根直線、感應區 10 塊、黃點落在 t+k+1−N（扣到推演 K 就在現價）
+    // 模擬走到第 10 根（KChart 直接給 sk／on／ext）：未來區、感應區 10 塊、黃點落在 t+k+1−N（扣到推演 K 就在現價）；推演線／推演 K／目前位置的座標給 canvas（cr.g）
     const full = P.fullSeries(d), nf = n - 1, smas = lib3.maLines(full.c, sma).map((arr, k) => [lib3.maName(sma, k + 1), arr]);
     const ddAt = (k, s) => crLib.exports.dedAt(r, k).map(({ j, N, i }) => ({ i, c: i <= r.t ? C[i] : (s || r).close, ns: [N], lab: "短中長"[j], sim: i > r.t }));
-    const kc = (sk, s) => renderToString(React.createElement(P.KChart, { d, full, smas, yr: null, a: nf - 40, b: full.bars.length, srOn: false, dd: ddAt(sk, s),
-      cr: { at: nf, r, u: "根", sk, on: true, s }, ext: Math.max(0, nf + 20 - full.bars.length) })).replace(/<!-- -->/g, "");
+    let G = null;
+    const kc = (sk, s, mv) => { const g = { current: 1 }, h = renderToString(React.createElement(P.KChart, { d, full, smas, yr: null, a: nf - 40, b: full.bars.length, srOn: false, dd: ddAt(sk, s),
+      cr: { at: nf, r, u: "根", sk, on: true, s, mv, g }, ext: Math.max(0, nf + 20 - full.bars.length) })).replace(/<!-- -->/g, ""); G = g.current; return h; };
     const s10 = kc(10);
-    assert.ok(s10.includes('class="cr-zone"') && s10.includes('class="cr-simk"') && s10.includes('class="cr-now"') && s10.includes(">未來 20 根</text>"), "未來區＋推演 K＋目前那根＋未來 20 根");
-    assert.strictEqual((s10.match(/class="cr-ma"/g) || []).length, 3, "三條均線虛線往右延伸");
+    assert.ok(s10.includes('class="cr-zone"') && s10.includes(">未來 20 根</text>") && !s10.includes('class="cr-ma"') && !s10.includes('class="cr-simk"') && !s10.includes("<canvas"), "SVG：未來區＋未來 20 根；推演線／推演 K 不畫在 SVG");
+    assert.ok(G && G.ma.length === 3 && G.ma.every(([, P]) => P.length === 21) && G.xs.length === 20 && G.dots.length === 3 && G.dots.every(([, P]) => P.length === 21), "canvas 座標：三條推演線（今天＋20 根）、20 根推演 K、三顆黃點各 21 個逐根座標");
+    assert.ok(G.ma.every(([col], j) => col === ["#ff4d4f", "#f5c518", "#3d8bfd"][j]) && Math.abs(G.xs[0] - (G.x0 + G.st)) < 1e-6 && Math.abs(G.xs[19] - (G.x0 + 20 * G.st)) < 1e-6, "推演線顏色同均線；第 k 根在今天＋k 格");
     assert.strictEqual((s10.match(/class="cr-hit"/g) || []).length, 10, "走過的 10 根各一塊感應區");
     assert.deepStrictEqual([...s10.matchAll(/data-tip="dd" data-i="(\d+)"/g)].map((x) => +x[1]).sort((u, v) => u - v), [5, 10, 20].map((N) => r.t + 11 - N).sort((u, v) => u - v), "黃點＝第 10 根之後下一根要扣掉的那根");
     assert.ok(s10.includes('data-p="' + r.close + '"'), "扣到推演出來的 K：黃點落在現價");
     assert.deepStrictEqual([...s10.matchAll(/<text class="dd-t"[^>]*>([^<]+)<\/text>/g)].map((x) => x[1]).sort(), ["中", "短", "長"], "黃點旁寫短／中／長，不寫週期數字（會被看成第幾天）");
-    assert.ok(/class="cr-simk" d="[^"]+" fill="none" stroke="#e6e9ee"/.test(s10) && s10.includes('class="cr-va"') && (s10.match(/class="cr-band"/g) || []).length >= 1, "推演 K 空心、未來區 a 線淡點線、b／c 底帶");
-    // 播放（12-02）：20 根推演線整段先畫、剪到播放位置（第 0 根＝剪到今天）；黃點帶 21 個逐根座標給 rAF 內插
-    const cut = (h) => { const m = h.match(/<rect data-crcut="" data-x0="([-\d.]+)" data-st="([\d.]+)" data-xr="([\d.]+)" x="([-\d.]+)" y="[-\d.]+" width="([\d.]+)"/); return m && m.slice(1).map(Number); };
-    const c0 = cut(kc(0)), c10 = cut(s10);
-    assert.ok(c0 && c10, "剪裁框");
-    assert.ok(Math.abs(c0[4] - (c0[0] - c0[3])) < 1e-6 && Math.abs(c10[4] - (c10[0] + 10 * c10[1] - c10[3])) < 1e-6, "剪裁寬度＝今天＋sk 根");
-    assert.strictEqual((kc(0).match(/class="cr-ma"[^>]*clip-path="url\(#[^"]+cr\)"/g) || []).length, 3, "三條推演線都剪在播放位置");
-    const pts = [...s10.matchAll(/data-crpts="([^"]+)" data-k0="10"/g)].map((x) => x[1].split(" "));
-    assert.ok(pts.length === 3 && pts.every((q) => q.length === 21), "黃點逐根座標 21 個（第 0～20 根）");
+    assert.ok(raw.includes("for (const u of g.xs) x.strokeRect(u - g.hw, g.ya - 3, 2 * g.hw, 6);") && s10.includes('class="cr-va"') && (s10.match(/class="cr-band"/g) || []).length >= 1, "推演 K 空心（canvas strokeRect）、未來區 a 線淡點線、b／c 底帶");
+    // 黃點逐根座標：第 k 根＝下一根要扣掉的那根（t+k+1−N）；跟 SVG 底圖（停下來時）同一個位置
+    const pos = (h) => Object.fromEntries([...h.matchAll(/data-ns="(\d+)"[^>]*>(?:<circle[^>]*>(?:<\/circle>)?)<circle class="dd-c" cx="([-\d.]+)" cy="([-\d.]+)"/g)].map((x) => [x[1], [+x[2], +x[3]]]));
+    const p10 = pos(s10);
+    assert.ok([5, 10, 20].every((N, j) => p10[N] && Math.abs(p10[N][0] - G.dots[j][1][10][0]) < 1e-6 && Math.abs(p10[N][1] - G.dots[j][1][10][1]) < 1e-6), "canvas 黃點第 10 根＝SVG 黃點位置 " + JSON.stringify(p10));
+    assert.ok(!/class="dd-dot/.test(kc(10, null, true)) && /class="dd-dot/.test(s10), "移動中（mv）SVG 不畫推演黃點、停下來才畫");
+    const g0 = { current: 1 };
+    renderToString(React.createElement(P.KChart, { d, full, smas, yr: null, a: nf - 40, b: nf, srOn: false, cr: { at: nf, r, u: "根", sk: 0, on: false, g: g0 } }));
+    assert.strictEqual(g0.current, null, "沒在播放：canvas 座標清空");
     const sb = crLib.exports.crScen(r, "b") || crLib.exports.crScen(r, "c");
     assert.ok(sb, "樣本要有 b 或 c");
     const sbh = kc(5, sb);
     assert.strictEqual((sbh.match(/class="cr-hit"/g) || []).length, 5, "b／c 情境：感應區照走過的根數");
-    assert.ok(sbh.includes('data-p="' + sb.close + '"'), "b／c 情境：扣到推演 K 的黃點落在情境價");
+    assert.ok(sbh.includes('data-p="' + sb.close + '"') && Math.abs(G.ya - G.dots[0][1][20][1]) < 1e-6, "b／c 情境：扣到推演 K 的黃點落在情境價（SVG 與 canvas）");
+    assert.ok(sbh.includes("推演出來的 K（假設每根都收在 " + sb.sc + " " + lib3.fpx(sb.close) + "）") || !sbh.includes("推演出來的 K"), "b／c 情境：推演黃點浮框寫收在 b／c 價（12-02 審查）");
+    const cs = fs.readFileSync(path.join(ROOT, "app", "ta", "ta.css"), "utf8");
+    assert.ok(cs.includes(".ta-crst{flex-basis:100%;min-height:2.9em}") && raw.includes('disabled={end} data-crpause=""'), "狀態字獨佔一列、暫停鈕播完只停用：播放中圖不上下跳（12-02 審查）");
     assert.strictEqual(P.crInfo(sb, 5, "根").title, "第 5 根（假設每根都收在 " + sb.sc + " " + lib3.fpx(sb.close) + "）", "b／c 浮框寫收在 b／c 價");
     const st = P.crStat(sb, 5, "根");
     assert.ok(st[0] === "第 5 根／20" && st[1].startsWith(sb.sc + " 每根都收在 " + sb.sc + " " + lib3.fpx(sb.close) + "：") && st[1].includes("｜短 " + lib3.fpx(sb.path[4].ma[0])), "播放狀態字：第幾根＋三條均線值");
