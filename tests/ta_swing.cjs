@@ -91,7 +91,7 @@ t("真資料：注入後跟 compose 外殼模式頁逐字相同；今天分數�
   const sc = JSON.parse(fs.readFileSync(SCORES, "utf8")).days.find((z) => z.d === x.day);
   assert.ok(sc, "scores.json 沒有 " + x.day);
   assert.ok(Math.abs(x.score.top - sc.bull) < 0.06 && Math.abs(x.score.bottom - sc.bear) < 0.06, JSON.stringify([x.score, sc.bull, sc.bear]));
-  assert.strictEqual(Object.keys(x.conds).length, 45);
+  assert.strictEqual(Object.keys(x.conds).length, 47);   // 12-02 加 bear_止跌、bull_另（bull_翻多 空方排列是流程規則，不列）
 });
 
 // 路由：閘門、Blob 缺資料、注入、op:'ck'；Blob 換成假的（記憶體 map）
