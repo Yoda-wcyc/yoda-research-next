@@ -127,7 +127,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     .replace('"../../lib/ta-critical"', JSON.stringify(path.join(ROOT, "lib", "ta-critical.js").replace(/\\/g, "/")))
     .replace('"./WaveView"', JSON.stringify(path.join(ROOT, "app", "ta", "WaveView.jsx").replace(/\\/g, "/")))
     .replace('"./ShortView"', JSON.stringify(path.join(ROOT, "app", "ta", "ShortView.jsx").replace(/\\/g, "/")))
-    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readPo, ScBtns, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readB5, readC5, readCr, CritPanel, CritSum, crInfo, barEndTf, co5Live, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, TopVolume, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readSr, readKk, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS };\n";
+    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readMk, readPo, ScBtns, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readB5, readC5, readCr, CritPanel, CritSum, crInfo, barEndTf, co5Live, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, TopVolume, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readSr, readKk, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS };\n";
   const Mod = require("module");
   const libSrc = transformSync(fs.readFileSync(path.join(ROOT, "lib", "ta-trade.js"), "utf8"), opts).code;
   const lib = new Mod(path.join(ROOT, "lib", "ta-trade.js")); lib.paths = Mod._nodeModulePaths(ROOT); lib._compile(libSrc, lib.id);
@@ -314,6 +314,29 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const lab = [...h.matchAll(/class="gl [^"]*"[^>]*>([^<]*)<title>([^<]*)<\/title>/g)].map((m) => m[1] + "|" + m[2]);
     assert.deepStrictEqual(lab, ["缺|向上缺口", "島|向下缺口・島"], "缺口字：" + lab.join("、"));
     assert.ok(!/突破缺口|逃逸缺口|>突</.test(h), "不得出現引擎分類字");
+  });
+  await t("標記開關（12-02）：缺口／島狀反轉／大量K／撐壓線各自關掉 → 對應標記從 svg 消失、其他照畫；預設全開；localStorage 只有 \"0\" 算關", async () => {
+    const d = mkD(), full = P.fullSeries(d), n = full.bars.length, c = full.bars[30].c, hi = Math.max(...full.bars.map((x) => x.h));
+    d.signals = { sr_levels: { support: [{ price: full.bars[n - 1].l }], resistance: [{ price: hi * 1.02 }] } };
+    const gp = { i: 30, dir: "up", bottom: c * 0.99, top: c, fill: "none", open_bottom: c * 0.99, open_top: c };
+    const isl = { i0: 20, i1: 22, high: full.bars[21].h, low: full.bars[21].l, kind: "top" };
+    const kc = (o) => renderToString(React.createElement(P.KChart, { d, full, smas: [], a: 0, b: n, gaps: [gp], islands: [isl], top: [{ i: 35, rank: 1 }], rolls: [], ...o })).replace(/<!-- -->/g, "");
+    const has = { gap: (h) => /class="gapbox"/.test(h) && /class="gl /.test(h), isl: (h) => /class="isl"/.test(h) && /class="isl-t"/.test(h),
+      vol: (h) => /class="mk"/.test(h) && /class="bd top/.test(h), sr: (h) => /class="sr-line/.test(h) };
+    const on = kc({});
+    for (const k in has) assert.ok(has[k](on), "預設開：" + k);
+    for (const [k, prop] of [["gap", "gapOn"], ["isl", "islOn"], ["vol", "volOn"], ["sr", "srOn"]]) {
+      const off = kc({ [prop]: false });
+      for (const j in has) assert.strictEqual(has[j](off), j !== k, prop + " 關 → " + j + (j === k ? " 應消失" : " 應照畫"));
+    }
+    const st = {};
+    globalThis.localStorage = { getItem: (k) => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: (k) => { delete st[k]; } };
+    assert.deepStrictEqual(P.readMk(), { gap: true, isl: true, vol: true }, "沒存過＝全開");
+    Object.assign(st, { yoda_ta_gap: "0", yoda_ta_isl: "1", yoda_ta_vol: "" });
+    assert.deepStrictEqual(P.readMk(), { gap: false, isl: true, vol: true }, "只有 \"0\" 算關");
+    delete globalThis.localStorage;
+    const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
+    assert.ok(raw.includes('[["gap", "缺口"], ["isl", "島狀反轉"], ["vol", "大量K"]]') && raw.includes("gapOn={mk.gap} islOn={mk.isl} volOn={mk.vol}"), "工具列三顆鈕接到 ChartArea");
   });
   await t("撐壓線開關（11-23）：關掉不畫兩條線與右側「撐／壓」標籤、撐壓不再撐大座標；預設開；localStorage 只有 \"0\" 算關、不能用＝開", async () => {
     const d = mkD(), full = P.fullSeries(d), hi = Math.max(...full.bars.map((x) => x.h));
@@ -984,7 +1007,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
   });
   await t("反彈／修正五階段：工具列兩顆鈕在關鍵K 旁、預設關、localStorage；共振閃爍 8 小時、點過就停；日K 收盤時間（台指期 13:45）", async () => {
     const src = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
-    assert.ok(/data-kk>關鍵K<\/button>\s*<span className="ta-seglab ta-glab"[^>]*>五階段<\/span>[^\n]*\s*<button[^>]*aria-label="反彈五階段" data-b5>反彈<\/button>\s*<button[^>]*aria-label="修正五階段" data-c5>修正<\/button>/.test(src), "鈕在關鍵K 旁（11-24：組名「五階段」＋反彈／修正，aria-label 全名）");
+    assert.ok(/data-kk>關鍵K<\/button>(?:[^<]*<button[\s\S]{0,200}?data-mk=\{k\}>\{nm\}<\/button>\s*\)\)\})?\s*<span className="ta-seglab ta-glab"[^>]*>五階段<\/span>[^\n]*\s*<button[^>]*aria-label="反彈五階段" data-b5>反彈<\/button>\s*<button[^>]*aria-label="修正五階段" data-c5>修正<\/button>/.test(src), "鈕在關鍵K 旁（11-24：組名「五階段」＋反彈／修正，aria-label 全名；12-02 中間可夾缺口／島狀反轉／大量K 三顆標記鈕）");
     assert.strictEqual(P.readB5(), false); assert.strictEqual(P.readC5(), false);
     assert.ok(src.includes('pickB5 = () => { setB5On(!b5On); lsSet(B5_KEY, b5On ? "0" : "1"); pickView("chart"); }'));
     assert.ok(!/fiveStage|co5|f5/.test(src.slice(src.indexOf("function RulePanel"), src.indexOf("function RulePanel") + 20000).split("\n// ")[0]), "不進面板");
