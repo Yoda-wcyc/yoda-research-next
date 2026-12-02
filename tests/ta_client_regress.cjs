@@ -463,7 +463,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
     assert.ok(raw.includes(">止漲訊號</button>") && raw.includes("aria-pressed={tf === \"D\" && ksOn}") && raw.includes("ksOn={ksOn}") && raw.includes("ks={ks}"), "工具列按鈕接到圖");
     assert.ok(raw.includes('disabled={tf !== "D"} title={tf === "D" ? KS_BTN : KS_ONLY_D}') && raw.includes('const KS_ONLY_D = "止漲訊號只在日K顯示（回測只做日K）";')
-      && raw.includes('ksOn && d.tf === "D" ? kstopSignals('), "只在日K：非日K 不算、鈕變灰＋提示");
+      && raw.includes('ksOn && d.tf === "D" ? ksGroup(kstopSignals('), "只在日K：非日K 不算、鈕變灰＋提示");
     const d = mkD(), full = P.fullSeries(d), N = full.bars.length, a = N - 40;
     const ks = [{ i: a + 5, t: full.bars[a + 5].t, type: "long_black", label: "長黑", hi: 1, lo: 1, high: true, stage: "confirm", si: a + 8 },
       { i: a + 5, t: full.bars[a + 5].t, type: "engulf", label: "吞噬", hi: 1, lo: 1, high: true, stage: "release", si: a + 6 },
@@ -482,6 +482,25 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const off = renderToString(React.createElement(P.KChart, { d, full, smas: [], a, b: N, gaps: [], islands: [], top: [], rolls: [] }));
     assert.ok(!off.includes("ks-t") && !off.includes("ks-ln"), "關掉＝不畫");
     assert.ok(raw.includes("八種型態都沒有「有效」；只能當「該開始注意」，不是賣訊號"), "說明有回測結論");
+  });
+  await t("止漲訊號紅字再瘦身（12-02 v3）：確認距上一個紅字 ≤10 根改紅點（鏈式、錨＝上一個紅字；剛好 10 根＝紅點、11 根＝紅字）；紅點不拉線、滑過有說明", async () => {
+    const { ksGroup } = ksLib.exports;
+    const C = (i, type = "long_black", label = "長黑") => ({ i, t: "d" + i, type, label, stage: "confirm" });
+    const g = ksGroup([C(0), C(0, "doji", "十字"), { ...C(3), stage: "release" }, C(10), C(11), { ...C(15), stage: "pending" }, C(21), C(22), C(32), C(33)]);
+    assert.deepStrictEqual(g.map((e) => [e.i, e.stage, e.near ? e.near.i : null]),
+      [[0, "confirm", null], [0, "confirm", 0], [3, "release", null], [10, "confirm", 0], [11, "confirm", null], [15, "pending", null], [21, "confirm", 11], [22, "confirm", null], [32, "confirm", 22], [33, "confirm", null]],
+      "同根＝紅點；距錨 10 根＝紅點、11 根＝新紅字；錨只換成紅字（21 距 11＝10 → 紅點，22 距 11＝11 → 紅字）；現象／解除不參與");
+    assert.ok(g[1].near.t === "d0" && g[1].near.label === "長黑", "near 帶錨的日期與型態");
+    const d = mkD(), full = P.fullSeries(d), N = full.bars.length, a = N - 40;
+    const K = (i, type, label, si) => ({ i: a + i, t: full.bars[a + i].t, type, label, hi: 1, lo: 1, high: true, stage: "confirm", si: a + si });
+    const ks = ksGroup([K(2, "long_black", "長黑", 4), K(12, "upper_shadow", "上影", 14), K(13, "engulf", "吞噬", 15)]);
+    const h = renderToString(React.createElement(P.KChart, { d, full, smas: [], a, b: N, gaps: [], islands: [], top: [], rolls: [], ks })).replace(/<!-- -->/g, "");
+    const txt = [...h.matchAll(/<text class="ks-t"[^>]*>([^<]+)</g)].map((m) => m[1]);
+    assert.deepStrictEqual(txt, ["長黑", "吞噬"], "10 根（上影）＝紅點、11 根（吞噬）＝紅字：" + JSON.stringify(txt));
+    assert.ok((h.match(/class="ks-ln"/g) || []).length === 2 && (h.match(/class="ks-a"/g) || []).length === 2, "紅點那筆不拉線、不畫 ▲");
+    assert.ok(/<g class="ks-d" data-tip="ks" data-i="\d+" data-type="upper_shadow" data-stage="confirm"><circle[^>]*><\/circle><circle[^>]*fill="#ff5f6b"/.test(h), "上影畫紅點、滑過有說明");
+    const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
+    assert.ok(raw.includes('...(e.near ? [["同一段前面已有確認", String(e.near.t) + " " + e.near.label]] : [])') && raw.includes("ksGroup(kstopSignals("), "說明加「同一段前面已有確認」、ChartArea 接 ksGroup");
   });
   await t("⛔ 四步永久刪（Yoda 11-24）：page.jsx／lib 不得再有「空方四步」「多方四步」「空1」「多1」標籤、ta-4step 匯入；舊 localStorage key 載入時刪", async () => {
     const files = [path.join(ROOT, "app", "ta", "page.jsx"), ...fs.readdirSync(path.join(ROOT, "lib")).filter((f) => /\.(js|jsx|mjs)$/.test(f)).map((f) => path.join(ROOT, "lib", f))];

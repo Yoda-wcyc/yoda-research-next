@@ -9,7 +9,7 @@ import ShortView from "./ShortView";
 import SwingView from "./SwingView";
 import { scenarios, US_EARLY, deductionPoints } from "../../lib/ta-scenario";
 import { crit, dedAt, lookback, stateTxt, pathTxt, crText } from "../../lib/ta-critical";
-import { kstopSignals } from "../../lib/ta-kstop";
+import { kstopSignals, ksGroup } from "../../lib/ta-kstop";
 
 // 會員技術分析（獨立網站版·2026-11-08 Yoda 定）
 //
@@ -407,7 +407,7 @@ const KS_DESC = {
   dark_cloud: "開高後一路收進前一根紅 K 實體的一半以下", evening_star: "紅 K、小實體、黑 K 三根連起來，漲勢停住後轉跌", island_top: "跳空上去後又跳空下來，中間的 K 棒像一座孤島",
 };
 const KS_NOTE = "回測台股加權、標普 500、那指一百、費半、台積電五個標的，八種型態都沒有「有效」；只能當「該開始注意」，不是賣訊號";
-const KS_BTN = "K 線止漲訊號（只標高檔出現的）：紅字＝確認（下方紅線連到確認那根 ▲）；黃點＝現象、灰點＝解除，滑過看說明。" + KS_NOTE;
+const KS_BTN = "K 線止漲訊號（只標高檔出現的）：紅字＝確認（下方紅線連到確認那根 ▲），前面 10 根內已有紅字的確認改紅點；黃點＝現象、灰點＝解除，滑過看說明。" + KS_NOTE;
 const KS_ONLY_D = "止漲訊號只在日K顯示（回測只做日K）";
 function ksInfo(e, bars, tf, nf) {
   const u = tf === "D" ? "天" : tf === "W" ? "週" : "根", ma = tf === "D" ? "五日線、十日線" : "MA5、MA10", n = e.si != null ? e.si - e.i : null, left = (nf != null ? Math.min(nf, bars.length) : bars.length) - 1 - e.i;
@@ -417,7 +417,7 @@ function ksInfo(e, bars, tf, nf) {
     : left >= 10 ? "之後 10 " + u + "內既沒跌破" + ma + "和這根低點 " + fpx(e.lo) + "，也沒站上 " + fpx(e.hi) + "＝未決"
     : "到最新（之後第 " + left + " " + u + "）還沒確認也沒解除：10 " + u + "內收盤同時跌破" + ma + "和 " + fpx(e.lo) + "＝確認；先站上 " + fpx(e.hi) + "＝解除";
   return { title: String(e.t) + "｜止漲訊號・" + e.label, status: KS_STN[e.stage], sub: KS_DESC[e.type] || "", cls: "ks-" + e.stage,
-    rows: [...(e.stage === "confirm" ? [["現象日", String(e.t) + "（" + e.label + "）"]] : []), ["三段式", st], ["位置", "前一" + u + "在高檔（連漲 ≥5 " + u + "，或離 60 " + u + "最低 ≥ 6 倍 ATR）"], ["注意", KS_NOTE]] };
+    rows: [...(e.stage === "confirm" ? [["現象日", String(e.t) + "（" + e.label + "）"]] : []), ...(e.near ? [["同一段前面已有確認", String(e.near.t) + " " + e.near.label]] : []), ["三段式", st], ["位置", "前一" + u + "在高檔（連漲 ≥5 " + u + "，或離 60 " + u + "最低 ≥ 6 倍 ATR）"], ["注意", KS_NOTE]] };
 }
 
 function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, top, rolls, brush, mkOn = true, kk = null, f5 = null, onCo5 = null, sc = null, dd = null, cr = null, ks = null, ext = 0, w = KW }) {
@@ -1004,7 +1004,7 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, top, rolls, bru
     tlab.push(<text key={"tlb" + tlab.length} className={cls + " mk-lab"} {...lt} x={best[0]} y={best[1]} textAnchor="start" style={{ fill: col }} data-ov={best[2] ? Math.round(best[2]) : undefined}>{s}</text>);
   });
   // 止漲訊號（12-02，lib/ta-kstop.js；v2 瘦身）：只畫高檔出現的。確認＝紅字（K 上方，避開別的字）＋K 下方紅虛線連到確認那根 ▲；
-  // 現象（黃）／解除（灰）不寫字，只在那根 K 上方畫小點，滑過小點才跳說明；可見超過 250 根確認也改小點（紅）
+  // 現象（黃）／解除（灰）不寫字，只在那根 K 上方畫小點，滑過小點才跳說明；確認距上一個紅字 ≤10 根（lib ksGroup）也只畫紅點、不拉線；可見超過 250 根確認也改小點（紅）
   const ksEls = [];
   if (ks) {
     const brs = [], dots = [];
@@ -1013,7 +1013,7 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, top, rolls, bru
     for (const e of ks) {
       if (e.i < a || e.i >= b) continue;
       const li = e.i - a, x = X(li), col = KS_COL[e.stage], h = hOf(e, ksInfo(e, full.bars, d.tf, d.bars_completed));
-      if (e.stage !== "confirm" || !showLab) { dots.push([e, li, x, col, h]); if (e.stage !== "confirm") continue; }
+      if (e.stage !== "confirm" || e.near || !showLab) { dots.push([e, li, x, col, h]); if (e.stage !== "confirm" || e.near) continue; }   // e.near＝同一段前面 10 根內已有紅字的確認：只畫紅點
       if (e.si != null) {
         const c = Math.min(e.si, b - 1) - a;
         let yy = -Infinity;
@@ -1564,7 +1564,7 @@ function ChartArea({ d, p = DEF_P, mkOn = true, ksOn = false, kkOn = true, b5On 
   const top = useMemo(() => topVolume(full, a, b, nf, g(d, "signals", "top_volume", "items")), [full, a, b, nf, d.signals]);   // eslint-disable-line react-hooks/exhaustive-deps
   const kk = useMemo(() => (kkOn && !noVolume(d) ? keyKAll(full, nf) : null), [kkOn, full, nf]);   // eslint-disable-line react-hooks/exhaustive-deps
   // 止漲訊號（12-02）：只用已收完的 K、整段 history 算（假開盤年份要整年看）；期貨換月那根不算缺口（同引擎）
-  const ks = useMemo(() => (ksOn && d.tf === "D" ? kstopSignals(full.bars.slice(0, nf), { market: g(d, "symbol", "market"), skip: rollsAll.map((r) => r && r.i) }).filter((e) => e.high) : null),
+  const ks = useMemo(() => (ksOn && d.tf === "D" ? ksGroup(kstopSignals(full.bars.slice(0, nf), { market: g(d, "symbol", "market"), skip: rollsAll.map((r) => r && r.i) }).filter((e) => e.high)) : null),   // ksGroup：確認距上一個紅字 ≤10 根改紅點（整段歷史鏈式，平移縮放不會變）
     [ksOn, full, nf, d.tf]);   // eslint-disable-line react-hooks/exhaustive-deps
   // 五階段（11-24）：均線＝交易用的三條（SMA 用跟 Python 參考一樣的算法；EMA 用圖上那三條），只用已收完的 K、整段 history 算
   const f5 = useMemo(() => {
