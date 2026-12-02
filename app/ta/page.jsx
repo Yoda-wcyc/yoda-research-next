@@ -343,6 +343,12 @@ function decodeGaps(G, bars) {
   });
 }
 
+// 缺口一律只說「缺口」不分類（Yoda 12-02）：引擎的 type／type_short 照算照傳（給其他程式），頁面只看方向＋島狀反轉；notes 只留守住／壓住兩句
+const isIslGap = (x) => !!(x && (x.island || x.type_short === "島"));
+const gapName = (x) => (x.dir === "up" ? "向上缺口" : "向下缺口") + (isIslGap(x) ? "・島" : "");
+const GAP_NOTES = ["缺口守住，洗盤後可能發動", "缺口壓住，反彈後可能續跌"];
+const gapNotes = (x) => [].concat((x && x.notes) || []).filter((s) => GAP_NOTES.includes(s));
+
 // 前五大量（Yoda 11-09）：[a, b) 可見區間裡「已定案」的 K 量最大 5 根（同量取較近）；量倍數＝這根量 ÷ 之前 20 根均量（整段 history 算、缺量不計）
 function topVolume(full, a, b, nf, eng) {
   const bars = full.bars, idx = [];
@@ -504,7 +510,7 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, top, rolls, bru
     kx += 26 + tw(s);
   });
   // 缺口框（整段歷史，只畫跟區間有交集的）：未補／部分回補＝剩下的區間畫到右緣（部分回補的原缺口淡淡畫到回補那根）；已補＝缺口那根畫到回補那根。
-  // 缺口旁的類型字：區間超過 250 根就不寫（同進出場 ✕ 的規則，十年日K 五百多個缺口字會糊成一片），框照畫
+  // 缺口旁的字（一律「缺」，島狀反轉的兩個寫「島」）：區間超過 250 根就不寫（同進出場 ✕ 的規則，十年日K 五百多個缺口字會糊成一片），框照畫
   (gaps || []).forEach((x, k) => {
     if (x.top == null || x.bottom == null || x.i >= b) return;
     const gi = oi(x.i), fi = x.fill_i != null ? oi(x.fill_i) : null;
@@ -526,12 +532,12 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, top, rolls, bru
           fill={fill} fillOpacity=".22" clipPath={clip} data-t={x.date} data-dir={x.dir} data-fill={x.fill} />);
       }
     }
-    const ts = x.type_short;   // 島狀反轉的兩個缺口引擎已改成「島」
-    if (ts && gi >= 0 && gi < n && n <= 250) {
+    const ts = isIslGap(x) ? "島" : "缺";
+    if (gi >= 0 && gi < n && n <= 250) {
       const gy = (Y(x.top) + Y(x.bottom)) / 2 + 4;
       placed.push([x0 - 3 - tw(String(ts)), gy - 11, x0 - 3, gy + 3]);
       els.push(<text key={"gl" + k} className={"gl " + (x.dir === "up" ? "up" : "dn") + (x.fill === "full" ? " filled" : "")} x={x0 - 3}
-        y={(Y(x.top) + Y(x.bottom)) / 2 + 4} textAnchor="end">{String(ts)}{x.type ? <title>{x.type}</title> : null}</text>);
+        y={(Y(x.top) + Y(x.bottom)) / 2 + 4} textAnchor="end">{ts}<title>{gapName(x)}</title></text>);
     }
   });
   const islWant = [];
@@ -1548,7 +1554,7 @@ function Legend({ d, p = DEF_P }) {
         {items.map((x) => (
           <div key={x.key} className="ta-rule"><dt><span className="lg">{SW[x.key] || null}</span>{x.label}</dt><dd>{x.desc}</dd></div>
         ))}
-        <div className="ta-rule"><dt>右側標籤</dt><dd>撐／壓價位＋來源：量＝前五大量 K 的高低、缺＝未補缺口邊緣、觸N＝觸及 N 根、測＝正在測試；缺口旁的一個字＝缺口類型（滑過看全名）</dd></div>
+        <div className="ta-rule"><dt>右側標籤</dt><dd>撐／壓價位＋來源：量＝前五大量 K 的高低、缺＝未補缺口邊緣、觸N＝觸及 N 根、測＝正在測試；缺口旁的「缺」＝跳空缺口、「島」＝島狀反轉的缺口（滑過看方向）</dd></div>
       </dl>
     </details>
   );
@@ -1617,9 +1623,9 @@ function Gaps({ view }) {
       { f: "trend", label: "趨勢" },
       { f: "position_zh", label: "位置" },
       { f: "seq", label: "第幾個", num: true },
-      { f: "type", label: "類型", render: (x) => (has(x.type) ? (
-        <span className={x.notes && x.notes.length ? "ta-tip" : ""} title={x.notes && x.notes.length ? [].concat(x.notes).join("；") : undefined}>{has(x.type_short) ? <b className="ta-gt">{txt(x.type_short)}</b> : null}{txt(x.type)}</span>
-      ) : "—") },
+      { f: "type", label: "類型", sort: (x) => gapName(x), render: (x) => { const nt = gapNotes(x); return (
+        <span className={nt.length ? "ta-tip" : ""} title={nt.length ? nt.join("；") : undefined}>{gapName(x)}</span>
+      ); } },
     ]),
     { label: "缺口（下緣～上緣）", num: true, title: "缺口原本的區間；排序依下緣", render: (x) => fnum(x.bottom) + "～" + fnum(x.top), sort: (x) => nz(x.bottom) },
     { label: "幅度", num: true, render: (x) => fpct(x.size_pct, false), sort: (x) => nz(x.size_pct) },
@@ -3053,7 +3059,7 @@ export default function TaPage() {
                 {g(d, "signals", "badges") ? (
                   <div className="ta-bds full">
                     <span className="ta-bd"><i>量</i>{d.signals.badges.vol || "—"}</span>
-                    <span className="ta-bd"><i>缺</i>{d.signals.badges.gap || "—"}{d.signals.badges.gap_type ? "｜" + d.signals.badges.gap_type : ""}</span>
+                    <span className="ta-bd"><i>缺</i>{d.signals.badges.gap || "—"}{d.signals.badges.gap_type === "島" ? "｜島" : ""}</span>
                     <span className="ta-bd"><i>排</i>{String(d.signals.badges.ma || "—").split("・").map((x, i) => (
                       <span key={i} className={/多/.test(x) ? "up" : /空/.test(x) ? "dn" : ""}>{i ? "・" : ""}{x}</span>))}</span>
                     <span className="ta-bd"><i>撐壓</i>{d.signals.badges.sr || "—"}</span>

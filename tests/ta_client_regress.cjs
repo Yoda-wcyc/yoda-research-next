@@ -306,6 +306,15 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     // 滾輪（11-24 取消縮放）：page.jsx 不掛任何 wheel 處理、不 preventDefault 滾輪 → 可見區間不變、頁面照常捲
     assert.ok(!/wheel/i.test(raw) && !raw.includes("passive: false") && !("zoomAt" in P), "不得再有滾輪處理（wheel／onWheel／passive:false／zoomAt）");
   });
+  await t("缺口不分類（12-02）：圖上一律「缺」、島狀反轉的寫「島」，滑過只看方向；引擎的分類字不上圖", async () => {
+    const d = mkD(), full = P.fullSeries(d), c = full.bars[30].c;
+    const gp = { i: 30, dir: "up", bottom: c * 0.99, top: c, fill: "none", open_bottom: c * 0.99, open_top: c, type: "突破缺口", type_short: "突" };
+    const isl = { ...gp, i: 40, dir: "down", type: "逃逸缺口", type_short: "島", island: true };
+    const h = renderToString(React.createElement(P.KChart, { d, full, smas: [], a: 0, b: full.bars.length, gaps: [gp, isl], islands: [], top: [], rolls: [] })).replace(/<!-- -->/g, "");
+    const lab = [...h.matchAll(/class="gl [^"]*"[^>]*>([^<]*)<title>([^<]*)<\/title>/g)].map((m) => m[1] + "|" + m[2]);
+    assert.deepStrictEqual(lab, ["缺|向上缺口", "島|向下缺口・島"], "缺口字：" + lab.join("、"));
+    assert.ok(!/突破缺口|逃逸缺口|>突</.test(h), "不得出現引擎分類字");
+  });
   await t("撐壓線開關（11-23）：關掉不畫兩條線與右側「撐／壓」標籤、撐壓不再撐大座標；預設開；localStorage 只有 \"0\" 算關、不能用＝開", async () => {
     const d = mkD(), full = P.fullSeries(d), hi = Math.max(...full.bars.map((x) => x.h));
     d.signals = { sr_levels: { support: [{ price: full.bars[full.bars.length - 1].l }], resistance: [{ price: hi * 1.02 }] } };

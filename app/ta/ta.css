@@ -139,9 +139,7 @@
 /* 缺口表：十列視窗（表頭黏在視窗頂端） */
 .ta-win10{max-height:calc(11 * (13.5px * 1.65 * var(--scale) + 11px) + 2px);overflow:auto;border-bottom:1px solid var(--border);
   overscroll-behavior:contain}  /* 一列＝字高 13.5×1.65＋上下 padding 10＋格線 1；表頭＋10 列 */
-/* 預留欄位（缺口類型、大量 K 解讀、島狀）：資料有才出現 */
-.ta-gt{display:inline-block;margin-right:5px;padding:0 4px;border-radius:4px;background:var(--surface2);border:1px solid var(--border);
-  font-size:.9em;line-height:1.35}
+/* 預留欄位（大量 K 解讀、島狀）：資料有才出現 */
 .ta-tip{border-bottom:1px dotted var(--dim);cursor:help}
 .ta-islands{font-size:calc(12.5px*var(--scale));color:var(--dim);margin-top:6px}
 .ta-reads{margin:8px 0 0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px;font-size:calc(13px*var(--scale))}
