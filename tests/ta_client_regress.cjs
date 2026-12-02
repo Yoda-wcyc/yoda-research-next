@@ -745,7 +745,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
   });
   await t("ta-live：引擎 ALIAS 裡每個中文別名都收得進來（直接讀 ta-engine/ta_engine.py，引擎加別名這裡自動跟上）", async () => {
     const src = fs.readFileSync(path.join(ROOT, "ta-engine", "ta_engine.py"), "utf8");
-    const m = src.match(/^ALIAS = \{([\s\S]*?)\}\n/m);
+    const m = src.match(/^ALIAS = \{([\s\S]*?)\}\r?\n/m);
     assert.ok(m, "找不到 ALIAS");
     const keys = [...m[1].matchAll(/'([^']+)':/g)].map((x) => x[1]);
     assert.ok(keys.length >= 20 && keys.includes("台指期") && keys.includes("小那斯達克"), "ALIAS 解析：" + keys.length);
@@ -754,7 +754,8 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
   });
 
   await t("^TWII 加權指數＋年線（11-19）：代號別名收得進來；指數量標「指數量」不換算張；年線 yr 有值才畫（不足 240 根＝NaN 不畫）、只在日K 算", async () => {
-    for (const x of ["^TWII", "^twii", "加權", "加權指數", "大盤", "TAIEX", "TWII"]) assert.ok(LV.cleanSym(x), x);
+    for (const x of ["^TWII", "^twii", "加權", "加權指數", "大盤", "TAIEX", "TWII", "台灣加權指數", "台股加權指數", "台股加權", "台股大盤", "taiex"]) assert.ok(LV.cleanSym(x), x);
+    assert.strictEqual(LV.cleanSym(" 台灣　加權 指數　"), "台灣加權指數"); assert.strictEqual(LV.cleanSym("A B"), "");
     assert.strictEqual(LV.symKey("^TWII"), "^TWII");
     const d = mkD({ symbol: { market: "tw", type: "INDEX", code: "^TWII", yahoo: "^TWII", exchange: "TWSE" } });
     const full = P.fullSeries(d), N = full.bars.length;

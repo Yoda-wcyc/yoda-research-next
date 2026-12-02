@@ -74,9 +74,10 @@ SOX = {'yahoo': '^SOX', 'code': '^SOX', 'market': 'us', 'type': 'INDEX', 'name':
 TWII = {'yahoo': '^TWII', 'code': '^TWII', 'market': 'tw', 'type': 'INDEX', 'name': '加權指數', 'exchange': 'TWSE'}
 IDX = {'^SOX': SOX, '^TWII': TWII}
 ALIAS = {'TWII': '^TWII', 'TAIEX': '^TWII', '加權': '^TWII', '加權指數': '^TWII', '大盤': '^TWII',
+         '台灣加權指數': '^TWII', '台股加權指數': '^TWII', '台灣加權': '^TWII', '台股加權': '^TWII', '台股大盤': '^TWII',
          '小那': 'NQ1!', '小那斯達克': 'NQ1!', '那指期': 'NQ1!', '那斯達克期': 'NQ1!', '小道': 'YM1!', '小道瓊': 'YM1!', '道瓊期': 'YM1!',
          '小標普': 'ES1!', '標普期': 'ES1!', '小羅素': 'RTY1!', '羅素期': 'RTY1!', '黃金期': 'GC1!', '原油期': 'CL1!', '輕原油': 'CL1!',
-         'SOX': '^SOX', '費半': '^SOX', '費城半導體': '^SOX', '台指期': 'TXF1!', '台指': 'TXF1!', '費半期': 'SXF1!'}
+         'SOX': '^SOX', '費半': '^SOX', '費半指數': '^SOX', '費城半導體': '^SOX', '費城半導體指數': '^SOX', '台指期': 'TXF1!', '台指': 'TXF1!', '費半期': 'SXF1!'}
 FUT_IN = re.compile(r'^(/)?([A-Z]{2,3})(=F|1!)?$')
 ROLL_LABEL = '換月'
 TW_IN = re.compile(r'^(\d{4,6}[A-Z]?)(\.TWO?)?$')
@@ -199,7 +200,7 @@ def candidates(raw):
 def special(raw):
     """期貨與費半（白名單）→ dict(yahoo, code, market, type, name, exchange[, root, ref, kind])；一般代號回 None（走 candidates）。
     收 ES=F／ES1!／/ES、純 NQ／YM／RTY／GC、中文別名（ALIAS）；台指期 TX／TXF／TXF1!、費半期 SXF／SXF1! → 期交所（src='taifex'）。"""
-    s = (raw or '').strip().upper().replace(' ', '')
+    s = re.sub(r'\s+', '', raw or '').upper()   # 全半形空白（含中間的）都吃
     s = ALIAS.get(s, s)
     if s in IDX:
         return dict(IDX[s])
@@ -1427,7 +1428,10 @@ def selftest():
        and rq['symbol']['exchange'] == 'CME' and rq['symbol']['contract'] == 'Nasdaq 100 Dec 26' and rq['has_volume'] is True
        and isinstance(rq['chart']['overlays']['rolls'], list),
        'NQ1!：期貨白名單、中文名＋CME＋目前合約；參考標的 ^NDX 抓不到也照算（只用日曆）')
-    ok([sp(x) for x in ('加權', '加權指數', '大盤', 'TAIEX', 'twii', '^TWII', ' ^twii ')] == ['^TWII'] * 7
+    tw_al = ('加權', '加權指數', '大盤', 'TAIEX', 'twii', '^TWII', ' ^twii ', '台灣加權指數', '台股加權指數', '台股加權',
+             '台股大盤', 'taiex', '　台灣　加權指數 ', '台股 加權')
+    ok([sp(x) for x in tw_al] == ['^TWII'] * len(tw_al)
+       and [sp(x) for x in ('費半指數', '費城半導體指數', '費城 半導體')] == ['^SOX'] * 3
        and special('^TWII')['market'] == 'tw' and special('^TWII')['type'] == 'INDEX', '^TWII：別名 加權／加權指數／大盤／TAIEX／TWII')
     rt = run('加權', 'D', now, mock_f)
     ok(rt['symbol']['code'] == '^TWII' and rt['symbol']['market'] == 'tw' and rt['symbol']['name'] == '加權指數'
