@@ -453,7 +453,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
     assert.ok(raw.includes(">關鍵K</button>") && raw.includes("aria-pressed={kkOn}") && raw.includes("kkOn={kkOn}") && raw.includes("kk={kk}"), "工具列按鈕接到圖");
   });
-  await t("止漲訊號（12-02）：一顆開關預設關（yoda_ta_kstop 存 1 才開）；字依三段式上色、確認拉紅虛線到 ▲；說明有「回測都沒有有效」", async () => {
+  await t("止漲訊號（12-02 v2）：一顆開關預設關（yoda_ta_kstop 存 1 才開）、只在日K；只有確認寫紅字＋紅虛線到 ▲，現象黃點／解除灰點（同一根往上疊）；說明有「回測都沒有有效」", async () => {
     const st = {};
     globalThis.localStorage = { getItem: (k) => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: (k) => { delete st[k]; } };
     assert.strictEqual(P.readKs(), false, "沒存過＝關");
@@ -461,16 +461,23 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     globalThis.localStorage = { getItem: () => { throw new Error("blocked"); } };
     assert.strictEqual(P.readKs(), false);
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
-    assert.ok(raw.includes(">止漲訊號</button>") && raw.includes("aria-pressed={ksOn}") && raw.includes("ksOn={ksOn}") && raw.includes("ks={ks}"), "工具列按鈕接到圖");
+    assert.ok(raw.includes(">止漲訊號</button>") && raw.includes("aria-pressed={tf === \"D\" && ksOn}") && raw.includes("ksOn={ksOn}") && raw.includes("ks={ks}"), "工具列按鈕接到圖");
+    assert.ok(raw.includes('disabled={tf !== "D"} title={tf === "D" ? KS_BTN : KS_ONLY_D}') && raw.includes('const KS_ONLY_D = "止漲訊號只在日K顯示（回測只做日K）";')
+      && raw.includes('ksOn && d.tf === "D" ? kstopSignals('), "只在日K：非日K 不算、鈕變灰＋提示");
     const d = mkD(), full = P.fullSeries(d), N = full.bars.length, a = N - 40;
     const ks = [{ i: a + 5, t: full.bars[a + 5].t, type: "long_black", label: "長黑", hi: 1, lo: 1, high: true, stage: "confirm", si: a + 8 },
       { i: a + 5, t: full.bars[a + 5].t, type: "engulf", label: "吞噬", hi: 1, lo: 1, high: true, stage: "release", si: a + 6 },
       { i: a + 20, t: full.bars[a + 20].t, type: "doji", label: "十字", hi: 1, lo: 1, high: true, stage: "pending", si: null }];
     const h = renderToString(React.createElement(P.KChart, { d, full, smas: [], a, b: N, gaps: [], islands: [], top: [], rolls: [], ks })).replace(/<!-- -->/g, "");
     const txt = [...h.matchAll(/<text class="ks-t" x="([-\d.]+)" y="([-\d.]+)"[^>]*style="fill:(#\w+)"[^>]*>([^<]+)</g)].map((m) => [+m[1], +m[2], m[3], m[4]]);
-    assert.deepStrictEqual(txt.map((x) => x[3] + x[2]).sort(), ["吞噬#8b96a5", "十字#ffd60a", "長黑#ff5f6b"].sort(), JSON.stringify(txt));
-    const [p1, p2] = txt.filter((x) => x[3] !== "十字");
-    assert.ok(p1[0] === p2[0] && Math.abs(p1[1] - p2[1]) >= 13, "同一根兩個訊號往上疊、不重疊");
+    assert.deepStrictEqual(txt.map((x) => x[3] + x[2]), ["長黑#ff5f6b"], "只有確認寫字：" + JSON.stringify(txt));
+    const dots = [...h.matchAll(/<g class="ks-d"[^>]*data-stage="(\w+)"[^>]*><circle cx="([-\d.]+)" cy="([-\d.]+)" r="6"[^>]*><\/circle><circle[^>]*r="3" fill="(#\w+)"/g)].map((m) => [m[1], +m[2], +m[3], m[4]]);
+    assert.deepStrictEqual(dots.map((x) => x[0] + x[3]).sort(), ["pending#ffd60a", "release#8b96a5"], "現象黃點、解除灰點：" + JSON.stringify(dots));
+    assert.ok(/<g class="ks-d" data-tip="ks"/.test(h), "小點滑過有說明（data-tip）");
+    const P2 = renderToString(React.createElement(P.KChart, { d, full, smas: [], a, b: N, gaps: [], islands: [], top: [], rolls: [],
+      ks: [ks[0], { ...ks[1], stage: "pending", si: null }, { ...ks[1], type: "doji", label: "十字", stage: "release", si: a + 6 }] })).replace(/<!-- -->/g, "");
+    const d2 = [...P2.matchAll(/<g class="ks-d"[^>]*><circle cx="([-\d.]+)" cy="([-\d.]+)"/g)].map((m) => [+m[1], +m[2]]);
+    assert.ok(d2.length === 2 && d2[0][0] === d2[1][0] && Math.abs(d2[0][1] - d2[1][1]) >= 7, "同一根兩個點往上疊、不重疊：" + JSON.stringify(d2));
     assert.ok((h.match(/class="ks-ln"/g) || []).length === 1 && (h.match(/class="ks-a"/g) || []).length === 1, "只有確認那筆拉線＋▲");
     const off = renderToString(React.createElement(P.KChart, { d, full, smas: [], a, b: N, gaps: [], islands: [], top: [], rolls: [] }));
     assert.ok(!off.includes("ks-t") && !off.includes("ks-ln"), "關掉＝不畫");
