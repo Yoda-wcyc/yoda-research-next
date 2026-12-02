@@ -542,10 +542,13 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, top, rolls, bru
     }
     const ts = isIslGap(x) ? "島" : "缺";
     if (gi >= 0 && gi < n && n <= 250) {
-      // 12-02：字不壓 K 棒（實體＋影線）。先試原位（缺口左邊、垂直置中）；撞到就貼前一根 K 的缺口那端外側（向上缺口＝前一根最高點上方、向下＝最低點下方），再往外錯開，最後試缺口那根右邊
+      // 12-02：字不壓 K 棒（實體＋影線）。先試原位（缺口左邊、垂直置中）；撞到就貼前一根 K 的缺口那端外側（向上缺口＝前一根最高點上方、向下＝最低點下方），再往外錯開；再試缺口起點右邊、缺口外側（向上缺口＝缺口下方、向下＝上方，那根 K 在另一側；可見區第一根的缺口左邊沒位置就靠這個），最後試缺口那根右邊
       const wd = tw(String(ts)), up = x.dir === "up", edge = up ? Y(x.bottom) - 4 : Y(x.top) + 12, out = up ? -14 : 14;
-      const cands = [[x0 - 3, (Y(x.top) + Y(x.bottom)) / 2 + 4], [x0 - 3, edge], [x0 - 3, edge + out], [x0 - 3, edge + 2 * out], [x0 + step / 2 + bw / 2 + 3 + wd, (Y(x.top) + Y(x.bottom)) / 2 + 4]];
-      const gb = ([gx, gy]) => [gx - wd, gy - 11, gx, gy + 3];
+      const gb = ([gx, gy]) => [gx - wd - 1, gy - 15, gx + 1, gy + 3];   // 字實際框約 [gy−14.2, gy+1.9]，外加 ~1px
+      const mid = (Y(x.top) + Y(x.bottom)) / 2 + 4, inY = up ? Y(x.bottom) + 15 : Y(x.top) - 3, J = [0, 1, 2, 3, 4];
+      const all = [[x0 - 3, mid], ...J.map((j) => [x0 - 3, edge + j * out]), ...J.map((j) => [x0 + 1 + wd, inY - j * out]), [x0 + step / 2 + bw / 2 + 3 + wd, mid]];
+      // 夾進價格區：不畫進左邊價格軸欄、不出價格區頂底（可見區第一根的缺口左邊沒位置）
+      const cands = all.map(([gx, gy]) => [Math.max(gx, L + wd + 1), Math.min(Math.max(gy, T + 15), T + PH - 3)]);
       const kHit = (bx) => kBox.reduce((z, r) => z + Math.max(0, Math.min(bx[2], r[2]) - Math.max(bx[0], r[0])) * Math.max(0, Math.min(bx[3], r[3]) - Math.max(bx[1], r[1])), 0);
       const [gx, gy] = cands.find((c) => kHit(gb(c)) === 0 && !busyAt(gb(c))) || cands.find((c) => kHit(gb(c)) === 0) || cands.reduce((u, c) => (kHit(gb(c)) < kHit(gb(u)) ? c : u), cands[0]);   // 也不疊到別的缺口字、圖左上線名
       const mk = ([gx, gy]) => <text key={"gl" + k} className={"gl " + (x.dir === "up" ? "up" : "dn") + (x.fill === "full" ? " filled" : "")} x={gx}
@@ -729,9 +732,14 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, top, rolls, bru
     let s = crT.line[k][0];
     if (tw(s) > pw - 16) s = crT.line[k][1];
     const w = tw(s), y = Y(v);
-    const cands = [[L + 8, y - 6], [L + 8, y + 16], [xr - 8 - w, y - 6], [xr - 8 - w, y + 16]];   // 先左邊、b 線上方／c 線下方，撞到圖左上線名等就換
+    const ya = crA && crIn(crA[1]) ? Y(crA[1]) : y;
+    const cands = [[L + 8, y - 6], [L + 8, y + 16], [xr - 8 - w, y - 6], [xr - 8 - w, y + 16], [L + 8, Math.min(y, ya) - 6], [L + 8, Math.max(y, ya) + 16]];   // 先左邊、b 線上方／c 線下方，撞到圖左上線名等就換；最後跨到 a 線外側
     if (k === "c") cands.unshift(cands.splice(1, 1)[0]);
-    const [lx, ly] = cands.find(([x0, y0]) => y0 - 12 >= T && y0 <= T + PH && !busyAt([x0, y0 - 12, x0 + w, y0 + 2])) || cands[0];
+    // 別條 a／b／c 線不從字中間穿過（字實際框約 [y−14, y+4]；例 b 只比 a 低 11px）；撐壓白線盡量也不穿過
+    const crY = crV.filter(([k2, v2]) => k2 !== k && crIn(v2)).map(([, v2]) => Y(v2)), srY = srl.filter(([x]) => x.price != null && crIn(x.price)).map(([x]) => Y(x.price));
+    const cut = (ys) => ([, y0]) => ys.some((u) => u > y0 - 15 && u < y0 + 5), cutCr = cut(crY), cutSr = cut(srY);
+    const ok = ([x0, y0]) => y0 - 12 >= T && y0 <= T + PH && !busyAt([x0, y0 - 12, x0 + w, y0 + 2]) && !cutCr([x0, y0]);
+    const [lx, ly] = cands.find((c) => ok(c) && !cutSr(c)) || cands.find(ok) || cands.find((c) => !cutCr(c)) || cands[0];
     placed.push([lx, ly - 12, lx + w, ly + 2]);
     els.push(<text key={"crt" + k} className="cr-t" data-cr={k} x={lx} y={ly} style={{ fill: col }} pointerEvents="none">{s}</text>);
   }

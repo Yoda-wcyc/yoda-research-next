@@ -350,6 +350,28 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     for (const m of h.matchAll(/<path class="bd" d="([^"]*)"/g)) for (const z of m[1].matchAll(/M([\d.]+) ([\d.]+)h([\d.]+)v([\d.]+)/g)) K.push([+z[1], +z[2], +z[1] + +z[3], +z[2] + +z[4]]);
     assert.ok(K.length >= 2 * n - 1 && !K.some((k) => ov(g[0], k)), "搬過去的缺字不得壓 K 棒");
   });
+  await t("缺字實際字框（12-02 量測）：不壓 K 棒實體／影線（字頂比舊估多 3px）、不畫進左邊價格軸欄、不出價格區（可見區第一根的缺口）", async () => {
+    const d = mkD(), full = P.fullSeries(d), n = full.bars.length, B = full.bars, a = n - 34, T = 16, L = 62, PH = 400;   // 可見 34 根（同量測的台積電 34 根）
+    const ov = (u, v) => u[0] < v[2] && u[2] > v[0] && u[1] < v[3] && u[3] > v[1];
+    const bad = [];
+    for (let i = a; i < n; i++) for (const dir of ["up", "dn"]) {
+      // 真缺口、很窄（0.3）：第 i 根整根平移到前一根高點上方／低點下方，原位、外側幾格都擠在 K 旁邊
+      const q = B[i], s = dir === "up" ? B[i - 1].h + 0.3 - q.l : B[i - 1].l - 0.3 - q.h, Bi = { ...q, o: q.o + s, h: q.h + s, l: q.l + s, c: q.c + s };
+      const f2 = { ...full, bars: B.map((x, j) => (j === i ? Bi : x)) };
+      const [p0, p1] = dir === "up" ? [B[i - 1].h, Bi.l] : [Bi.h, B[i - 1].l];
+      const gp = { i, dir: dir === "up" ? "up" : "down", bottom: p0, top: p1, fill: "none", open_bottom: p0, open_top: p1 };
+      const h = renderToString(React.createElement(P.KChart, { d, full: f2, smas: [], a, b: n, gaps: [gp], islands: [], top: [], rolls: [] })).replace(/<!-- -->/g, "");
+      const K = [];
+      for (const m of h.matchAll(/<path d="([^"]+)" stroke="#[0-9a-fA-F]+" stroke-width="1" fill="none"/g)) for (const z of m[1].matchAll(/M([\d.]+) ([\d.]+)V([\d.]+)/g)) K.push([+z[1] - 0.5, +z[2], +z[1] + 0.5, +z[3]]);
+      for (const m of h.matchAll(/<path class="bd" d="([^"]*)"/g)) for (const z of m[1].matchAll(/M([\d.]+) ([\d.]+)h([\d.]+)v([\d.]+)/g)) K.push([+z[1], +z[2], +z[1] + +z[3], +z[2] + +z[4]]);
+      const g = [...h.matchAll(/<text class="gl [^"]*" x="([-\d.]+)" y="([-\d.]+)" text-anchor="end">缺/g)].map((m) => [+m[1] - 12.1, +m[2] - 14.2, +m[1], +m[2] + 1.9])[0];
+      if (!g) { bad.push(i + dir + " 沒字"); continue; }
+      if (g[0] < L || g[1] < T || g[3] > T + PH) bad.push(i + dir + " 出界 " + g.map(Math.round));
+      const hk = K.filter((k) => ov(g, k));
+      if (hk.length) bad.push(i + dir + " 壓 K " + g.map((v) => v.toFixed(1)) + "／" + JSON.stringify(hk));
+    }
+    assert.deepStrictEqual(bad, [], bad.slice(0, 4).join("；"));
+  });
   await t("標記開關（12-02 一顆）：關掉 → 缺口（含島字）、島狀反轉、前五大量、撐壓線四種都從 svg 消失，關鍵K 照畫；打開四種都在；撐壓不再撐大座標；yoda_ta_marks 只有 \"0\" 算關、沒存過沿用舊 yoda_ta_sr、不能用＝開", async () => {
     const d = mkD(), full = P.fullSeries(d), n = full.bars.length, c = full.bars[30].c, hi = Math.max(...full.bars.map((x) => x.h));
     d.signals = { sr_levels: { support: [{ price: full.bars[n - 1].l }], resistance: [{ price: hi * 1.02 }] } };
@@ -1504,6 +1526,17 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const rf = { ...r, b: (r.close + Math.min(...full.bars.slice(nf - 40, nf).map((x) => x.l))) / 2 };   // b 在現價與區間最低的中間：離 a 遠（b＝nf：不含價格亂跳的盤中那根，座標才不會被壓扁）
     const far = renderToString(React.createElement(P.KChart, { d, full, smas, yr: null, a: nf - 40, b: nf, srOn: false, cr: { at: nf, r: rf, u: "根", sk: 0, on: false } }));
     assert.ok(/<line class="cr-v" data-cr="b"/.test(far) && !/<line class="cr-v" data-cr="b"[^>]*stroke-dasharray/.test(far) && !far.includes("data-side"), "b 離 a 遠：照舊實線、標籤不並排");
+    // ⑤ 12-02 量測：b 只比 a 低約 11px（台積電 34 根 a 2,310／b 2,295）→ b 線旁白話字（實際框約 [y−14.2, y+4]）不得被 a 白線從中間穿過
+    const lyOf = (h, k) => +((h.match(new RegExp('<line class="cr-v" data-cr="' + k + '" x1="[-\\d.]+" x2="[-\\d.]+" y1="([-\\d.]+)"')) || [])[1]);
+    let tried = 0;
+    for (let f = 0.0005; f <= 0.03; f += 0.0005) {
+      const h = renderToString(React.createElement(P.KChart, { d, full, smas, yr: null, a: nf - 40, b: nf, srOn: false, cr: { at: nf, r: { ...r, b: r.close * (1 - f) }, u: "根", sk: 0, on: false } })).replace(/<!-- -->/g, "");
+      const ya = lyOf(h, "a"), yb = lyOf(h, "b"), m = h.match(/<text class="cr-t" data-cr="b" x="[-\d.]+" y="([-\d.]+)"/);
+      if (!m || !(yb - ya >= 3 && yb - ya <= 18)) continue;
+      tried++;
+      assert.ok(!(ya > +m[1] - 14.2 && ya < +m[1] + 4), "b 白話字 y=" + m[1] + " 被 a 線 y=" + ya + " 穿過（b 線 y=" + yb + "）");
+    }
+    assert.ok(tried >= 3, "b 貼近 a 的情況有測到：" + tried);
   });
 
   console.log(fails ? "FAILED " + fails : "all passed");
