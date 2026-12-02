@@ -468,7 +468,8 @@ html[data-theme="light"] .ta-cr{--cr-u:#d92b39;--cr-d:#17955a;--cr-a:#4b5563;--c
 .ta-crtg{display:inline-block;min-width:20px;text-align:center;border-radius:4px;font-weight:700;padding:0 5px;color:#fff}
 .ta-crtg.b{background:var(--cr-u)} .ta-crtg.c{background:var(--cr-d)} .ta-crtg.a{background:var(--cr-a);color:var(--cr-ak)}
 .ta-crsim{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:8px 0 2px}
-.ta-crsim .ta-crgo{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.ta-crsim .ta-crgo{font-weight:600;border-color:var(--cr-a)} .ta-crsim .ta-crgo[data-crgo="b"]{border-color:var(--cr-u)} .ta-crsim .ta-crgo[data-crgo="c"]{border-color:var(--cr-d)}
+.ta-crsim .ta-crgo.on{background:var(--accent);border-color:var(--accent);color:#fff}   /* 播放中／播完的那個情境（12-02 a／b／c 三顆） */
 .ta-crst b{font-variant-numeric:tabular-nums}
 .ta-crlbt td,.ta-crlbt th{white-space:normal}
 .ta-crlb{margin-top:8px}

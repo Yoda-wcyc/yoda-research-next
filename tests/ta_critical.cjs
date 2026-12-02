@@ -8,7 +8,7 @@ const { transformSync } = require(path.join(ROOT, "node_modules", "next", "dist"
 const Mod = require("module");
 const m = new Mod(path.join(ROOT, "lib", "ta-critical.js")); m.filename = m.id;
 m._compile(transformSync(fs.readFileSync(m.id, "utf8"), { jsc: { parser: { syntax: "ecmascript" }, target: "es2020" }, module: { type: "commonjs" } }).code, m.id);
-const { crit, dedAt, alignAt, lookback, crText, pathTxt } = m.exports;
+const { crit, dedAt, alignAt, lookback, crText, pathTxt, crScen, simPath, lerpPts, crStart, pxUp, pxDn } = m.exports;
 let fails = 0;
 function t(name, fn) { try { fn(); console.log("ok  ", name); } catch (e) { fails++; console.log("FAIL", name, "→", e && e.message); } }
 
@@ -113,6 +113,54 @@ t("摘要白話 crText：一律高於／低於；b 進位、c 捨去；現在已
   const lo = Array.from({ length: 30 }, (_, i) => (i < 25 ? 1 : 1000)), x2 = crText(crit(lo, 29, [5, 10, 20]), "天", fmt);
   assert.strictEqual(x2.c, "20 天內不會變空頭排列");
   assert.ok(n >= 90);
+});
+
+t("播放三情境（a 現價／b／c）：每一根三條 SMA 與狀態＝把 X 接在後面直接算（0 差異）；a＝crit 的 a 路徑；多頭排列 ⇔ X > U(k)、空頭 ⇔ X < D(k)；b／c 在第 bk／ck 根成立", () => {
+  let n = 0, hb = 0, hc = 0;
+  for (const s of FX.series) for (const c of s.cases) for (const d of c.days) {
+    const r = crit(s.c, d.t, c.ns), tag = s.sym + " " + s.tf + " " + c.ns.join("/") + " t=" + d.t;
+    assert.deepStrictEqual(crScen(r, "a").path, r.path, "a 情境＝a 路徑 " + tag);
+    assert.strictEqual(crScen(r, "b") == null, r.b == null); assert.strictEqual(crScen(r, "c") == null, r.c == null);
+    for (const sc of ["a", "b", "c"]) {
+      const q = crScen(r, sc);
+      if (!q) continue;
+      const X = sc === "a" ? r.close : sc === "b" ? pxUp(r.b) : pxDn(r.c), Cx = s.c.slice(0, d.t + 1).concat(Array(20).fill(X));
+      assert.strictEqual(q.close, X); assert.strictEqual(q.path.length, 20); assert.strictEqual(q.S, r.S);
+      q.path.forEach((p, z) => {
+        const i = d.t + p.k;
+        c.ns.forEach((N, j) => { let x = 0; for (let y = i - N + 1; y <= i; y++) x += Cx[y]; n++; assert.strictEqual(p.ma[j], x / N, tag + " " + sc + " k=" + p.k); });
+        assert.deepStrictEqual(p.al, alignAt(Cx, i, c.ns), tag + " " + sc + " 狀態 k=" + p.k);
+        const U = r.ks[z].U, D = r.ks[z].D;
+        assert.strictEqual(p.al[0] === 1, U != null && X > U, tag + " " + sc + " 多頭 k=" + p.k);
+        assert.strictEqual(p.al[0] === -1, D != null && X < D, tag + " " + sc + " 空頭 k=" + p.k);
+      });
+      if (sc === "b" && X > r.b) { assert.strictEqual(q.path[r.bk - 1].al[0], 1, "b 第 bk 根成多頭排列 " + tag); hb++; }
+      if (sc === "c" && X < r.c) { assert.strictEqual(q.path[r.ck - 1].al[0], -1, "c 第 ck 根成空頭排列 " + tag); hc++; }
+      assert.ok(pathTxt(q, 1).length > 0);
+    }
+  }
+  assert.ok(n > 9000 && hb > 0 && hc > 0, n + " 個值、b 成立 " + hb + "、c 成立 " + hc);
+  assert.deepStrictEqual(simPath(FX.series[0].c, 100, [5, 10, 20], 1, 3).map((p) => p.k), [1, 2, 3]);
+});
+
+t("內插 lerpPts：t=0／0.5／1 落在第 0 根、兩根中點、第 1 根；中段小數、超出範圍夾住", () => {
+  const P = [[10, 100], [30, 80], [50, 120]];
+  assert.deepStrictEqual(lerpPts(P, 0), [10, 100]);
+  assert.deepStrictEqual(lerpPts(P, 0.5), [20, 90]);
+  assert.deepStrictEqual(lerpPts(P, 1), [30, 80]);
+  assert.deepStrictEqual(lerpPts(P, 1.25), [35, 90]);
+  assert.deepStrictEqual(lerpPts(P, 2), [50, 120]);
+  assert.deepStrictEqual(lerpPts(P, 9), [50, 120]); assert.deepStrictEqual(lerpPts(P, -1), [10, 100]);
+  // 連續：每 1/60 根的位移都不超過相鄰兩根距離的 1/60（無跳格）
+  for (let p = 0; p < 2; p += 1 / 60) { const u = lerpPts(P, p), v = lerpPts(P, p + 1 / 60); assert.ok(Math.hypot(v[0] - u[0], v[1] - u[1]) <= Math.hypot(20, 40) / 60 + 1e-9); }
+});
+
+t("情境鈕 crStart：換情境／同一顆再按都從第 0 根重播、run＋1；換 key 時 run 重算；減少動態直接到最後一根不播", () => {
+  const s = { key: "K", sc: "a", k: 12, on: true, play: true, run: 3 };
+  assert.deepStrictEqual(crStart(s, "K", "b", 20, false), { key: "K", sc: "b", k: 0, on: true, play: true, run: 4 });
+  assert.deepStrictEqual(crStart({ ...s, k: 20, play: false }, "K", "a", 20, false), { key: "K", sc: "a", k: 0, on: true, play: true, run: 4 });
+  assert.deepStrictEqual(crStart(s, "K2", "c", 20, false), { key: "K2", sc: "c", k: 0, on: true, play: true, run: 1 });
+  assert.deepStrictEqual(crStart(s, "K", "c", 20, true), { key: "K", sc: "c", k: 20, on: true, play: false, run: 4 });
 });
 
 console.log(fails ? "FAILED " + fails : "all passed");

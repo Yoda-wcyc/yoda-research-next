@@ -128,7 +128,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     .replace('"../../lib/ta-kstop"', JSON.stringify(path.join(ROOT, "lib", "ta-kstop.js").replace(/\\/g, "/")))
     .replace('"./WaveView"', JSON.stringify(path.join(ROOT, "app", "ta", "WaveView.jsx").replace(/\\/g, "/")))
     .replace('"./ShortView"', JSON.stringify(path.join(ROOT, "app", "ta", "ShortView.jsx").replace(/\\/g, "/")))
-    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readMarks, readPo, ScBtns, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readB5, readC5, readCr, CritPanel, CritSum, crInfo, barEndTf, co5Live, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, TopVolume, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readKk, readKs, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS };\n";
+    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readMarks, readPo, ScBtns, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readB5, readC5, readCr, CritPanel, CritSum, crInfo, crStat, barEndTf, co5Live, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, TopVolume, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readKk, readKs, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS };\n";
   const Mod = require("module");
   const libSrc = transformSync(fs.readFileSync(path.join(ROOT, "lib", "ta-trade.js"), "utf8"), opts).code;
   const lib = new Mod(path.join(ROOT, "lib", "ta-trade.js")); lib.paths = Mod._nodeModulePaths(ROOT); lib._compile(libSrc, lib.id);
@@ -1495,7 +1495,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const css = fs.readFileSync(path.join(ROOT, "app", "ta", "ta.css"), "utf8"), mob = css.slice(css.lastIndexOf("@media (max-width:760px)"));
     assert.ok(/\.ta-rf\{[^}]*margin-left:0;flex-wrap:wrap;max-width:100%\}/.test(mob) && /\.ta-rfst\{white-space:normal;max-width:100%\}/.test(mob), "手機寬換行、不撐出水平捲動");
   });
-  await t("抵扣價推演（12-02 Yoda，原均線臨界點）：改名、無三層線與 ② 勾選；a／b／c 線＋右軸大標籤＋摘要；〔開始模擬〕；只用已收完的 K；EMA 不硬算；不綁劇本", async () => {
+  await t("抵扣價推演（12-02 Yoda，原均線臨界點）：改名、無三層線與 ② 勾選；a／b／c 線＋右軸大標籤＋摘要；〔▶ a／b／c〕三情境播放（rAF 平滑）；只用已收完的 K；EMA 不硬算；不綁劇本", async () => {
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
     assert.ok(raw.includes('const CR_KEY = "yoda_ta_cr";') && raw.includes('function readCr() { return lsGet(CR_KEY) === "1"; }'), "記 localStorage（key 沿用 yoda_ta_cr、舊值照讀）、只有存了 1 才開");
     assert.strictEqual(P.readCr(), false, "沒存＝預設關");
@@ -1505,13 +1505,14 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     // 換商品／週期：ChartArea key＝代號|週期 → 重掛、計時器跟著卸載清掉；換均線／多收完一根 K／關開關：crKey 換了 → 回到未模擬、計時器清掉
     assert.ok(raw.includes('<ChartArea key={(symInfo.yahoo || sym) + "|" + d.tf}'), "換商品／週期重掛 ChartArea");
     assert.ok(raw.includes('const crKey = crR ? [nf, crR.r.close, p.ma_n.join()].join("|") : "";') && raw.includes("const sim = crKey && simS.key === crKey ? simS : sim0;"), "key 換了就回到未模擬");
-    assert.ok(raw.includes("useEffect(() => setSimS((s) => (s.key === crKey ? s : { key: crKey, k: 0, on: false, play: false, run: 0 })), [crKey]);"), "關掉再打開／換回同一組均線：state 也清掉，不接舊的（12-02 審查 med-1）");
-    assert.ok(/if \(!sim\.play \|\| !act\) return undefined;\s+const id = setInterval\([^\n]+CR_MS\);\s+return \(\) => clearInterval\(id\);\s+\}, \[sim\.play, crKey, sim\.run, act\]\);/.test(raw), "計時器：停下／換 key／重來／切分頁／卸載都清掉");
-    assert.ok(raw.includes('act={view === "chart"}') && raw.includes("setSimS((s) => ({ ...s, play: false }))"), "切到其他分頁先停；暫停用最新的 state");
+    assert.ok(raw.includes('useEffect(() => { pR.current = 0; setSimS((s) => (s.key === crKey ? s : { key: crKey, sc: "a", k: 0, on: false, play: false, run: 0 })); }, [crKey]);'), "關掉再打開／換回同一組均線：state 與播放位置都清掉，不接舊的（12-02 審查 med-1）");
+    assert.ok(/if \(!sim\.play \|\| !act\) return undefined;[\s\S]{0,600}?id = requestAnimationFrame\(tick\);\s+return \(\) => cancelAnimationFrame\(id\);\s+\}, \[sim\.play, crKey, sim\.run, act\]\);/.test(raw) && !/setInterval\([^\n]*CR_MS/.test(raw), "rAF 迴圈：停下／換 key／重播／切分頁／卸載都取消；不用 setInterval");
+    assert.ok(raw.includes("if (t0 == null) t0 = last = now;") && raw.includes("if (now - last > 100) t0 += now - last - 1000 / 60;") && raw.includes("p0 + (now - t0) / CR_MS") && raw.includes("useLayoutEffect(() => { if (sim.on) paintR.current(pR.current); });"), "以時間為準；每次 render 後套回播放位置");
+    assert.ok(raw.includes('act={view === "chart"}') && raw.includes("s.play ? { ...s, play: false, k: Math.floor(pR.current + 1e-9) } : { ...s, play: true }"), "切到其他分頁先停；暫停記下整數根、繼續從播放位置接");
     assert.ok(raw.includes("const curC = sim.on ? null : cur;") && raw.includes('sc={curC ? {') && raw.includes("data-crsc"), "模擬中先收起劇本示意 K（12-02 審查 H1）");
     assert.ok(raw.includes('(crR ? " cr-on" : "")'), "推演開著：名次／關鍵K 字調淡");
-    assert.ok(raw.includes('matchMedia("(prefers-reduced-motion: reduce)")') && raw.includes("k: red ? CR_H : k0, on: true, play: !red"), "減少動態：一次畫完");
-    assert.ok(/const CR_U = "#ff5a66", CR_D = "#3fcf86", CR_A = "#e6e9ee", CR_H = 20, CR_MS = 450;/.test(raw), "20 根、每根 0.45 秒");
+    assert.ok(raw.includes('matchMedia("(prefers-reduced-motion: reduce)")') && raw.includes("pR.current = red ? CR_H : 0;") && raw.includes("setSimS((s) => crStart(s, crKey, sc, CR_H, red));"), "減少動態：直接到最後一根（crStart 見 tests/ta_critical.cjs）");
+    assert.ok(/const CR_U = "#ff5a66", CR_D = "#3fcf86", CR_A = "#e6e9ee", CR_H = 20, CR_MS = 500;/.test(raw), "20 根、每根 0.5 秒");
     const fx = JSON.parse(fs.readFileSync(path.join(ROOT, "tests", "ta_5stage_nq4h.json"), "utf8"));
     const B = fx.bars.map((x) => x.slice()), n = B.length;
     B[n - 1][4] = B[n - 1][2] = B[n - 2][4] * 3;   // 最後一根盤中未定、價格亂跳：不能進推演
@@ -1535,7 +1536,9 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(on.includes(tx.b) && on.includes(tx.a) && on.includes(tx.c), "摘要三列＝crText");
     assert.ok(!/以上|以下|負價/.test(on.slice(on.indexOf("data-crsum"), on.indexOf('<svg class="ta-k"'))) && /收在(高於|低於|比現價)/.test(tx.b + tx.c), "白話一律高於／低於（12-02 審查）");
     assert.ok(/<line class="cr-v" data-cr="a"/.test(on) || on.includes('class="cr-box"'), "a 水平線");
-    assert.ok(/data-crgo="">開始模擬<\/button>/.test(on) && !on.includes("data-crre") && !on.includes('class="cr-zone"') && !on.includes('class="cr-ma"'), "未模擬：只有〔開始模擬〕、沒有未來區與推演線");
+    assert.deepStrictEqual([...on.matchAll(/data-crgo="(\w)"[^>]*>([^<]+)<\/button>/g)].map((x) => x[1] + x[2]), ["a▶ a 現價不變", "b▶ b 收在 b", "c▶ c 收在 c"], "三顆情境鈕");
+    assert.strictEqual(/disabled="" data-crgo="b"/.test(on), tx.bv == null, "b 算不出 → b 鈕停用");
+    assert.ok(!on.includes("data-crre") && !on.includes("data-crpause") && !on.includes('class="cr-zone"') && !on.includes('class="cr-ma"'), "未播放：只有三顆情境鈕、沒有未來區與推演線");
     assert.ok(!/[①②③]/.test(on.slice(on.indexOf("data-crsum") - 40, on.indexOf('<svg class="ta-k"'))) && !/[①②③]/.test(on.slice(on.indexOf("data-crpanel") - 40).split("</details>")[0]) && !/臨界/.test(on), "推演的字沒有 ①②③、沒有「臨界」");
     assert.ok(on.includes("收盤站上三個抵扣價的最高價之後…（回看統計）"), "回看統計標題白話");
     assert.ok(/<g class="dd-dot mk-hit"/.test(on), "抵扣黃點跟劇本共用、不綁劇本");
@@ -1549,9 +1552,9 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(short.includes("data-crnote") && short.includes("算不出抵扣價推演") && !short.includes("data-crsum"), "K 不夠：一行說明");
     // 模擬走到第 10 根（KChart 直接給 sk／on／ext）：未來區、推演 K、三條虛線、目前那根直線、感應區 10 塊、黃點落在 t+k+1−N（扣到推演 K 就在現價）
     const full = P.fullSeries(d), nf = n - 1, smas = lib3.maLines(full.c, sma).map((arr, k) => [lib3.maName(sma, k + 1), arr]);
-    const ddAt = (k) => crLib.exports.dedAt(r, k).map(({ j, N, i }) => ({ i, c: i <= r.t ? C[i] : r.close, ns: [N], lab: "短中長"[j], sim: i > r.t }));
-    const kc = (sk) => renderToString(React.createElement(P.KChart, { d, full, smas, yr: null, a: nf - 40, b: full.bars.length, srOn: false, dd: ddAt(sk),
-      cr: { at: nf, r, u: "根", sk, on: true }, ext: Math.max(0, nf + 20 - full.bars.length) })).replace(/<!-- -->/g, "");
+    const ddAt = (k, s) => crLib.exports.dedAt(r, k).map(({ j, N, i }) => ({ i, c: i <= r.t ? C[i] : (s || r).close, ns: [N], lab: "短中長"[j], sim: i > r.t }));
+    const kc = (sk, s) => renderToString(React.createElement(P.KChart, { d, full, smas, yr: null, a: nf - 40, b: full.bars.length, srOn: false, dd: ddAt(sk, s),
+      cr: { at: nf, r, u: "根", sk, on: true, s }, ext: Math.max(0, nf + 20 - full.bars.length) })).replace(/<!-- -->/g, "");
     const s10 = kc(10);
     assert.ok(s10.includes('class="cr-zone"') && s10.includes('class="cr-simk"') && s10.includes('class="cr-now"') && s10.includes(">未來 20 根</text>"), "未來區＋推演 K＋目前那根＋未來 20 根");
     assert.strictEqual((s10.match(/class="cr-ma"/g) || []).length, 3, "三條均線虛線往右延伸");
@@ -1560,7 +1563,22 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(s10.includes('data-p="' + r.close + '"'), "扣到推演出來的 K：黃點落在現價");
     assert.deepStrictEqual([...s10.matchAll(/<text class="dd-t"[^>]*>([^<]+)<\/text>/g)].map((x) => x[1]).sort(), ["中", "短", "長"], "黃點旁寫短／中／長，不寫週期數字（會被看成第幾天）");
     assert.ok(/class="cr-simk" d="[^"]+" fill="none" stroke="#e6e9ee"/.test(s10) && s10.includes('class="cr-va"') && (s10.match(/class="cr-band"/g) || []).length >= 1, "推演 K 空心、未來區 a 線淡點線、b／c 底帶");
-    assert.strictEqual((kc(0).match(/class="cr-ma"/g) || []).length, 0, "第 0 根：還沒有推演線");
+    // 播放（12-02）：20 根推演線整段先畫、剪到播放位置（第 0 根＝剪到今天）；黃點帶 21 個逐根座標給 rAF 內插
+    const cut = (h) => { const m = h.match(/<rect data-crcut="" data-x0="([-\d.]+)" data-st="([\d.]+)" data-xr="([\d.]+)" x="([-\d.]+)" y="[-\d.]+" width="([\d.]+)"/); return m && m.slice(1).map(Number); };
+    const c0 = cut(kc(0)), c10 = cut(s10);
+    assert.ok(c0 && c10, "剪裁框");
+    assert.ok(Math.abs(c0[4] - (c0[0] - c0[3])) < 1e-6 && Math.abs(c10[4] - (c10[0] + 10 * c10[1] - c10[3])) < 1e-6, "剪裁寬度＝今天＋sk 根");
+    assert.strictEqual((kc(0).match(/class="cr-ma"[^>]*clip-path="url\(#[^"]+cr\)"/g) || []).length, 3, "三條推演線都剪在播放位置");
+    const pts = [...s10.matchAll(/data-crpts="([^"]+)" data-k0="10"/g)].map((x) => x[1].split(" "));
+    assert.ok(pts.length === 3 && pts.every((q) => q.length === 21), "黃點逐根座標 21 個（第 0～20 根）");
+    const sb = crLib.exports.crScen(r, "b") || crLib.exports.crScen(r, "c");
+    assert.ok(sb, "樣本要有 b 或 c");
+    const sbh = kc(5, sb);
+    assert.strictEqual((sbh.match(/class="cr-hit"/g) || []).length, 5, "b／c 情境：感應區照走過的根數");
+    assert.ok(sbh.includes('data-p="' + sb.close + '"'), "b／c 情境：扣到推演 K 的黃點落在情境價");
+    assert.strictEqual(P.crInfo(sb, 5, "根").title, "第 5 根（假設每根都收在 " + sb.sc + " " + lib3.fpx(sb.close) + "）", "b／c 浮框寫收在 b／c 價");
+    const st = P.crStat(sb, 5, "根");
+    assert.ok(st[0] === "第 5 根／20" && st[1].startsWith(sb.sc + " 每根都收在 " + sb.sc + " " + lib3.fpx(sb.close) + "：") && st[1].includes("｜短 " + lib3.fpx(sb.path[4].ma[0])), "播放狀態字：第幾根＋三條均線值");
     const info = P.crInfo(r, 10, "根");
     assert.strictEqual(P.crInfo(r, 20, "根").sub, "三條均線疊在現價上、都走平", "第 20 根（長均線 20）：照實寫疊在現價上、走平");
     assert.ok(info.title.startsWith("第 10 根") && info.rows.length === 3 && [info.sub, ...info.rows.map(([, v]) => v)].every((v) => !/買|賣|做多|做空/.test(v)), "浮動說明只描述均線值與狀態");
