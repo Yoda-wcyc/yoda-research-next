@@ -8,7 +8,7 @@ const { transformSync } = require(path.join(ROOT, "node_modules", "next", "dist"
 const Mod = require("module");
 const m = new Mod(path.join(ROOT, "lib", "ta-critical.js")); m.filename = m.id;
 m._compile(transformSync(fs.readFileSync(m.id, "utf8"), { jsc: { parser: { syntax: "ecmascript" }, target: "es2020" }, module: { type: "commonjs" } }).code, m.id);
-const { crit, dedAt, alignAt, lookback } = m.exports;
+const { crit, dedAt, alignAt, lookback, crText, pathTxt } = m.exports;
 let fails = 0;
 function t(name, fn) { try { fn(); console.log("ok  ", name); } catch (e) { fails++; console.log("FAIL", name, "→", e && e.message); } }
 
@@ -79,7 +79,7 @@ t("邊界：t 不到長均線週期回 null；短組第 s 根起 U／D 都算不
   const r = crit(C, C.length - 1, [5, 10, 20]);
   assert.deepStrictEqual(r.ks.map((q) => q.k), Array.from({ length: 20 }, (_, i) => i + 1));
   assert.ok(r.ks.slice(4).every((q) => q.U == null && q.D == null && q.Uw && q.Dw));
-  assert.ok(r.ks.every((q) => q.U == null || r.b <= q.U) && r.ks.every((q) => q.D == null || r.c >= q.D));
+  assert.ok(r.ks.every((q) => q.U == null || r.b <= q.U * (1 + 1e-9)) && r.ks.every((q) => q.D == null || r.c >= q.D * (1 - 1e-9)));
   assert.strictEqual(crit(C, C.length - 1, [5, 10, 20], 5).ks.length, 5, "H 可調");
 });
 
@@ -92,6 +92,27 @@ t("邊界：價格往下跌到 0 附近時空方要收負價 → c＝null、why�
   const r2 = crit(lo, 29, [5, 10, 20]);
   assert.strictEqual(r2.ks[0].D, null); assert.strictEqual(r2.ks[0].Dw.type, "neg");
   assert.strictEqual(r2.c, null); assert.strictEqual(r2.ck, null);
+});
+
+t("摘要白話 crText：一律高於／低於；b 進位、c 捨去；現在已是排列寫仍是／維持；現價本身會觸發時 b／c 列跟 a 列一致；第 20 根疊在現價上走平", () => {
+  const fmt = (x) => Number(x).toLocaleString("en-US", { maximumFractionDigits: 2 });
+  let n = 0;
+  for (const s of FX.series) for (const c of s.cases) for (const d of c.days) {
+    const r = crit(s.c, d.t, c.ns), x = crText(r, "天", fmt), hit = r.path.find((q) => q.al[0] !== 0); n++;
+    assert.ok(!/以上|以下|負價/.test(x.a + x.b + x.c));
+    if (r.b != null) assert.ok(x.bv >= r.b - 1e-9 && x.bv - r.b < 0.01 + 1e-9 && x.b.includes(fmt(x.bv)));
+    if (r.c != null) assert.ok(x.cv <= r.c + 1e-9 && r.c - x.cv < 0.01 + 1e-9 && x.c.includes(fmt(x.cv)));
+    if (r.now === 1) assert.ok(x.a.startsWith("現在已是多頭排列") && (r.b == null || x.b.includes("仍是多頭排列")));
+    if (r.now === -1) assert.ok(x.a.startsWith("現在已是空頭排列") && (r.c == null || x.c.includes("仍是空頭排列")));
+    if (r.now === 0) {
+      assert.strictEqual(x.b.includes("現價已高於"), !!(hit && hit.al[0] === 1 && r.b != null));
+      assert.strictEqual(x.c.includes("現價已低於"), !!(hit && hit.al[0] === -1 && r.c != null));
+    }
+    if (c.ns[2] <= 20) assert.strictEqual(pathTxt(r, 20), "三條均線疊在現價上、都走平");
+  }
+  const lo = Array.from({ length: 30 }, (_, i) => (i < 25 ? 1 : 1000)), x2 = crText(crit(lo, 29, [5, 10, 20]), "天", fmt);
+  assert.strictEqual(x2.c, "20 天內不會變空頭排列");
+  assert.ok(n >= 90);
 });
 
 console.log(fails ? "FAILED " + fails : "all passed");

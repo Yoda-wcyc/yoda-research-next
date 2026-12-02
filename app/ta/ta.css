@@ -457,6 +457,7 @@ svg.ta-k .cr-f{fill:#9aa4b2;font-size:12px;paint-order:stroke;stroke:#0b0f15;str
 .ta-tipbox.cr{border-left-color:#9aa4b2}
 svg.ta-k .cr-t{font-size:12.5px;font-weight:700;paint-order:stroke;stroke:#0b0f15;stroke-width:3.5px;stroke-linejoin:round}
 svg.ta-k .srl.cr-tt{font-size:13px;font-weight:700}
+.ta-kwrap.cr-on svg.ta-k .mk,.ta-kwrap.cr-on svg.ta-k .kk-n,.ta-kwrap.cr-on svg.ta-k .kk-b{opacity:.35}   /* 抵扣價推演開著：名次 ①～⑤、關鍵K 字調淡，不跟黃色抵扣點搶（12-02 審查） */
 .ta-cr{margin:8px 0 10px;font-size:calc(13px*var(--scale));--cr-u:#ff5a66;--cr-d:#3fcf86;--cr-a:#e6e9ee;--cr-ak:#0b0f15}
 html[data-theme="light"] .ta-cr{--cr-u:#d92b39;--cr-d:#17955a;--cr-a:#4b5563;--cr-ak:#ffffff}
 .ta-cr .mut{color:var(--dim)} .ta-cr b.u{color:var(--cr-u)} .ta-cr b.d{color:var(--cr-d)}
