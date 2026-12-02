@@ -626,15 +626,20 @@ TWF_NOTE = ('期交所官方日資料：近月連續（台指期最後交易日�
 TWF_SESSION = '含夜盤（夜盤算到隔天）'
 # 即時未定案那根（12-02）：日資料只有收完的盤 → 盤中再問期交所即時行情 MIS getQuoteList（POST JSON、免金鑰）：
 #   夜盤 15:00～隔天 05:00 取 MarketType 1（算到下一個交易日；週五夜盤＝下週一、跳過休市日），
-#   日盤 08:45～13:45 取 MarketType 0，跟當天已收的前一晚夜盤（日資料裡只有夜盤那根）併一根（同 taifex_daily 合併規則）；其他時段不加。
-#   近月＝目標交易日還沒過最後交易日（台指期第三個週三、費半期第三個週五，遇休市順延）的最小月份＝taifex_daily 的換月口徑。
-#   跟日資料補抓同時發、最多等 1.5 秒；讀不到就不加，註記最後一根是哪天哪一盤。這根 final=false（只上圖、不進訊號）。
+#   日盤 08:45～15:00 取 MarketType 0（13:45 收盤後 MIS 還留著日盤報價；日資料一般列出來了就不加），跟當天已收的前一晚夜盤
+#   （日資料裡只有夜盤那根）併一根：開＝夜盤開、高低取極值、收＝即時價；量直接用 MIS（CTotalVolume 已是前一晚夜盤＋日盤累計，12-02 實測）。
+#   前一晚夜盤日資料還沒出 → 只有日盤開高低，註記。其他時段不加。
+#   近月＝MIS 列出的月份裡（有沒有價都算）目標交易日還沒過最後交易日（台指期第三個週三遇休市往後延、費半期第三個週五遇休市往前提）
+#   的最小月份＝taifex_daily 的換月口徑；近月沒價就當讀不到，不退到遠月。
+#   跟日資料補抓同時發、最多等 1.5 秒；讀不到（含格式不對）就不加，註記最後一根是哪天哪一盤。這根 final=false（只上圖、不進訊號）。
+#   日資料讀不到（stale）或沒接到前一個交易日 → 不接（免得中間缺一段卻像最新）。日盤還沒收的那天接了即時那根後照樣不定案。
 TWF_MIS_URL = 'https://mis.taifex.com.tw/futures/api/getQuoteList'
 TWF_MIS_CID = {'TX': 'TXF', 'SXF': 'SXF'}
 TWF_MIS_BUDGET = 1.5
 TWF_LTD_WD = {'TX': 2, 'SXF': 4}         # 最後交易日＝第三個週三／週五
 TWF_LIVE = '；最後一根含即時價 %s'
 TWF_LIVE_FAIL = '即時價暫時讀不到，最後一根是 %s'
+TWF_LIVE_NO_NIGHT = '前一晚夜盤期交所還沒公布，最後一根的開高低先只算今天日盤'
 # shortcut: 只寫 2026–2027 休市日（抄 tw_holidays._FALLBACK），每年 12 月補下一年（引擎副本在 Vercel 上讀不到 tw_holidays 快取）
 TWF_CLOSED = frozenset(
     '2026-01-01 2026-02-12 2026-02-13 2026-02-16 2026-02-17 2026-02-18 2026-02-19 2026-02-20 2026-02-27 2026-04-03 2026-04-06 '
@@ -827,7 +832,7 @@ def _twf_next(d):
 def twf_live_slot(nl):
     """台北時間 nl → (這根的交易日, MIS MarketType, 這段開盤時間)；不在盤中回 None。夜盤（15:00～隔天 05:00）算到開盤那天的下一個交易日。"""
     today, tod = nl.normalize(), nl.hour * 60 + nl.minute
-    if 8 * 60 + 45 <= tod < 13 * 60 + 45:
+    if 8 * 60 + 45 <= tod < 15 * 60:
         return (today, '0', today + pd.Timedelta(minutes=8 * 60 + 45)) if _twf_open(today) else None
     if 5 * 60 <= tod < 15 * 60:
         return None
@@ -836,36 +841,45 @@ def twf_live_slot(nl):
 
 
 def _twf_ltd(root, ym):
+    """最後交易日：第三個週三（TX）／週五（SXF）；遇休市 TX 往後延、SXF 往前提（fut_SXF 2026-06：6/19 端午 → 6/18 最後交易、6/22 結算換月）。"""
     d = pd.Timestamp(ym // 100, ym % 100, 1)
     d += pd.Timedelta(days=(TWF_LTD_WD[root] - d.weekday()) % 7 + 14)
+    step = pd.Timedelta(days=-1 if root == 'SXF' else 1)
     while not _twf_open(d):
-        d += pd.Timedelta(days=1)
+        d += step
     return d
 
 
 def twf_live_bar(root, quotes, target, t0, nl):
-    """MIS 報價列 → 近月那筆 (月份, o, h, l, c, v, 報價時間)；沒有可用的回 None。
-    報價時間要落在這段開盤～現在（夜盤過午夜的 CDate 可能是開盤那天，往後挪一天也算），擋掉上一段的舊報價。"""
+    """MIS 報價列 → 近月那筆 (月份, o, h, l, c, v, 報價時間)；近月沒有可用報價回 None（不退到遠月）。
+    近月＝列出的月份裡（有沒有價都算）還沒過最後交易日的最小那個。報價時間要落在這段開盤～現在，擋掉上一段的舊報價；
+    夜盤過午夜的 CDate 可能是開盤那天 → 只有夜盤准往後挪一天。"""
     num = lambda x: float(x) if x not in (None, '', '-') and float(x) > 0 else None
-    best = None
-    for q in quotes or ():
-        mt = re.match(r'^[A-Z]{3}([A-L])(\d)-[FM]$', str(q.get('SymbolID', '')))
+    shifts = (pd.Timedelta(0), pd.Timedelta(days=1)) if t0.hour >= 15 else (pd.Timedelta(0),)
+    qs = []
+    for q in quotes if isinstance(quotes, list) else ():
+        mt = re.match(r'^[A-Z]{3}([A-L])(\d)-[FM]$', str(q.get('SymbolID', ''))) if isinstance(q, dict) else None
+        if not mt:
+            continue
+        y = nl.year - nl.year % 10 + int(mt.group(2))
+        ym = (y + 10 if y < nl.year - 1 else y) * 100 + ord(mt.group(1)) - 64
+        if target <= _twf_ltd(root, ym):         # 已過最後交易日（到期那晚還掛著的舊合約）不算
+            qs.append((ym, q))
+    near = min((ym for ym, _ in qs), default=None)
+    for ym, q in qs:
+        if ym != near:
+            continue
         try:
             c, o, h, l = (num(q.get(k)) for k in ('CLastPrice', 'COpenPrice', 'CHighPrice', 'CLowPrice'))
             qt = pd.to_datetime(str(q.get('CDate', '')) + str(q.get('CTime', '')), format='%Y%m%d%H%M%S')
             v = float(q.get('CTotalVolume') or 0)
         except (ValueError, TypeError):
             continue
-        if not mt or c is None or not any(t0 <= x <= nl + pd.Timedelta(minutes=10) for x in (qt, qt + pd.Timedelta(days=1))):
-            continue
-        y = nl.year - nl.year % 10 + int(mt.group(2))
-        ym = (y + 10 if y < nl.year - 1 else y) * 100 + ord(mt.group(1)) - 64
-        if target > _twf_ltd(root, ym):          # 已過最後交易日（到期那晚還掛著的舊合約）
+        if c is None or not any(t0 <= qt + s <= nl + pd.Timedelta(minutes=10) for s in shifts):
             continue
         o = c if o is None else o
-        if best is None or ym < best[0]:
-            best = (ym, o, max(o, c) if h is None else h, min(o, c) if l is None else l, c, v, qt)
-    return best
+        return (ym, o, max(o, c) if h is None else h, min(o, c) if l is None else l, c, v, qt)
+    return None
 
 
 def twf_add_live(df, root, quotes, slot, nl):
@@ -879,7 +893,7 @@ def twf_add_live(df, root, quotes, slot, nl):
     ym, o, h, l, c, v, qt = b
     if mtype == '0' and target in df.index and df.at[target, 'm'] == ym:   # 已收的前一晚夜盤
         n = df.loc[target]
-        o, h, l, v = n['o'], max(h, n['h']), min(l, n['l']), v + n['v']
+        o, h, l, v = n['o'], max(h, n['h']), min(l, n['l']), max(v, n['v'])   # MIS 量已是夜盤＋日盤累計，不再相加
     row = pd.DataFrame({'o': [o], 'h': [h], 'l': [l], 'c': [c], 'v': [float(v)], 'm': [ym], 'day': [False]}, index=[target])
     return pd.concat([df[df.index < target], row]), qt.strftime('%H:%M')
 
@@ -1076,20 +1090,32 @@ def run_twf(raw, sp, tf, now, post=taifex_post, mis=None):
         f_mis = ex.submit(mis, TWF_MIS_CID[root], slot[1])
     df, stale, cached, fetched = taifex_series(root, now, post)
     through, session, live_note = A._d(df.index[-1]), TWF_SESSION, None
+    pend = None if df['day'].iat[-1] else df.index[-1]   # 日盤還沒收的那天：接了即時那根後不再是最後一根，照樣不定案
     if slot:
         try:
             quotes = f_mis.result(timeout=max(0.0, TWF_MIS_BUDGET - (time.monotonic() - t_mis)))
         except Exception:
             quotes = None
         ex.shutdown(wait=False, cancel_futures=True)
-        last = '%s %s' % (df.index[-1].strftime('%m/%d'), '日盤收盤' if df['day'].iat[-1] else '夜盤')
-        df, hm = twf_add_live(df, root, quotes, slot, nl)
-        if hm:
-            session += TWF_LIVE % hm
-        elif hm is None:
-            live_note = TWF_LIVE_FAIL % last
+        if not stale and _twf_next(df.index[-1]) >= slot[0]:   # 日資料沒接到前一個交易日就不接（中間缺一段卻像最新）
+            last = '%s %s' % (df.index[-1].strftime('%m/%d'), '日盤收盤' if df['day'].iat[-1] else '夜盤')
+            try:
+                df2, hm = twf_add_live(df, root, quotes, slot, nl)
+            except Exception:                      # MIS 回的格式不對：當讀不到
+                df2, hm = df, None
+            if hm and slot[1] == '0' and slot[0] not in df.index:
+                live_note = TWF_LIVE_NO_NIGHT
+            df = df2
+            if hm:
+                session += TWF_LIVE % hm
+            elif hm is None:
+                live_note = TWF_LIVE_FAIL % last
     bars, final = build(df[['o', 'h', 'l', 'c', 'v']], tf, 'twf', _local(min(now, fetched), 'Asia/Taipei'))
+    final = np.asarray(final, bool)
     final[-1] = final[-1] and bool(df['day'].iat[-1])
+    if pend is not None:
+        wk = lambda t: t - pd.to_timedelta(t.weekday, unit='D')
+        final &= ~((bars.index == pend) if tf == 'D' else (wk(bars.index) == pend - pd.Timedelta(days=pend.weekday())))
     rolls = twf_rolls(df, tf, bars)
     out = analyze_bars(bars, 'fut', final, rolls, fut_note=TWF_NOTE)
     out['notes'] += [x for x in (TWF_EXTRA.get(root), stale, live_note) if x]
@@ -1803,10 +1829,13 @@ def selftest():
                   mq('TXFL6-F', p11 + 450, p11 + 401, p11 + 460, p11 + 360, 30, '20261111', '095900')]
             rb = live('TXF1!', 'D', '2026-11-11 10:00', post_to('2026-11-11', (T_('2026-11-11'),)), qb)
             bb = rb['chart']['bars'][-1]
+            rb2 = live('TXF1!', 'D', '2026-11-11 10:00', post_to('2026-11-10'), qb)   # 前一晚夜盤日資料還沒出
+            bb2 = rb2['chart']['bars'][-1]
             ok(calls_m == [('TXF', '0')] and rb['history']['t'][-2:] == ['2026-11-10', '2026-11-11'] and bb['final'] is False
-               and [bb[k] for k in 'ohlcv'] == [p11 - 5, p11 + 60, p11 - 40, p11 + 50, 5300] and rb['bars_total'] == len(tdf) + 1
-               and rb['symbol']['session'] == TWF_SESSION + TWF_LIVE % '09:59',
-               '(b) 週三 10:00 日盤：開＝前一晚夜盤開、高低取極值、收＝即時價、量相加，同一根')
+               and [bb[k] for k in 'ohlcv'] == [p11 - 5, p11 + 60, p11 - 40, p11 + 50, 5000] and rb['bars_total'] == len(tdf) + 1
+               and rb['symbol']['session'] == TWF_SESSION + TWF_LIVE % '09:59' and TWF_LIVE_NO_NIGHT not in rb['notes']
+               and [bb2[k] for k in 'ohlcv'] == [p11 + 1, p11 + 60, p11 - 40, p11 + 50, 5000] and TWF_LIVE_NO_NIGHT in rb2['notes'],
+               '(b) 週三 10:00 日盤：開＝前一晚夜盤開、高低取極值、收＝即時價、量＝MIS 累計（已含夜盤，不再相加）；夜盤日資料還沒出 → 只算日盤＋註記')
             # (c) 週五 20:00 夜盤 → 下週一；過午夜、休市日
             qc = [mq('TXFK6-M', 30000, 29950, 30100, 29900, 500, '20261113', '195900')]
             rc = live('TXF1!', 'D', '2026-11-13 20:00', post_to('2026-11-13'), qc)
@@ -1820,12 +1849,22 @@ def selftest():
                and all(twf_live_bar('TX', [mq('TXFK6-M', 1, 1, 1, 1, 1, cd, '015900')], T_('2026-11-16'), T_('2026-11-13 15:00'), nl_s)
                        for cd in ('20261113', '20261114'))
                and twf_live_bar('TX', [mq('TXFK6-M', 1, 1, 1, 1, 1, '20261113', '044900')], T_('2026-11-16'), T_('2026-11-13 15:00'),
-                                T_('2026-11-13 15:30')) is None,
-               '(c) 週五 20:00 夜盤 → 下週一那根（週K 開新的一週）；12/24 夜盤跳過 12/25 休市；過午夜報價日期兩種寫法都收、上一段的舊報價擋掉')
+                                T_('2026-11-13 15:30')) is None
+               and twf_live_bar('SXF', [mq('SXFL6-F', 9645, 9809, 9843, 9560, 79, '20261202', '131328')], T_('2026-12-03'),
+                                T_('2026-12-03 08:45'), T_('2026-12-03 13:40')) is None,
+               '(c) 週五 20:00 夜盤 → 下週一那根（週K 開新的一週）；12/24 夜盤跳過 12/25 休市；過午夜報價日期兩種寫法都收、上一段的舊報價擋掉（日盤不准挪一天）')
+            # (c2) 日盤一般列還沒出、晚上接了隔天那根：今天那根（只有夜盤）照樣不定案（D、W）
+            rp = live('TXF1!', 'D', '2026-11-13 20:00', post_to('2026-11-13', (T_('2026-11-13'),)), qc)
+            rpw = live('TXF1!', 'W', '2026-11-13 20:00', post_to('2026-11-13', (T_('2026-11-13'),)), qc)
+            ok(rp['history']['t'][-2:] == ['2026-11-13', '2026-11-16'] and not rp['chart']['bars'][-2]['final']
+               and rp['bars_completed'] == rp['bars_total'] - 2 and rp['chart']['bars'][-3]['final']
+               and rpw['history']['t'][-2:] == ['2026-11-13', '2026-11-16'] and not rpw['chart']['bars'][-2]['final'],
+               '(c2) 一般列還沒出＋接了隔天即時那根：今天只有夜盤那根（D）／那一週（W）不定案')
             # (d) MIS 失敗／逾時／沒價 → 不加 K，註記最後一根
             fail = TWF_LIVE_FAIL % '11/10 日盤收盤'
             rd1 = live('TXF1!', 'D', '2026-11-10 19:17', post_to('2026-11-10'), RuntimeError('boom'))
-            rd3 = live('TXF1!', 'D', '2026-11-10 19:17', post_to('2026-11-10'), [mq('TXFK6-M', '', '', '', '', '', '20261110', '')])
+            rd3 = live('TXF1!', 'D', '2026-11-10 19:17', post_to('2026-11-10'), [mq('TXFK6-M', '', '', '', '', '', '20261110', ''), qa[2]])
+            rdx = [live('TXF1!', 'D', '2026-11-10 19:17', post_to('2026-11-10'), q_) for q_ in ({'a': 1}, [None], ['TXFL6-M'], 5)]
 
             def mis_slow(cid, mt):
                 time.sleep(TWF_MIS_BUDGET + 2)
@@ -1835,14 +1874,26 @@ def selftest():
             rd2 = run('TXF1!', 'D', tp('2026-11-10 19:17'), post=post_to('2026-11-10'), mis=mis_slow)
             dt_ = time.time() - t0_
             ok(all(r_['history']['t'][-1] == '2026-11-10' and fail in r_['notes'] and r_['symbol']['session'] == TWF_SESSION
-                   and not r_['unfinished'] for r_ in (rd1, rd2, rd3)) and dt_ < TWF_MIS_BUDGET + 1,
-               '(d) MIS 失敗／逾時（%.1f 秒就放棄）／還沒成交 → 不加 K，註記「%s」' % (dt_, fail))
-            # (e) 13:45～15:00、05:00～08:45 不問 MIS
+                   and not r_['unfinished'] for r_ in [rd1, rd2, rd3] + rdx) and dt_ < TWF_MIS_BUDGET + 1,
+               '(d) MIS 失敗／逾時（%.1f 秒就放棄）／近月還沒成交（遠月有價也不用）／格式不對 → 不加 K，註記「%s」' % (dt_, fail))
+            # (d2) 日資料讀不到（stale）或沒接到前一個交易日 → 不接即時那根
+            rs1 = live('TXF1!', 'D', '2026-11-10 19:17', post_down, qa)
+            qg = [dict(x, CDate='20261111') for x in qa]
+            rs2 = live('TXF1!', 'D', '2026-11-11 19:17', post_to('2026-11-10'), qg)
+            rs3 = live('TXF1!', 'D', '2026-11-11 19:17', post_to('2026-11-11'), qg)
+            ok(rs1['history']['t'][-1] == '2026-11-10' and rs1['symbol']['stale'] and rs1['symbol']['session'] == TWF_SESSION
+               and rs2['history']['t'][-1] == '2026-11-10' and rs2['symbol']['session'] == TWF_SESSION
+               and rs3['history']['t'][-2:] == ['2026-11-11', '2026-11-12'] and rs3['symbol']['session'] == TWF_SESSION + TWF_LIVE % '19:17',
+               '(d2) 日資料 stale／缺前一個交易日（11/11 沒資料、要接 11/12）→ 不接；接得上才接')
+            # (e) 05:00～08:45 不問 MIS；13:45～15:00 照問（日資料一般列已出 → 不加）
             re_ = live('TXF1!', 'D', '2026-11-10 14:30', post_to('2026-11-10'), qa)
-            ok(calls_m == [] and re_['symbol']['session'] == TWF_SESSION and not any('即時價' in n for n in re_['notes'])
+            qe = [dict(x, SymbolID=x['SymbolID'][:-1] + 'F', CTime='134459') for x in qa[1:]]
+            re2 = live('TXF1!', 'D', '2026-11-10 14:30', post_to('2026-11-10', (T_('2026-11-10'),)), qe)
+            ok(calls_m == [('TXF', '0')] and re_['symbol']['session'] == TWF_SESSION and not any('即時價' in n for n in re_['notes'])
+               and re2['history']['c'][-1] == 30000 and re2['history']['t'][-1] == '2026-11-10' and re2['unfinished']
                and [twf_live_slot(T_('2026-11-10 ' + x)) is not None for x in ('08:44', '08:45', '13:44', '13:45', '14:59', '15:00', '04:59', '05:00')]
-               == [False, True, True, False, False, True, True, False],
-               '(e) 13:45～15:00（和 05:00～08:45）不加即時 K、不問 MIS')
+               == [False, True, True, True, True, True, True, False],
+               '(e) 05:00～08:45 不加即時 K；13:45～15:00 一般列已出 → 不加、還沒出 → 用 MIS 日盤收盤價')
             # (f) 換月日：到期那晚舊合約還掛著也不用；到期日日盤照用舊合約；費半期週五夜盤（結算日週一）用下一個月
             qf = [mq('TXFK6-M', 29000, 29000, 29000, 29000, 3, '20261118', '185900'), mq('TXFL6-M', 31000, 30950, 31100, 30900, 800, '20261118', '190000')]
             rf = live('TXF1!', 'D', '2026-11-18 19:00', post_to('2026-11-18'), qf)
@@ -1854,7 +1905,8 @@ def selftest():
                and rf0['symbol']['contract'] == '202611' and rf0['history']['t'][-1] == '2026-11-18' and rf0['history']['c'][-1] == 29000
                and twf_live_bar('SXF', qs_, T_('2026-12-21'), T_('2026-12-18 15:00'), T_('2026-12-18 20:00'))[0] == 202703
                and twf_live_bar('SXF', [dict(x, CTime='100000') for x in qs_], T_('2026-12-18'), T_('2026-12-18 08:45'),
-                                T_('2026-12-18 10:00'))[0] == 202612,
+                                T_('2026-12-18 10:00'))[0] == 202612
+               and _twf_ltd('SXF', 202606) == T_('2026-06-18') and _twf_ltd('TX', 202602) == T_('2026-02-23'),
                '(f) 換月：台指期到期日（11/18）夜盤用 12 月、標換月；到期日日盤用 11 月；費半期第三個週五夜盤（屬結算日週一）用下一個月')
     finally:
         globals()['TWF_DIR'] = old_dir
