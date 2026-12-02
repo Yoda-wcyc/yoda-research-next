@@ -46,6 +46,7 @@ MA_SETS = (('short', (5, 10, 20)), ('mid', (8, 13, 34)), ('long', (20, 60, 120))
 MA_ZH = {'short': '短', 'mid': '中', 'long': '長'}
 SMA_NS = (5, 8, 10, 13, 20, 34, 60, 120)
 GRACE = 15 * 60                          # 收盤後再等 15 分鐘才算定案（Yahoo 收盤價晚一點進來）
+GRACE_TW = 60 * 60                       # 台股（^TWII、.TW／.TWO）收盤那根要到台北 14:30：12-02 13:46 Yahoo ^TWII 還是盤中值 41,061.57（證交所收 41,252.01）卻被標定案
 TTL_INTRA = 15 * 60
 TTL_MISS = 3600
 CACHE_MAX = 64
@@ -82,6 +83,7 @@ TW_IN = re.compile(r'^(\d{4,6}[A-Z]?)(\.TWO?)?$')
 US_IN = re.compile(r'^[A-Z][A-Z0-9]{0,5}([.\-][A-Z]{1,2})?$')
 REN = {'o': 'Open', 'h': 'High', 'l': 'Low', 'c': 'Close', 'v': 'Volume'}
 UNFINISHED = '盤中未定'
+UNFINISHED_TW = 'Yahoo 盤中值，尚未定案（以證交所收盤為準）'   # 台股未定那根（含 13:30～14:30 Yahoo 還沒更新收盤的那段）；Vercel 抓不到證交所（擋雲端 IP），只能標示
 KEY_ENV = 'TA_ENGINE_KEY'
 VENDOR = ('analyze_symbol.py', 'ta_engine.py')
 GAP_COLS = ('i', 'dir', 'bottom', 'top', 'fill', 'fill_i', 'open_bottom', 'open_top', 'type', 'type_short', 'island',
@@ -381,7 +383,7 @@ def build(df, tf, market, now_local, data_t=None):
     else:
         b, end = BUILD[tf](df, market)
     at_close = _tod(end) == SESS[market][1]
-    fin = end + pd.to_timedelta(np.where(at_close, GRACE, 0), unit='s') <= now_local
+    fin = end + pd.to_timedelta(np.where(at_close, GRACE_TW if market == 'tw' else GRACE, 0), unit='s') <= now_local
     if market == 'fut':
         if data_t is None:
             mid = end + pd.Timedelta(seconds=GRACE) <= now_local
@@ -897,7 +899,7 @@ def _analyze_bars(df, market, final=None, rolls=None, fut_note=None, vol_why=Non
                      % ROLL_LABEL)
     legend = [x for x in LEGEND if has_vol or x['key'] != 'top_volume'] + ([LEGEND_ROLL] if rolls else [])
     out = {'asof': A._d(dc.index[-1]), 'bars_total': int(len(df)), 'bars_completed': nf,
-           'unfinished': bool(not wf[-1]), 'unfinished_label': UNFINISHED if not wf[-1] else None, 'has_volume': has_vol,
+           'unfinished': bool(not wf[-1]), 'unfinished_label': (UNFINISHED_TW if market == 'tw' else UNFINISHED) if not wf[-1] else None, 'has_volume': has_vol,
            'chart': {'n': len(bars), 'bars': bars, 'sma': sma, 'ma_sets': {k: list(ns) for k, ns in MA_SETS},
                      'overlays': {'sr': srl, 'gaps': gaps, 'islands': isl, 'rolls': rolls}, 'legend': legend},
            'signals': sig, 'history': hist, 'notes': notes}
@@ -1119,10 +1121,11 @@ def selftest():
     t6 = tw.iloc[6:11]                                     # 11-06 09:00–13:00
     fa = build(t6, '1H', 'tw', pd.Timestamp('2026-11-06 11:00'))[1]
     fb = build(t6, '1H', 'tw', pd.Timestamp('2026-11-06 13:40'))[1]
-    fc = build(t6, '1H', 'tw', pd.Timestamp('2026-11-06 13:45'))[1]
+    fc = build(t6, '1H', 'tw', pd.Timestamp('2026-11-06 14:30'))[1]
+    fb2 = build(t6, '1H', 'tw', pd.Timestamp('2026-11-06 14:29'))[1]
     f4 = build(t6, '4H', 'tw', pd.Timestamp('2026-11-06 13:05'))[1]
-    ok(list(fa) == [True, True, False, False, False] and not fb[-1] and fb[:-1].all() and fc.all() and list(f4) == [True, False],
-       '盤中 K 收完就定案（10:00 那根 11:00 定案）；收盤那根要收盤＋15 分鐘（13:00 那根 13:45 才定案）')
+    ok(list(fa) == [True, True, False, False, False] and not fb[-1] and fb[:-1].all() and not fb2[-1] and fc.all() and list(f4) == [True, False],
+       '盤中 K 收完就定案（10:00 那根 11:00 定案）；台股收盤那根要到 14:30（13:00 那根 14:29 還未定、14:30 才定案）')
 
     # 週K：第一週一～五、第二週一～四（週五休市）
     days = list(pd.bdate_range('2026-11-02', '2026-11-12'))
@@ -1133,11 +1136,15 @@ def selftest():
        and wk['h'].iloc[0] == 16 and wk['l'].iloc[0] == 9 and wk['v'].iloc[0] == 1500 and wk['v'].iloc[1] == 600 + 700 + 800 + 900,
        '週K：週一～五合併、標在該週最後交易日（週五休市標週四）')
     _, f1 = build(dd, 'W', 'tw', pd.Timestamp('2026-11-12 15:00'))
-    _, f2 = build(dd, 'W', 'tw', pd.Timestamp('2026-11-13 13:50'))
-    _, fd = build(dd, 'D', 'tw', pd.Timestamp('2026-11-12 13:40'))
-    _, fd2 = build(dd, 'D', 'tw', pd.Timestamp('2026-11-12 13:46'))
-    ok(list(f1) == [True, False] and list(f2) == [True, True] and not fd[-1] and fd[:-1].all() and fd2[-1],
-       '未定：週K 到週五收盤＋15 分鐘才定案；日K 收盤 13:30＋15 分鐘才定案')
+    _, f2 = build(dd, 'W', 'tw', pd.Timestamp('2026-11-13 14:30'))
+    _, f2b = build(dd, 'W', 'tw', pd.Timestamp('2026-11-13 13:50'))
+    _, fd = build(dd, 'D', 'tw', pd.Timestamp('2026-11-12 13:46'))
+    _, fd2 = build(dd, 'D', 'tw', pd.Timestamp('2026-11-12 14:30'))
+    _, fu = build(dd, 'D', 'us', pd.Timestamp('2026-11-12 16:15'))
+    _, fu0 = build(dd, 'D', 'us', pd.Timestamp('2026-11-12 16:14'))
+    ok(list(f1) == [True, False] and list(f2) == [True, True] and not f2b[-1] and not fd[-1] and fd[:-1].all() and fd2[-1]
+       and fu[-1] and not fu0[-1],
+       '未定：台股週K／日K 收盤那根要到台北 14:30（12-02 13:46 Yahoo ^TWII 還是盤中值）；美股照舊收盤＋15 分鐘')
 
     # 未定那根不進訊號與回測
     base = _trend_df(260)
@@ -1148,6 +1155,7 @@ def selftest():
     ok(a1['signals'] == a2['signals'] and a1['unfinished'] and not a2['unfinished']
        and a1['chart']['bars'][-1]['final'] is False and a1['chart']['n'] == 121 and a2['chart']['n'] == 120
        and a1['asof'] == a2['asof'] and a1['bars_completed'] == 259 and h1['n'] == 260 and h2['n'] == 259
+       and a1['unfinished_label'] == UNFINISHED_TW and analyze_bars(base, 'us', fin)['unfinished_label'] == UNFINISHED
        and all(h1[k][:259] == h2[k] for k in 'tohlcv') and 'trade' not in a1,
        '最後一根盤中未定：只上圖（多一根、final=False），訊號跟拿掉它完全一樣；history 帶全部 260 根（瀏覽器回測只用前 259 根）')
     try:
