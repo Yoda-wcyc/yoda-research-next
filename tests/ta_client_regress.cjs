@@ -128,7 +128,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     .replace('"../../lib/ta-kstop"', JSON.stringify(path.join(ROOT, "lib", "ta-kstop.js").replace(/\\/g, "/")))
     .replace('"./WaveView"', JSON.stringify(path.join(ROOT, "app", "ta", "WaveView.jsx").replace(/\\/g, "/")))
     .replace('"./ShortView"', JSON.stringify(path.join(ROOT, "app", "ta", "ShortView.jsx").replace(/\\/g, "/")))
-    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readMarks, readPo, ScBtns, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readB5, readC5, readCr, CritPanel, CritSum, crInfo, crStat, barEndTf, co5Live, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, TopVolume, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readKk, readKs, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS };\n";
+    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readMarks, readPo, ScBtns, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readB5, readC5, readCr, CritPanel, CritSum, crInfo, crStat, barEndTf, co5Live, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, TopVolume, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readKk, readKs, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS, rfViews };\n";
   const Mod = require("module");
   const libSrc = transformSync(fs.readFileSync(path.join(ROOT, "lib", "ta-trade.js"), "utf8"), opts).code;
   const lib = new Mod(path.join(ROOT, "lib", "ta-trade.js")); lib.paths = Mod._nodeModulePaths(ROOT); lib._compile(libSrc, lib.id);
@@ -1321,7 +1321,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
   });
   await t("全螢幕（11-24）：鈕在圖上方「只看路徑」右邊（劇本關時那排只剩它）、工具列不再有 ⛶；有 API → requestFullscreen（含 webkit）、再按 exitFullscreen；沒有／被拒 → CSS 退路 class、再按還原", async () => {
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
-    const tb = raw.slice(raw.indexOf('<div className="ta-seg ta-vseg">'), raw.indexOf('<div className="ta-pane" ref={paneRef}>'));
+    const tb = raw.slice(raw.indexOf('<div className="ta-seg ta-vseg">'), raw.indexOf('<div className={"ta-pane" + (view !== "chart" && !fs ? " ta-sp" : "")} ref={paneRef}>'));
     assert.ok(tb.includes(">選擇權</button>") && !/ta-fsbtn|⛶|fsBtn/.test(tb.slice(0, tb.indexOf("計算中"))), "工具列不再有全螢幕鈕");
     assert.ok(/const fsBtn = \(\s*<button type="button" aria-pressed=\{!!fs\} className=\{"ta-tab ta-fsbtn"[^>]*aria-label="全螢幕"/.test(raw) && raw.includes("fsBtn={fsBtn} fs={!!fs} />"), "鈕交給 ChartArea");
     assert.ok(raw.includes('{fs && !d ? <div className="ta-sctabs">{fsBtn}</div> : null}'), "全螢幕中圖沒畫出來：離開鈕照樣在");
@@ -1361,7 +1361,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.deepStrictEqual(g4, [2], "被拒只退一次（1.5 秒內按離開不會又跳回鋪滿）");
     assert.ok(/if \(e\.key === "Escape"\) setFs\(0\);/.test(raw), "退路 Esc 離開");
     assert.ok(/\(W - KL - KR\)/.test(raw) && /live\.current = \{ a, b, N: NX, W: kw, ext \}/.test(raw), "框選換算用目前的圖寬（12-01 加未來區 ext；12-02 抵扣價推演模擬沿用）");
-    assert.ok(/setKw\(Math\.max\(KW, Math\.round\(\(KH \* el\.clientWidth\) \/ h\)\)\)/.test(raw) && /if \(!fs \|\| !pane\) \{ setKw\(KW\);/.test(raw), "全螢幕量寬高反推圖寬、離開回 KW");
+    assert.ok(/setKw\(Math\.min\(fs \? Infinity : KW_FIT, Math\.max\(KW, Math\.round\(\(KH \* el\.clientWidth\) \/ h\)\)\)\)/.test(raw) && raw.includes('const box = !pane ? null : fs ? pane : narrow() ? null : pane.classList.contains("ta-sp") ? el.closest(".ta-kreg") : pane;') && raw.includes("if (!box) { setKw(KW); return undefined; }"), "全螢幕量寬高反推圖寬；桌機平常／開面板縮進第一個畫面；手機回 KW");
     const kh = (w) => renderToString(React.createElement(P.KChart, { d: { tf: "D", symbol: { yahoo: "X", market: "us" }, chart: {} }, full: { bars: [{ t: "2026-01-01", o: 1, h: 2, l: 0.5, c: 1.5, v: 1 }, { t: "2026-01-02", o: 1.5, h: 2.5, l: 1, c: 2, v: 1 }], c: [1.5, 2], k0: 0 }, smas: [], yr: null, a: 0, b: 2, gaps: [], islands: [], top: [], rolls: [], w }));
     assert.ok(kh(undefined).includes('viewBox="0 0 1000 526"') && kh(1600).includes('viewBox="0 0 1600 526"'), "KChart 依量到的寬重畫（高 526＝KH）");
   });
@@ -1396,19 +1396,26 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
 
   await t("同一張 K 線（12-03 Yoda）：六顆分頁鈕換圖下面板、K 線永遠在不卸載；K 線功能鈕不再切 view；面板在 K 線區塊外（換商品／週期不重載）；開面板時 ①②③ 讓位", async () => {
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
-    assert.ok(!raw.includes('hidden={view !== "chart"}') && raw.includes('<div className="ta-pane" ref={paneRef}>'), "K 線那頁不再藏起來");
+    assert.ok(!raw.includes('hidden={view !== "chart"}') && raw.includes('<div className={"ta-pane" + (view !== "chart" && !fs ? " ta-sp" : "")} ref={paneRef}>'), "K 線那頁不再藏起來");
     assert.strictEqual((raw.match(/pickView\("chart"\)/g) || []).length, 0, "沒有任何地方強制切回 chart");
     assert.strictEqual((raw.match(/onClick=\{\(\) => pickView\(view === "(\w+)" \? "chart" : "\1"\)\}/g) || []).length, 6, "六顆鈕再按一次＝回 ①②③");
-    const pane = raw.slice(raw.indexOf('<div className="ta-pane" ref={paneRef}>'), raw.indexOf('<div className="ta-foot">'));
+    const pane = raw.slice(raw.indexOf('<div className={"ta-pane" + (view !== "chart" && !fs ? " ta-sp" : "")} ref={paneRef}>'), raw.indexOf('<div className="ta-foot">'));
     assert.strictEqual((pane.match(/<div className="ta-bpane" ref=\{bpRef\} data-view=\{view\}>/g) || []).length, 6, "六個面板都在 K 線那頁裡");
     assert.ok(pane.indexOf('<div className="ta-one"') < pane.indexOf("</Boundary>\n            ) : null}") && pane.indexOf("</Boundary>\n            ) : null}") < pane.indexOf('className="ta-bpane"'), "面板在 {d ? ... : null} 之後（K 線區塊外，換商品／週期不重掛）");
     assert.ok(raw.includes('blk={view === "chart"}') && raw.includes("{blk ? <BlockTabs d={d} view={view} /> : null}"), "開面板時 ①②③ 讓位");
-    assert.ok(!raw.slice(raw.indexOf("{/* 全螢幕中圖沒畫出來"), raw.indexOf('<div className="ta-pane" ref={paneRef}>')).includes("view ==="), "右欄不再有整頁換掉的分頁");
+    assert.ok(!raw.slice(raw.indexOf("{/* 全螢幕中圖沒畫出來"), raw.indexOf('<div className={"ta-pane" + (view !== "chart" && !fs ? " ta-sp" : "")} ref={paneRef}>')).includes("view ==="), "右欄不再有整頁換掉的分頁");
     // localStorage 舊值相容
     const st = {}; globalThis.localStorage = { getItem: (k) => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: (k) => { delete st[k]; } };
     for (const v of ["chart", "idx", "wave", "rs", "tt", "opt", "swing"]) { st.yoda_ta_view = v; assert.strictEqual(P.readView(), v); }
     const css = fs.readFileSync(path.join(ROOT, "app", "ta", "ta.css"), "utf8");
     assert.ok(/\.ta-bpane\{[^}]*border-top:1px solid var\(--border\)/.test(css), "面板跟 K 線區之間一條分隔線");
+    // 12-03 審查：桌機開面板＝兩格（K 線區 62%、面板自己捲），不再自動捲到 35%；關面板 K 線回頂；手機照舊單欄
+    assert.ok(css.includes(".ta-pane.ta-sp{display:flex;flex-direction:column;overflow:hidden;padding:0}") && css.includes(".ta-sp>.ta-kreg{flex:0 0 62%;") && /\.ta-sp>\.ta-bw\{flex:1 1 0;min-height:0;overflow:auto/.test(css), "兩格版面");
+    assert.ok(css.includes(".ta-pane.ta-sp{display:block;overflow:visible;"), "手機不分兩格");
+    assert.ok(!css.includes(".ta-pane[hidden]"), "死規則拿掉");
+    assert.ok(raw.includes('box = el && !fs && el.closest(".ta-sp > .ta-kreg")') && raw.includes("box.scrollTop = Math.max(0, Math.min(y0 + (r.height * 416) / KH - (box.clientHeight - 8), y0));"), "K 線區放不下價格區時捲到價格區整塊露出");
+    assert.ok(!raw.includes("pr.height * 0.35") && raw.includes('if (view === "chart" || !el || !narrow() ||'), "只有手機才自動捲到面板");
+    assert.ok(raw.indexOf('<div className="ta-bw">') < raw.indexOf('<div className="ta-bpane"') && raw.indexOf('<div className="ta-bw">') > raw.indexOf('<div className="ta-kreg" ref={kregRef}>'), "面板＋頁尾包一層、在 K 線區後面");
   });
 
   await t("訊號開關式（11-24）：點亮著的那顆＝全關 none、全關點哪顆切哪顆；none 存得住；圖上無 ▲▼✕／停損線／出場線；不閃；① 只寫「訊號已全關」；回測照算", async () => {
@@ -1451,8 +1458,11 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
   // ---------- 〔立刻更新〕（12-01 Yoda「技術分析 網站 一打開就要全部自動更新 還要新增一個[立刻更新]按鈕」）----------
   await t("立刻更新：工具列有鈕（aria-label、更新中…／已更新 HH:MM／更新失敗：原因），按下＝refresh(目前分頁, true)", async () => {
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
-    assert.ok(/<button type="button" className="ta-tab ta-rfbtn" data-rf="" aria-label="立刻更新目前分頁的資料"[^>]*onClick=\{\(\) => refresh\(view, true\)\}>⟳ 立刻更新<\/button>/.test(raw), "鈕＋aria-label＋按下重抓目前分頁");
-    assert.ok(raw.includes('role="status" aria-live="polite"') && raw.includes('ns.n ? "更新中…" : ns.err ? "更新失敗：" + ns.err : ns.at ? "已更新 " + hm(ns.at)'), "狀態字");
+    assert.ok(/<button type="button" className="ta-tab ta-rfbtn" data-rf="" aria-label="立刻更新 K 線與目前面板的資料"[^>]*onClick=\{\(\) => \{ for \(const v of rfViews\(view\)\) refresh\(v, true\); \}\}>⟳ 立刻更新<\/button>/.test(raw), "鈕＋aria-label＋按下重抓 K 線＋目前面板");
+    assert.ok(raw.includes('role="status" aria-live="polite"') && raw.includes('ns.n ? "更新中…" : ns.err ? "更新失敗：" + ns.err : pErr ? "面板更新失敗：" + pErr : ns.at ? "已更新 " + hm(ns.at)'), "狀態字");
+    // 12-03 審查：K 線永遠在 → 面板開著也要更新 K 線；狀態字以 K 線為主、面板錯誤標「面板」、全螢幕不寫面板
+    assert.deepStrictEqual(P.rfViews("chart"), ["chart"]); assert.deepStrictEqual(P.rfViews("rs"), ["chart", "rs"]); assert.deepStrictEqual(P.rfViews("swing"), ["chart", "swing"]);
+    assert.ok(raw.includes('const nc = nt.chart || {}, nv = view === "chart" || fs ? {} : nt[view] || {};') && raw.includes("const ns = { n: (nc.n || 0) + (nv.n || 0), err: nc.err || \"\", at: nc.at };"), "狀態看 nt.chart（＋面板）");
     const bar = raw.slice(raw.indexOf('<div className="ta-tabs" data-view={view}>'), raw.indexOf("{/* 全螢幕中切到別的分頁"));
     assert.ok(bar.includes("{rfBtn}"), "鈕在工具列裡");
     assert.deepStrictEqual(P.VIEWS, ["chart", "idx", "wave", "rs", "tt", "opt", "swing"], "七個分頁都記時間");
@@ -1483,7 +1493,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(/fetch\(url, \{ method: "POST", headers, body: JSON\.stringify\(body\), cache: "no-store" \}\)/.test(raw), "瀏覽器不吃 fetch 快取");
     assert.strictEqual(P.STALE_MS, 15 * 60 * 1000);
     const ef = raw.slice(raw.indexOf("const ntRef = useRef(nt)"), raw.indexOf("const ns = nt[view] || {};"));
-    assert.ok(ef.includes('document.addEventListener("visibilitychange", f)') && ef.includes("Date.now() - x.at >= STALE_MS) rfRef.current(view, false)") && ef.includes("}, [phase, view]);"), "背景切回／切分頁 15 分鐘自動重抓（不帶 force）");
+    assert.ok(ef.includes('document.addEventListener("visibilitychange", f)') && ef.includes("for (const v of rfViews(view)) {") && ef.includes("Date.now() - x.at >= STALE_MS) rfRef.current(v, false)") && ef.includes("}, [phase, view]);"), "背景切回／切分頁 15 分鐘自動重抓（不帶 force）");
     assert.ok(raw.includes("const [pid] = useState(() => String(Date.now()));") && raw.includes('<WaveView key={rkOf("wave")} rk={rkOf("wave")}') && raw.includes('<ShortView key={rkOf("opt")} rk={rkOf("opt")}') && raw.includes('<SwingView key={rkOf("swing")}'), "子分頁帶這次開頁＋第幾次更新");
     const wv = fs.readFileSync(path.join(ROOT, "app", "ta", "WaveView.jsx"), "utf8");
     assert.ok(wv.includes("useState(() => (memo && memo.rk === rk ? memo : null))") && wv.includes("memo = { rk, date: j.date, html: j.html }"), "波浪：rk 不同就重抓");

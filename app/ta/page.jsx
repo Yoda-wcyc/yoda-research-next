@@ -393,6 +393,8 @@ function keyKAll(full, nf) {
 // 框選放大（11-23，只桌機；滾輪縮放 11-24 取消，滾輪在圖上＝一般頁面捲動）：KW／KL／KR＝K 線圖 viewBox 寬與價格區左右留白，ChartArea 用來把滑鼠位置換成第幾根
 // KH＝KChart 的 T+PH+GP+VH+B（全螢幕時用它和容器寬高反推 viewBox 寬）
 const KW = 1000, KH = 526, KL = 62, KR = 178, ZOOM_MIN = 10;
+// 非全螢幕縮進畫面時 viewBox 最寬 1.6 倍（圖上字至少 6 成大；再矮就讓導覽列在 K 線區裡捲，價格區照樣整塊看得到）
+const KW_FIT = 1600;
 
 // 抵扣價推演（12-02）：b 紅、a 白（K 線圖底色固定深色）、c 綠；往後推 20 根、動畫每根 0.45 秒
 const CR_U = "#ff5a66", CR_D = "#3fcf86", CR_A = "#e6e9ee", CR_H = 20, CR_MS = 500;
@@ -1574,21 +1576,29 @@ function ChartArea({ d, p = DEF_P, mkOn = true, ksOn = false, kkOn = true, b5On 
   // 全螢幕（11-24）：量圖框寬＋捲動區剩下的高（扣掉圖下示意那行與導覽列），反推 viewBox 寬＝圖鋪滿一個畫面；平常固定 KW
   const [kw, setKw] = useState(KW);
   useEffect(() => {
+    // 12-03 審查起桌機平常也縮進第一個畫面（只縮不放大：大螢幕照舊 KW）；開圖下面板時縮進上面那格 K 線區；手機整頁捲＝固定 KW
     const el = kref.current, pane = el && el.closest(".ta-pane");
-    if (!fs || !pane) { setKw(KW); return undefined; }
+    const box = !pane ? null : fs ? pane : narrow() ? null : pane.classList.contains("ta-sp") ? el.closest(".ta-kreg") : pane;
+    if (!box) { setKw(KW); return undefined; }
     const fit = () => {
-      const top = el.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop;
+      const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
       let below = 0;
       for (let s = el.nextElementSibling; s && /ta-scfoot|ta-navw/.test(s.className); s = s.nextElementSibling) below += s.offsetHeight;
-      const h = Math.max(300, pane.clientHeight - top - below - 28);
-      setKw(Math.max(KW, Math.round((KH * el.clientWidth) / h)));
+      const h = Math.max(fs ? 300 : 160, box.clientHeight - top - below - 28);
+      setKw(Math.min(fs ? Infinity : KW_FIT, Math.max(KW, Math.round((KH * el.clientWidth) / h))));
     };
     fit();
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : null;
-    if (ro) ro.observe(pane);
+    if (ro) ro.observe(box);
     window.addEventListener("resize", fit);
     return () => { if (ro) ro.disconnect(); window.removeEventListener("resize", fit); };
-  }, [fs, !!scr]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [fs, !!scr, blk]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {   // 開面板（兩格）時 K 線區放不下價格區：K 線區捲到價格區剛好整塊露出（標題列往上捲得回來）；算絕對位置，第一次開跟第二次開一樣
+    const el = kref.current, box = el && !fs && el.closest(".ta-sp > .ta-kreg"), sv = el && (el.querySelector("svg.ta-k") || el);
+    if (!box) return;
+    const r = sv.getBoundingClientRect(), y0 = r.top - box.getBoundingClientRect().top + box.scrollTop;
+    box.scrollTop = Math.max(0, Math.min(y0 + (r.height * 416) / KH - (box.clientHeight - 8), y0));   // 416＝KChart 的 T＋PH（價格區底）
+  }, [kw, blk, fs]);
   live.current = { a, b, N: NX, W: kw, ext };
   const kAt = (e) => {   // 滑鼠 → 第幾根（絕對位置、帶小數）；viewBox 是 meet 縮放，用 getScreenCTM 換算；未來區（ext）夾回最後一根
     const svg = kref.current && kref.current.querySelector("svg.ta-k"), m = svg && svg.getScreenCTM && svg.getScreenCTM();
@@ -2664,6 +2674,10 @@ function OptView({ opt, run }) {
 // 開頁＝每個分頁第一次打開都向伺服器重抓；分頁從背景切回來（或切回某分頁）距上次 ≥ 15 分鐘＝自動重抓那一頁
 const VIEWS = ["chart", "idx", "wave", "rs", "tt", "opt", "swing"];
 const STALE_MS = 15 * 60 * 1000;
+// 〔立刻更新〕與 15 分鐘自動重抓要跑的分頁：K 線永遠在（12-03），面板開著再加面板
+// 手機單欄（整頁捲）＝ta.css 那條 @media 同一個條件
+const narrow = () => { try { return window.matchMedia("(max-width:760px),(max-device-width:760px)").matches; } catch (er) { return false; } };
+const rfViews = (v) => (v === "chart" ? ["chart"] : ["chart", v]);
 // 毫秒 → 台灣時間「HH:MM」（不是今天就加「MM-DD」）
 function hm(ms) {
   if (!(ms > 0)) return "";
@@ -2731,16 +2745,13 @@ export default function TaPage() {
   const [side, setSide] = useState(readSide);
   const [view, setView] = useState(readView);   // chart＝K 線｜idx＝指數位階
   const pickView = (v) => { setView(v); lsSet(VIEW_KEY, v); };
-  const paneRef = useRef(null), bpRef = useRef(null);
-  useEffect(() => {   // 12-03 K 線永遠在、六顆鈕換圖下面板：面板頂端在畫面下方看不到 → 捲到面板頂端落在約 35% 高（上面還看得到 K 線下半）
-    const el = bpRef.current, pane = paneRef.current;
-    if (view === "chart" || !el || !pane) return;
-    const own = pane.scrollHeight > pane.clientHeight + 1, pr = own ? pane.getBoundingClientRect() : { top: 0, height: window.innerHeight };
-    const y = el.getBoundingClientRect().top - pr.top;
-    if (y < pr.height - 80) return;
-    let red = false;
-    try { red = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (er) {}
-    (own ? pane : window).scrollBy({ top: y - pr.height * 0.35, behavior: red ? "auto" : "smooth" });
+  const paneRef = useRef(null), bpRef = useRef(null), kregRef = useRef(null);
+  // 12-03 審查：桌機開面板＝右欄上下兩格（.ta-sp：K 線區約 60%、面板自己捲），K 線一直看得到、不用自動捲；
+  // 手機單欄整頁捲：面板頂端在畫面下方看不到才把面板頂端捲到畫面頂（下面還有規則面板，捲得到位，不受面板內容載入快慢影響）
+  useEffect(() => {
+    const el = bpRef.current;
+    if (view === "chart" || !el || !narrow() || el.getBoundingClientRect().top < window.innerHeight - 80) return;
+    el.scrollIntoView({ block: "start" });
   }, [view]);
   const [idx, setIdx] = useState(null);         // {date, html}｜{error}；整個分頁期間只抓一次（失敗的下次打開再抓）
   const [rs, setRs] = useState({});             // 區間強弱：市場 → {data（最後一次成功的結果）, error, busy, range}
@@ -3001,11 +3012,12 @@ export default function TaPage() {
     up((o) => (j.ok ? { data: j, busy: false, error: "" } : { ...(o || {}), busy: false, error: j.error || "讀取失敗", range: j.range }));
   }, [gate, calls]);
   useEffect(() => { if (phase === "app" && view === "rs" && !rs[rsMkt]) runRs(rsMkt, {}); }, [phase, view, rs, rsMkt, runRs]);   // 每個市場第一次打開＝近 1 月
-  const rsCode = useCallback((c) => {   // 下方面板點代號：面板留著，捲回 K 線頂端（桌機捲右欄、手機單欄捲整頁）
+  const rsCode = useCallback((c) => {   // 下方面板點代號：面板留著，捲回 K 線頂端（桌機捲右欄與 K 線區、手機單欄捲整頁）
     load(c, "D");
     const pane = paneRef.current;
     if (!pane) return;
-    if (pane.scrollHeight > pane.clientHeight + 1) pane.scrollTo({ top: 0 }); else pane.scrollIntoView({ block: "start" });
+    if (narrow()) pane.scrollIntoView({ block: "start" });
+    else for (const x of [pane, kregRef.current]) if (x) x.scrollTo({ top: 0 });
   }, [load]);
   const ttSeq = useRef({});
   const loadTt = useCallback((mk) => {   // 趨勢樣板：每個市場只收自己最後一次的回應；已有資料時重抓失敗留舊表（原因顯示在〔立刻更新〕旁）
@@ -3053,23 +3065,28 @@ export default function TaPage() {
   };
   const rfRef = useRef(refresh); rfRef.current = refresh;
   const ntRef = useRef(nt); ntRef.current = nt;
-  useEffect(() => {   // 切到這個分頁、或從背景切回來：上次抓好超過 15 分鐘就自動重抓（還沒抓過的由各分頁自己的「第一次打開」去抓）
+  useEffect(() => {   // 切到這個分頁、或從背景切回來：上次抓好超過 15 分鐘就自動重抓（還沒抓過的由各分頁自己的「第一次打開」去抓）；12-03 起 K 線永遠在＝面板開著也檢查 K 線
     if (phase !== "app") return undefined;
     const f = () => {
-      const x = ntRef.current[view];
-      if (document.visibilityState === "visible" && x && x.at && !x.n && Date.now() - x.at >= STALE_MS) rfRef.current(view, false);
+      for (const v of rfViews(view)) {
+        const x = ntRef.current[v];
+        if (document.visibilityState === "visible" && x && x.at && !x.n && Date.now() - x.at >= STALE_MS) rfRef.current(v, false);
+      }
     };
     f();
     document.addEventListener("visibilitychange", f);
     return () => document.removeEventListener("visibilitychange", f);
   }, [phase, view]);
-  const ns = nt[view] || {};
+  // 狀態字以 K 線（一直看得到）為主；面板開著（非全螢幕）時面板的更新中／失敗也寫，標明「面板」
+  const nc = nt.chart || {}, nv = view === "chart" || fs ? {} : nt[view] || {};
+  const ns = { n: (nc.n || 0) + (nv.n || 0), err: nc.err || "", at: nc.at };
+  const pErr = !nc.err && nv.err ? nv.err : "";
   const rfBtn = (
     <div className="ta-rf">
-      <button type="button" className="ta-tab ta-rfbtn" data-rf="" aria-label="立刻更新目前分頁的資料" title="重抓目前分頁的資料"
-        disabled={!!ns.n || (view === "chart" && !sym)} onClick={() => refresh(view, true)}>⟳ 立刻更新</button>
-      <span className={"ta-rfst" + (ns.err && !ns.n ? " warn" : "")} role="status" aria-live="polite"
-        title={ns.err && !ns.n ? ns.err : undefined}>{ns.n ? "更新中…" : ns.err ? "更新失敗：" + ns.err : ns.at ? "已更新 " + hm(ns.at) + (view === "chart" && rfNote ? "（" + rfNote + "）" : "") : ""}</span>
+      <button type="button" className="ta-tab ta-rfbtn" data-rf="" aria-label="立刻更新 K 線與目前面板的資料" title="重抓 K 線與目前面板的資料"
+        disabled={!!ns.n || (view === "chart" && !sym)} onClick={() => { for (const v of rfViews(view)) refresh(v, true); }}>⟳ 立刻更新</button>
+      <span className={"ta-rfst" + ((ns.err || pErr) && !ns.n ? " warn" : "")} role="status" aria-live="polite"
+        title={(ns.err || pErr) && !ns.n ? ns.err || pErr : undefined}>{ns.n ? "更新中…" : ns.err ? "更新失敗：" + ns.err : pErr ? "面板更新失敗：" + pErr : ns.at ? "已更新 " + hm(ns.at) + (rfNote ? "（" + rfNote + "）" : "") : nv.at ? "面板已更新 " + hm(nv.at) : ""}</span>
     </div>
   );
   const mktSeg = (
@@ -3226,7 +3243,8 @@ export default function TaPage() {
           </div>
           {/* 全螢幕中圖沒畫出來：離開鈕照樣看得到（CSS 退路沒有 Esc 的手機才不會卡住） */}
           {fs && !d ? <div className="ta-sctabs">{fsBtn}</div> : null}
-          <div className="ta-pane" ref={paneRef}>
+          <div className={"ta-pane" + (view !== "chart" && !fs ? " ta-sp" : "")} ref={paneRef}>
+            <div className="ta-kreg" ref={kregRef}>
             {err ? (
               <div className={"ta-err r-" + err.reason}>
                 <span>{err.reason === "quota-exceeded" ? "額度用完：" : err.reason === "symbol-not-found" ? "查無資料：" : err.reason === "upstream" ? "行情暫時抓不到：" : ""}{err.error}</span>
@@ -3265,6 +3283,8 @@ export default function TaPage() {
               </div>
               </Boundary>
             ) : null}
+            </div>
+            <div className="ta-bw">
             {/* 12-03：六顆分頁鈕＝圖下面板（K 線不卸載、不重抓）；位置在 K 線區塊外面，換商品／週期面板不重載 */}
             {view === "idx" ? (
               <div className="ta-bpane" ref={bpRef} data-view={view}>
@@ -3315,6 +3335,7 @@ export default function TaPage() {
             <div className="ta-foot">
               資料來源 {g(d, "symbol", "exchange") === "TAIFEX" ? "臺灣期貨交易所（近月連續，價格不還原）" : "Yahoo Finance（開高低收依除息事件還原）"}；以上數字全由寫死的規則計算，只描述過去的價量位置與這套規則的歷史表現，不是買賣建議。
               本頁為會員專屬，請勿轉傳。
+            </div>
             </div>
           </div>
         </div>

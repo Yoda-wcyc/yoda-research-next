@@ -76,9 +76,13 @@
 .ta-tabs{position:relative}
 .ta-tabs>.ta-kbd{position:absolute;right:12px;top:100%;margin-top:4px;padding:1px 8px;border-radius:6px;background:var(--surface2);z-index:2}   /* 11-24：「計算中…」浮在工具列右下，不占工具列寬度（1440 一行） */
 .ta-pane{flex:1;min-height:0;overflow:auto;padding:14px 20px 18px;overscroll-behavior:contain}
-.ta-pane[hidden]{display:none}
 /* 12-03：K 線永遠在，六顆分頁鈕（指數位階…波段訊號）換的是圖下面板（取代 ①②③）；右欄整欄捲動；iframe 高度由頁面程式跟內容走 */
 .ta-bpane{margin-top:16px;padding-top:14px;border-top:1px solid var(--border)}
+/* 12-03 審查：桌機開面板＝右欄上下兩格，K 線區 62%（圖＋導覽列由程式縮進這格；圖例／註記／支撐壓力在格內捲）、面板＋頁尾 38% 自己捲；K 線一直看得到 */
+.ta-pane.ta-sp{display:flex;flex-direction:column;overflow:hidden;padding:0}
+.ta-sp>.ta-kreg{flex:0 0 62%;min-height:0;overflow:auto;overscroll-behavior:contain;padding:14px 20px 8px}
+.ta-sp>.ta-bw{flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 20px 18px;border-top:1px solid var(--border)}
+.ta-sp .ta-bpane{margin-top:0;border-top:0}
 .ta-idxf{display:block;width:100%;height:600px;border:0}
 .ta-pane-all{padding:0}
 .ta-allcap{font-weight:700;font-size:calc(14.5px*var(--scale));padding:10px 14px 8px}
@@ -350,6 +354,9 @@ svg.ta-k .unf{fill:#ffcf70;font-size:11px;font-weight:700;paint-order:stroke;str
   .ta-split>.ta-left,.ta-split>.ta-rp,.ta-split>.ta-right{grid-column:auto;grid-row:auto}
   .ta-split>.ta-left{order:0} .ta-split>.ta-right{order:2} .ta-split>.ta-rp{order:3;overflow:visible}
   .ta-legend dl,.ta-cur dl{grid-template-columns:minmax(0,1fr)}
+  .ta-pane.ta-sp{display:block;overflow:visible;padding:14px 20px 18px}   /* 手機整頁捲：不分兩格，面板照舊排在 K 線區塊下面 */
+  .ta-sp>.ta-kreg,.ta-sp>.ta-bw{overflow:visible;padding:0;border-top:0}
+  .ta-sp .ta-bpane{margin-top:16px;border-top:1px solid var(--border)}
   .ta-blktab{min-height:64px}
   .ta-nav{height:84px}   /* 版面 1200 縮到手機寬，導覽列與把手放大才好用手指拖 */
   .ta-navh{width:44px} .ta-navh.l{left:-22px} .ta-navh.r{right:-22px}
