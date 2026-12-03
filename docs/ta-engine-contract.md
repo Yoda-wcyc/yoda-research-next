@@ -9,7 +9,7 @@
 > 頁面一律當可缺：`has_volume` 缺＝看 `history.v` 有沒有 >0 的量；`rolls` 缺＝空陣列。
 
 > 11-09 晚（`ta-engine-2` → `ta-engine-3`，Yoda 定）：`overlays.gaps`／`overlays.islands` 改算**整段歷史**、`i` 改成 `history` 的絕對位置，缺口改欄位表格式（§4）；
-> `overlays.top_volume` 拿掉——前五大量改在瀏覽器依「目前可見區間」算（只算定案 K；量倍數＝這根量 ÷ 之前 20 根均量，用整段 history）。`signals`（近 120 根）不變。
+> `overlays.top_volume` 拿掉（瀏覽器依可見區間算前五大量那段 12-03 也刪了，③ 改關鍵K）。`signals`（近 120 根）不變。
 
 > 11-09 改版（`ta-engine-1` → `ta-engine-2`）：回應拿掉 `trade` 與 `chart.ema10`／`ema10_label`、圖例拿掉進出場那幾項，改帶 `history`（全部 K）。
 > 進出場回測改在瀏覽器用 `lib/ta-trade.js` 依「交易規則控制面板」的參數即時算（§6），免得引擎與瀏覽器兩份結果打架。
@@ -326,7 +326,7 @@ const line = exitLine(d.history, p, k0);               // 出場均線（跟 cha
 
 **沒有成交量**（`history.v` 前 `bars_completed` 根沒有任何 >0 的量，例 `^SOX`）：`backtest` 內部把 `vol_on`、`vol_exit` 當 `false`（`effParams(p, hasVolume(v, nf))`；`ta_trade.py` 同一條，
 `tests/ta_trade_parity.py` 有「量全 null」的 fixture 比對），面板上存的參數不改；頁面規則面板在這兩格旁寫「此標的沒有成交量：量的條件不套用」並停用，
-量柱區與 ③ 前五大量寫「此標的沒有成交量」。
+量柱區與 ③ 關鍵K 寫「此標的沒有成交量」。
 
 整筆進、整筆出，停損固定不動；分批出場、移動停損、加倉、固定倍數停利都已永久刪除，面板也不提供（`tests/ta_engine_check.py` 守門掃 `lib/ta-trade.js`、`app/ta/page.jsx`、引擎原始碼與回應）。
 面板設定與命名策略只存在使用者自己的瀏覽器（localStorage `yoda_ta_rules_v1`）；改參數不打伺服器、不扣額度。

@@ -1705,7 +1705,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const tv = renderToString(React.createElement(P.KeyKList, { view: { kk } })).replace(/<!-- -->/g, "");
     assert.ok(tv.includes("③ 關鍵K") && !tv.includes("前五大量"), "分頁名改關鍵K");
     assert.strictEqual((tv.match(/<tr/g) || []).length - 1, 5, "列 5 根");
-    assert.ok(tv.includes("突破 <span class=\"mut\">" + d.history.t[130] + "</span>"), "第 100 根之後第一次收盤站上最高＝第 130 根");
+    assert.ok(kk.ev.some((e) => e.j === 100 && e.dir === 1 && e.k === 130) && tv.includes("突破 <span class=\"mut\">" + d.history.t[130] + "</span>"), "第 100 根突破日＝kk.ev 的第 130 根（同圖上破①↑）");
     assert.ok(raw.includes('["vol", "③ 關鍵K", KeyKList]'), "BLOCKS key 沿用 vol（yoda_ta_blk 舊值照用）");
     assert.ok(!/function topVolume|TopVolume|top=\{top\}/.test(raw), "畫面內前五大量程式拿掉");
     assert.ok(raw.includes('data-mk title="缺口、島狀反轉、撐壓線">標記</button>'), "標記說明改三樣");
@@ -1737,12 +1737,54 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(!/function topIslands/.test(fs.readFileSync(path.join(ROOT, "lib", "ta-kstop.js"), "utf8")) && raw.includes("islands: islAll }"), "重複的島偵測拿掉、頁面傳引擎 islands");
   });
 
+  await t("關鍵K 方案 A（Yoda 12-03）：圖上白框只框目前 5 根（＝③ 5 列），過去的來源 K 不框只留破①字；③ 突破／跌破日＝kk.ev（同圖上破①、同回測）；價格越過但當時不在前五＝還沒有", async () => {
+    // 300 根平盤（量 1000）；第 20 根爆量（舊來源，第 25 根破①↑）；第 140–144 根量 8000；第 250 根量 5000、第 255 根收盤站上它的最高但當時排第 6＝沒事件；
+    // 第 270 根量 3000、第 275 根收盤跌破它的最低（當時第 2）＝事件
+    const n = 300, t = [], O = [], H = [], Lo = [], C = [], V = [];
+    const put = (o, h, l, c, v) => { t.push(new Date(Date.UTC(2025, 0, 1) + t.length * 864e5).toISOString().slice(0, 10)); O.push(o); H.push(h); Lo.push(l); C.push(c); V.push(v); };
+    while (t.length < n) {
+      const i = t.length;
+      if (i === 20) put(100, 104, 98, 101, 50000);
+      else if (i === 25) put(101, 105.5, 99.6, 105, 1000);
+      else if (i >= 140 && i <= 144) put(100, 100.5, 99.5, 100, 8000);
+      else if (i === 250) put(100, 103, 97, 100, 5000);
+      else if (i === 255) put(100, 104.5, 99.8, 104, 1000);
+      else if (i === 270) put(100, 101, 99, 100, 3000);
+      else if (i === 275) put(100, 100.2, 98.2, 98.5, 1000);
+      else put(100, 100.5, 99.5, 100, 1000);
+    }
+    const d = { tf: "D", bars_completed: n, history: { n, t, o: O, h: H, l: Lo, c: C, v: V }, symbol: { market: "tw", yahoo: "2330.TW" },
+      chart: { bars: [], ma_sets: { short: [5, 10, 20] }, overlays: { gaps: { cols: [], rows: [] }, islands: [] }, legend: [] }, signals: {} };
+    const full = P.fullSeries(d), kk = P.keyKAll(full, n), cj = kk.cur.map((x) => x.j);
+    assert.deepStrictEqual(cj, [250, 270, 299, 298, 297], "目前 5 根");
+    assert.ok(kk.ev.some((e) => e.j === 20 && e.k === 25 && e.dir === 1) && kk.ev.some((e) => !cj.includes(e.j)), "kk.ev 有不在目前 5 根裡的舊來源");
+    assert.ok(!kk.ev.some((e) => e.j === 250) && C[255] > H[250], "第 255 根收盤越過第 250 根最高，但當時不在前五＝沒事件");
+    const kc = (a, b) => renderToString(React.createElement(P.KChart, { d, full, smas: [], a, b, gaps: [], islands: [], rolls: [], kk })).replace(/<!-- -->/g, "");
+    const all = kc(0, n), boxJ = [...all.matchAll(/class="kk-box"[^>]*data-j="(\d+)"/g)].map((m) => +m[1]);
+    assert.deepStrictEqual(boxJ.sort((x, y) => x - y), cj.slice().sort((x, y) => x - y), "白框＝目前 5 根（舊來源不框）：" + boxJ);
+    assert.strictEqual((all.match(/class="kk-b (up|dn)"/g) || []).length, kk.ev.length, "破① 事件一個都沒少（超過 250 根畫小點）");
+    const z = kc(150, n);
+    assert.strictEqual((z.match(/class="kk-box"/g) || []).length, 5, "近段也只有 5 個框");
+    assert.strictEqual((z.match(/class="kk-n"/g) || []).length, 5, "名次也只有 5 個");
+    for (const e of kk.ev.filter((e) => e.k >= 150)) assert.ok(new RegExp('data-k="' + e.k + '" data-dir="' + e.dir + '">破').test(z), "破① 字照留 k=" + e.k);
+    const tv = renderToString(React.createElement(P.KeyKList, { view: { kk } })).replace(/<!-- -->/g, "");
+    const row = (j) => tv.split("<tr").find((r) => r.includes(">" + t[j] + "<"));
+    assert.strictEqual((tv.match(/<tr/g) || []).length - 1, 5, "③ 5 列＝5 個框");
+    assert.ok((row(250).match(/還沒有/g) || []).length === 2 && !row(250).includes(t[255]), "價格越過但沒事件＝還沒有（不是第 255 根）");
+    assert.ok(row(270).includes("跌破 <span class=\"mut\">" + t[275] + "</span>") && kk.ev.some((e) => e.j === 270 && e.dir === -1 && e.k === 275), "跌破日＝kk.ev 的 k");
+    for (const j of cj) for (const dir of [1, -1]) {
+      const e = kk.ev.find((x) => x.j === j && x.dir === dir);
+      if (e) assert.ok(row(j).includes((dir === 1 ? "突破" : "跌破") + " <span class=\"mut\">" + t[e.k] + "</span>"), "③ 日期＝kk.ev j=" + j);
+    }
+    assert.ok(tv.includes("＝圖上關鍵K 的 5 個白框") && !tv.includes("框比這裡多"), "表頭：5 列＝圖上 5 個白框，拿掉舊說明");
+  });
+
   await t("窄螢幕審查修正（12-03）：手機上強弱名單子分頁＋台股／美股、選擇權子分頁加高；③ 關鍵K 價位整張表同一位數（補零）", async () => {
     const css = fs.readFileSync(path.join(ROOT, "app", "ta", "ta.css"), "utf8"), raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
     const mob = css.slice(css.indexOf("@media (max-width:760px),(max-device-width:760px){")).split(/\r?\n\}/)[0];
     assert.ok(/\.ta-blktab\{min-height:64px\}/.test(mob) && /\.ta-rstt-bar \.ta-tab,\.ta-opt-sub \.ta-tab\{min-height:56px;padding:6px 14px\}/.test(mob), "手機 @media 裡子分頁鈕要 min-height:56px");
     assert.ok(/label: "最高", num: true, render: \(x\) => px\(x\.high\)/.test(raw) && /label: "最低", num: true, render: \(x\) => px\(x\.low\)/.test(raw) && /minimumFractionDigits: nd, maximumFractionDigits: nd/.test(raw), "③ 價位用補零的 px");
-    const kk = { n: 3, t: ["2026-11-01", "2026-11-02", "2026-11-03"], H: [46565.7, 45972.26, 1], L: [46000, 45000.5, 1], C: [1, 1, 1], V: [1, 1, 1], cur: [{ j: 0, rank: 1 }, { j: 1, rank: 2 }] };
+    const kk = { n: 3, t: ["2026-11-01", "2026-11-02", "2026-11-03"], H: [46565.7, 45972.26, 1], L: [46000, 45000.5, 1], C: [1, 1, 1], V: [1, 1, 1], cur: [{ j: 0, rank: 1 }, { j: 1, rank: 2 }], ev: [] };
     const h = renderToString(React.createElement(P.KeyKList, { view: { a: 0, b: 3, from: "a", to: "b", kk } }));
     for (const v of ["46,565.70", "45,972.26", "46,000.00", "45,000.50"]) assert.ok(h.includes(">" + v + "<"), v + " 沒照同一位數：" + h);
   });

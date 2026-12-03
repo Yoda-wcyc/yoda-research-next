@@ -146,9 +146,6 @@
 /* 預留欄位（大量 K 解讀、島狀）：資料有才出現 */
 .ta-tip{border-bottom:1px dotted var(--dim);cursor:help}
 .ta-islands{font-size:calc(12.5px*var(--scale));color:var(--dim);margin-top:6px}
-.ta-reads{margin:8px 0 0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px;font-size:calc(13px*var(--scale))}
-.ta-reads dt{color:var(--dim);white-space:nowrap;font-family:'SF Mono',Consolas,Monaco,monospace}
-.ta-reads dd{margin:0}
 /* 明細表：欄距收一點；萬一欄位多到放不下（大字級＋預留欄位），只在表格自己的框裡橫捲，整個右欄不橫捲 */
 .ta-dt th,.ta-dt td{padding-left:6px;padding-right:6px}
 .ta-hs{overflow-x:auto;overscroll-behavior-x:contain}
