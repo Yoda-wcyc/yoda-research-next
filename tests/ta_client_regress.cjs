@@ -128,7 +128,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     .replace('"../../lib/ta-overlay"', JSON.stringify(path.join(ROOT, "lib", "ta-overlay.js").replace(/\\/g, "/")))
     .replace('"./WaveView"', JSON.stringify(path.join(ROOT, "app", "ta", "WaveView.jsx").replace(/\\/g, "/")))
     .replace('"./ShortView"', JSON.stringify(path.join(ROOT, "app", "ta", "ShortView.jsx").replace(/\\/g, "/")))
-    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readMarks, readPo, ScBtns, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readCr, CritPanel, CritSum, crInfo, crStat, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, KeyKList, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readKk, readKs, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS, rfViews, SUB_H, ksInfo, kfInfo, ksNear };\n";
+    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readMarks, readPo, ScBtns, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readCr, CritPanel, CritSum, crInfo, crStat, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, KeyKList, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readKk, readKs, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS, rfViews, SUB_H, ksInfo, kfInfo, ksNear, SrLevels };\n";
   const Mod = require("module");
   const libSrc = transformSync(fs.readFileSync(path.join(ROOT, "lib", "ta-trade.js"), "utf8"), opts).code;
   const lib = new Mod(path.join(ROOT, "lib", "ta-trade.js")); lib.paths = Mod._nodeModulePaths(ROOT); lib._compile(libSrc, lib.id);
@@ -1770,7 +1770,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const tv = renderToString(React.createElement(P.KeyKList, { view: { kk } })).replace(/<!-- -->/g, "");
     const row = (j) => tv.split("<tr").find((r) => r.includes(">" + t[j] + "<"));
     assert.strictEqual((tv.match(/<tr/g) || []).length - 1, 5, "③ 5 列＝5 個框");
-    assert.ok((row(250).match(/還沒有/g) || []).length === 2 && !row(250).includes(t[255]), "價格越過但沒事件＝還沒有（不是第 255 根）");
+    assert.ok(row(250).includes("—（越過時不在前五）") && (row(250).match(/還沒有/g) || []).length === 1 && !row(250).includes(t[255]), "價格越過但沒事件＝—（越過時不在前五）、沒越過的那邊＝還沒有（12-03 全部做）");
     assert.ok(row(270).includes("跌破 <span class=\"mut\">" + t[275] + "</span>") && kk.ev.some((e) => e.j === 270 && e.dir === -1 && e.k === 275), "跌破日＝kk.ev 的 k");
     for (const j of cj) for (const dir of [1, -1]) {
       const e = kk.ev.find((x) => x.j === j && x.dir === dir);
@@ -1791,6 +1791,78 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const ki = { ...kk, H: [23456, 23400, 1], L: [23000, 22950, 1] };
     const hi = renderToString(React.createElement(P.KeyKList, { view: { a: 0, b: 3, from: "a", to: "b", kk: ki } }));
     for (const v of ["23,456", "23,400", "23,000", "22,950"]) assert.ok(hi.includes(">" + v + "<") && !hi.includes(v + ".00"), v + " 整數不該補零：" + hi);
+  });
+  await t("關鍵K／止漲止跌／支撐壓力 小修（Yoda 12-03 全部做）：破N 號碼＝現在名次、舊來源只寫破↑↓；③ 越過但當時不在前五；擠到另一側一律拉引線；支撐壓力價位千分位", async () => {
+    // 1. 破N↑／↓ 號碼：用 kk.cur 現在的名次（同白框、③）；不在 kk.cur＝「破↑／破↓」不帶號碼，滑過說明寫當時名次
+    const n = 300, t = [], O = [], H = [], Lo = [], C = [], V = [];
+    const put = (o, h, l, c, v) => { t.push(new Date(Date.UTC(2025, 0, 1) + t.length * 864e5).toISOString().slice(0, 10)); O.push(o); H.push(h); Lo.push(l); C.push(c); V.push(v); };
+    while (t.length < n) {
+      const i = t.length;
+      if (i === 20) put(100, 104, 98, 101, 50000);
+      else if (i === 25) put(101, 105.5, 99.6, 105, 1000);
+      else if (i >= 140 && i <= 144) put(100, 100.5, 99.5, 100, 8000);
+      else if (i === 250) put(100, 103, 97, 100, 5000);
+      else if (i === 255) put(100, 104.5, 99.8, 104, 1000);
+      else if (i === 270) put(100, 101, 99, 100, 3000);
+      else if (i === 275) put(100, 100.2, 98.2, 98.5, 1000);
+      else put(100, 100.5, 99.5, 100, 1000);
+    }
+    const d = { tf: "D", bars_completed: n, history: { n, t, o: O, h: H, l: Lo, c: C, v: V }, symbol: { market: "tw", yahoo: "2330.TW" },
+      chart: { bars: [], ma_sets: { short: [5, 10, 20] }, overlays: { gaps: { cols: [], rows: [] }, islands: [] }, legend: [] }, signals: {} };
+    const full = P.fullSeries(d), kk = P.keyKAll(full, n);
+    const e270 = kk.ev.find((e) => e.j === 270 && e.dir === -1), e20 = kk.ev.find((e) => e.j === 20 && e.dir === 1);
+    assert.ok(e270 && e20 && !kk.cur.some((x) => x.j === 20), "fixture：j=270 在目前 5 根、j=20 已不在");
+    const kc = (kx) => renderToString(React.createElement(P.KChart, { d, full, smas: [], a: 150, b: n, gaps: [], islands: [], rolls: [], kk: kx })).replace(/<!-- -->/g, "");
+    const lab = (h, e) => (h.match(new RegExp('data-k="' + e.k + '" data-dir="' + e.dir + '">([^<]*)<title>([^<]*)</title>')) || []).slice(1);
+    const cr270 = kk.cur.find((x) => x.j === 270).rank;
+    assert.deepStrictEqual(lab(kc(kk), e270)[0], "破" + "①②③④⑤"[cr270 - 1] + "↓", "在目前 5 根：號碼＝現在名次");
+    // 名次換了（現在排第 1、當時排第 2）→ 圖上跟著現在的名次
+    const sw = { ...kk, cur: kk.cur.map((x) => (x.j === 270 ? { ...x, rank: 1 } : x.rank === 1 ? { ...x, rank: cr270 } : x)) };
+    assert.strictEqual(e270.rank, 2, "當時第 2");
+    const [s1, tip1] = lab(kc(sw), e270);
+    assert.ok(s1 === "破①↓" && !tip1.includes("當時"), "現在第 1＝破①↓（不是當時的 ②）：" + s1 + "｜" + tip1);
+    const kd = renderToString(React.createElement(P.KChart, { d, full, smas: [], a: 0, b: 60, gaps: [], islands: [], rolls: [], kk })).replace(/<!-- -->/g, "");
+    const [s0, tip0] = lab(kd, e20);
+    assert.ok(s0 === "破↑" && tip0.includes("當時排第 ①") && tip0.includes("現在已不在前五"), "舊來源：破↑ 不帶號碼、說明寫當時名次：" + s0 + "｜" + tip0);
+    // 2. ③：收盤越過但當時不在前五＝—（越過時不在前五）；沒越過＝還沒有；欄名
+    const tv = renderToString(React.createElement(P.KeyKList, { view: { kk } })).replace(/<!-- -->/g, "");
+    const row = (j) => tv.split("<tr").find((r) => r.includes(">" + t[j] + "<"));
+    assert.ok(C[255] > H[250] && !kk.ev.some((e) => e.j === 250 && e.dir === 1), "fixture：第 250 根收盤越過但沒事件");
+    assert.ok(row(250).includes("—（越過時不在前五）") && row(250).includes("還沒有"), "越過沒事件 vs 真的沒越過：" + row(250));
+    assert.ok(!row(270).includes("越過時不在前五") && row(270).includes("還沒有"), "第 270 根往上真的沒越過＝還沒有");
+    assert.ok(tv.includes(">圖上破↑日<") && tv.includes(">圖上破↓日<") && !tv.includes("之後突破（"), "欄名改圖上破↑日／破↓日");
+    // 3. 擠到另一側（止漲字在 K 下方／止跌字在 K 上方）一律有引線（至少 5px）；小點換邊又離 K 超過一格（7px）→ 短引線；同一根塞 5 個確認＋5 個等待中把原本那側擠滿
+    const dm = mkD(), fm = P.fullSeries(dm), N = fm.bars.length, a = N - 40;
+    let top = a, bot = a, hi = -Infinity, lo = Infinity;
+    for (let i = a; i < N; i++) { if (fm.bars[i].h > fm.bars[top].h) top = i; if (fm.bars[i].l < fm.bars[bot].l) bot = i; hi = Math.max(hi, fm.bars[i].h); lo = Math.min(lo, fm.bars[i].l); }
+    const pd = (hi - lo) * 0.05, Y = (p) => 16 + ((hi + pd - p) / (hi - lo + 2 * pd)) * 400;   // 同 KChart（T 16、PH 400、上下 5% 留白）
+    const KS = (i, type, label, stage, si, dn) => ({ i, t: fm.bars[i].t, type, label, hi: 1, lo: 1, [dn ? "low" : "high"]: true, stage, si, near: null, ...(dn ? { dn: true } : {}) });
+    const kh = (ks) => renderToString(React.createElement(P.KChart, { d: dm, full: fm, smas: [], a, b: N, gaps: [], islands: [], rolls: [], ks })).replace(/<!-- -->/g, "");
+    const leads = (h) => [...h.matchAll(/<line class="ks-lead( ks-dlead)?" x1="([-\d.]+)" y1="([-\d.]+)" x2="([-\d.]+)" y2="([-\d.]+)"/g)].map((m) => ({ dot: !!m[1], x1: +m[2], y1: +m[3], y2: +m[5] }));
+    const T5 = [["long_black", "長黑"], ["doji", "十字"], ["engulf", "吞噬"], ["harami", "孕線"], ["upper_shadow", "上影"]];
+    for (const [k, dn] of [[top, 0], [bot, 1]]) {
+      const ks = [...T5.map(([ty, lb]) => KS(k, ty, lb, "confirm", Math.min(k + 2, N - 1), dn)), ...T5.map(([ty, lb]) => KS(k, ty + "_p", lb, "pending", null, dn))];
+      const h = kh(ks), L = leads(h), b = fm.bars[k], yh = Y(b.h), yl = Y(b.l);
+      const txt = [...h.matchAll(/<text class="ks-t" x="([-\d.]+)" y="([-\d.]+)"/g)].map((m) => [+m[1], +m[2]]);
+      const flip = txt.filter(([, y]) => (dn ? y < yh : y > yl));
+      assert.ok(flip.length >= 1, (dn ? "止跌" : "止漲") + "：要有字被擠到另一側：" + JSON.stringify(txt) + " yh=" + yh + " yl=" + yl);
+      for (const [x, y] of flip) {
+        const py = dn ? y + 3 : y - 12, ln = L.find((q) => !q.dot && Math.abs(q.y1 - py) < 0.01);
+        assert.ok(ln && Math.abs(ln.y1 - ln.y2) >= 5, (dn ? "止跌" : "止漲") + "：擠到另一側的字 (" + x + "," + y + ") 要有引線：" + JSON.stringify(L));
+      }
+      const dts = [...h.matchAll(/<g class="ks-d"[^>]*><circle cx="([-\d.]+)" cy="([-\d.]+)"/g)].map((m) => [+m[1], +m[2]]);
+      const far = dts.filter(([, y]) => (dn ? yh - 2 - y : y - yl - 2) > 13);
+      assert.ok(far.length >= 1, (dn ? "止跌" : "止漲") + "：要有換邊又離 K 超過一格的點：" + JSON.stringify(dts));
+      for (const [x, y] of far) assert.ok(L.some((q) => q.dot && q.x1 === x && Math.abs(q.y2 - (dn ? yh - 2 : yl + 2)) < 0.01 && (dn ? q.y1 < q.y2 : q.y1 > q.y2)), "換邊的點 (" + x + "," + y + ") 要有連回 K 的短引線：" + JSON.stringify(L.filter((q) => q.dot)));
+      assert.ok(L.filter((q) => q.dot).length === far.length, "只有離 K 超過一格的換邊點才拉：" + L.filter((q) => q.dot).length + "／" + far.length);
+      assert.ok([...h.matchAll(/<g class="ks-d"[^>]*>(.*?)<\/g>/g)].every((m) => !m[1].includes("<line")), "引線不放進小點的 g（感應圈結構不變）");
+    }
+    // 4. 支撐／壓力價位：千分位、同一位數；全整數不補 .00
+    const sr = (r, s) => renderToString(React.createElement(P.SrLevels, { d: { signals: { sr_levels: { resistance: [{ kind: "resistance", price: r }], support: [{ kind: "support", price: s }], tol: 1, atr14: 2 } } } }));
+    const h1 = sr(45563.44, 44000);
+    assert.ok(h1.includes("<b>45,563.44</b>") && h1.includes("<b>44,000.00</b>"), "千分位＋同一位數：" + h1);
+    const h2 = sr(23456, 22950);
+    assert.ok(h2.includes("<b>23,456</b>") && h2.includes("<b>22,950</b>") && !h2.includes(".00"), "整數不補 .00：" + h2);
   });
   console.log(fails ? "FAILED " + fails : "all passed");
   process.exit(fails ? 1 : 0);

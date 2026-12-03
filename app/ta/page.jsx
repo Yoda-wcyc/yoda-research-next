@@ -31,7 +31,7 @@ import { US_IDX, ttMkOf, isoDay, align, runStarts, barAt } from "../../lib/ta-ov
 //   週期列共振閃爍（11-23）：背景另抓同一檔的 1H、4H（跟點週期共用同一次請求），用面板規則回測、只看定案 K；同方向最近一次進場都在 8 小時內 → 1H／4H 鈕一起閃
 //           （多紅空綠，跟訊號篩選連動；hover 列兩邊進場時間；過 8 小時或點過那次就停，新訊號再閃；減少動態＝不閃、改外框）
 //   關鍵K（11-23）：工具列「關鍵K」鈕（記 localStorage yoda_ta_kk，預設開）；大量 K＝每根之前 120 根量最大 5 根（「當時可得」，跟面板進場選項
-//           「突破／跌破關鍵 K」同一份 lib/ta-trade.js keyKEvents，不跟可見區間走）；K 棒白框＋名次只框目前 5 根（12-03＝③ 那 5 列），收盤第一次站上最高標「破①↑」（紅）、跌破最低「破①↓」（綠；過去的來源 K 不框、只留這個字）
+//           「突破／跌破關鍵 K」同一份 lib/ta-trade.js keyKEvents，不跟可見區間走）；K 棒白框＋名次只框目前 5 根（12-03＝③ 那 5 列），收盤第一次站上最高標「破①↑」（紅）、跌破最低「破①↓」（綠；號碼＝來源 K 現在的名次，過去的來源 K 不框、字改「破↑／破↓」不帶號碼）
 //   標記開關（12-02）：工具列一顆「標記」同時開關缺口（含島字）、島狀反轉、撐壓線（原本的「撐壓線」鈕併進來；12-03 畫面內前五大量金框拿掉，大量 K 只留關鍵K）；預設開（localStorage yoda_ta_marks）；只管圖上標記，關鍵K 另一顆
 //   止漲止跌（12-02 止漲；12-03 加止跌、改色）：工具列「止漲止跌」一顆（localStorage yoda_ta_kstop，預設關；只在日K，其他週期鈕變灰）；止漲九型只標高檔（K 上方，綠色系），
 //           止跌九型（止漲的價格翻轉鏡像）只標低檔（K 下方，紅色系）；確認寫字、等待中／被推翻只畫小點（lib/ta-kstop.js，跟 kstop.py／kfall.py 全歷史對帳 0 差異）；台股未定那根標「Yahoo 盤中值，尚未定案」（引擎 14:30 才定案）
@@ -881,10 +881,11 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
     }
   });
   els.push(...entMk);
-  // 關鍵K：目前的 5 根（kk.cur＝③ 那 5 列）白框＋名次（框下方）；突破那根「破①↑」（紅，K 上方）／跌破「破①↓」（綠，K 下方），過去的來源 K 不框只留這個字；滑過看日期價位量倍數；超過 250 根只留框和小點
+  // 關鍵K：目前的 5 根（kk.cur＝③ 那 5 列）白框＋名次（框下方）；突破那根「破①↑」（紅，K 上方）／跌破「破①↓」（綠，K 下方），號碼＝來源 K 現在的名次；過去的來源 K 不框、字改「破↑／破↓」不帶號碼；滑過看日期價位量倍數；超過 250 根只留框和小點
   const kkEls = [];
   if (kk) {
     const dt = (i) => md(full.bars[i].t).replace("-", "/"), mul = (j) => { const m = volMult(kk.V, j); return m ? "（量 " + m.toFixed(1) + " 倍）" : ""; };
+    const curRk = new Map(kk.cur.map((x) => [x.j, x.rank]));
     for (const { j, rank } of kk.cur) {
       if (j < a || j >= b) continue;
       const x = X(j - a), y0 = Y(kk.H[j]) - 3, y1 = Y(kk.L[j]) + 3, lab = mark(rank);
@@ -898,8 +899,9 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
     }
     for (const e of kk.ev) {
       if (e.k < a || e.k >= b) continue;
-      const bk = full.bars[e.k], x = X(e.k - a), up = e.dir === 1, s = "破" + mark(e.rank) + (up ? "↑" : "↓");
-      const tip = <title>{(up ? "突破 " : "跌破 ") + dt(e.j) + " 大量 K " + (up ? "最高 " + fpx(kk.H[e.j]) : "最低 " + fpx(kk.L[e.j])) + mul(e.j)}</title>;
+      // 號碼＝來源 K「現在」的名次（同白框、③）；已不在目前 5 根＝不寫號碼（當時名次寫在滑過說明）
+      const bk = full.bars[e.k], x = X(e.k - a), up = e.dir === 1, cr = curRk.get(e.j), s = "破" + (cr ? mark(cr) : "") + (up ? "↑" : "↓");
+      const tip = <title>{(up ? "突破 " : "跌破 ") + dt(e.j) + " 大量 K " + (up ? "最高 " + fpx(kk.H[e.j]) : "最低 " + fpx(kk.L[e.j])) + mul(e.j) + (cr ? "" : "；當時排第 " + mark(e.rank) + "，現在已不在前五")}</title>;
       if (!showLab) { kkEls.push(<circle key={"kd" + e.k + "_" + e.dir + "_" + e.j} className={"kk-b " + (up ? "up" : "dn")} cx={x} cy={up ? Y(bk.h) - 5 : Y(bk.l) + 5} r="2.5" fill={up ? K_UP : K_DN}>{tip}</circle>); continue; }
       // 位置：K 外側往外疊 5 層 × 原位／右／左，第一個不撞的；都撞就選重疊最少的（夾在價格區內，貼底貼頂時才不會兩個疊在一起）
       const w = tw(s), y0 = up ? Y(bk.h) - 6 : Y(bk.l) + 15, cands = [];
@@ -1073,8 +1075,11 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
       const free = cands.find((c) => !busyAt(bx(c)) && !kHit(bx(c))) || cands.find((c) => !busyAt(bx(c)));
       const [lx, ly] = free || cands.reduce((u, c) => (hitArea(bx(c)) < hitArea(bx(u)) ? c : u), cands[0]);
       placed.push(bx([lx, ly]));
-      const up = ly < Y(bars[li].h), ay = up ? Y(bars[li].h) - 2 : Y(bars[li].l) + 2, py = up ? ly + 3 : ly - 12;
-      if (Math.abs(py - ay) > 14 || Math.abs(lx - x) > 8) ksEls.unshift(<line key={"ksp" + e.i + e.type + (e.dn ? "v" : "")} className="ks-lead" x1={lx} y1={py} x2={x} y2={ay} stroke={col} strokeWidth="1" strokeOpacity=".6" pointerEvents="none" />);
+      // 被擠到另一側（止漲在 K 下方／止跌在 K 上方）一律拉引線，至少 5px 看得到（12-03 Yoda：不然會看成隔壁 K 的字）
+      const up = ly < Y(bars[li].h), flip = up === dn, py = up ? ly + 3 : ly - 12;
+      let ay = up ? Y(bars[li].h) - 2 : Y(bars[li].l) + 2;
+      if (flip && Math.abs(py - ay) < 5) ay = py + (up ? 5 : -5);
+      if (flip || Math.abs(py - ay) > 14 || Math.abs(lx - x) > 8) ksEls.unshift(<line key={"ksp" + e.i + e.type + (e.dn ? "v" : "")} className="ks-lead" x1={lx} y1={py} x2={x} y2={ay} stroke={col} strokeWidth="1" strokeOpacity=".6" pointerEvents="none" />);
       ksEls.push(<text key={"kst" + e.i + e.type + (e.dn ? "v" : "")} className="ks-t" x={lx} y={ly} textAnchor="middle" style={{ fill: col }} {...h}>{e.label}</text>);
     }
     // 小點：確認字放好之後才放，K 上方往上疊（同一根幾個點、或撞到字就往上 7px）；上方貼頂沒位置改 K 下方往下疊；都撞選重疊最少的。滑過的感應圈比點大
@@ -1086,6 +1091,9 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
       if (!ys.length) ys.push(T + 4);
       const y = ys.find((v) => !busyAt(db(v))) ?? ys.reduce((u, v) => (hitArea(db(v)) < hitArea(db(u)) ? v : u), ys[0]);
       placed.push(db(y));
+      // 換到另一側（止漲點在 K 下方／止跌點在 K 上方）又離 K 超過一格（7px）：短引線連回 K（12-03）
+      const yh = Y(bars[li].h), yl = Y(bars[li].l), fl = e.dn ? y < yh : y > yl, ke = y < yh ? yh - 2 : yl + 2;
+      if (fl && Math.abs(y - ke) > 6 + 7) ksEls.unshift(<line key={"kspd" + e.i + e.type + (e.dn ? "v" : "")} className="ks-lead ks-dlead" x1={x} y1={y + (y < ke ? 3.5 : -3.5)} x2={x} y2={ke} stroke={col} strokeWidth="1" strokeOpacity=".6" pointerEvents="none" />);
       dxy.push([x, y, inf]);
       ksEls.push(<g key={"ksd" + e.i + e.type + (e.dn ? "v" : "")} className="ks-d" {...h}><circle cx={x} cy={y} r="6" fill="transparent" /><circle cx={x} cy={y} r="3" fill={col} stroke="#0b0f15" strokeWidth="1" /><circle className="ks-hit" cx={x} cy={y} r="9" fill="transparent" pointerEvents="all" /></g>);
     }
@@ -1876,9 +1884,14 @@ function islandText(x) {
   return [x.name, (x.start || "?") + "～" + (x.end || "?"), has(x.bars) ? x.bars + " 根" : ""].filter(Boolean).join(" ");
 }
 
+// 價位照圖上標籤（fpx）的位數，整張表補零到同一位數（46565.70 不寫成 46565.7）、千分位；全整數不補 .00（③ 關鍵K、支撐／壓力共用）
+function pxFmt(vals) {
+  const nd = Math.max(0, ...vals.map((v) => (fpx(v).split(".")[1] || "").length));
+  return (v) => (v == null || !Number.isFinite(Number(v)) ? "—" : Number(v).toLocaleString("en-US", { minimumFractionDigits: nd, maximumFractionDigits: nd }));
+}
 const rangeTxt = (v) => (v.from === v.to ? v.from : v.from + " ～ " + v.to) + "（" + (v.b - v.a) + " 根）";
 // ③ 關鍵K（12-03 取代前五大量）：圖上關鍵K 白框的那 5 根（最近 120 根已定案 K 量最大 5 根，keyKAll 的 cur＝lib/ta-trade bigVolIdx）；
-// 突破／跌破日＝圖上「破①↑／↓」同一份 kk.ev（＝回測 keyk 進場）；價格越過但當時不在前五＝沒有事件＝還沒有
+// 突破／跌破日＝圖上「破①↑／↓」同一份 kk.ev（＝回測 keyk 進場）；收盤已越過但當時不在前五＝沒有事件＝「—（越過時不在前五）」；真的還沒越過才寫「還沒有」
 function KeyKList({ view }) {
   const kk = view.kk;
   if (!kk) {
@@ -1891,28 +1904,27 @@ function KeyKList({ view }) {
   }
   const C0 = kk.n ? kk.C[kk.n - 1] : NaN;
   const evAt = (j, dir) => { const e = kk.ev.find((x) => x.j === j && x.dir === dir); return e ? String(kk.t[e.k]) : null; };
+  const crossed = (j, dir) => { for (let x = j + 1; x < kk.n; x++) if (dir === 1 ? kk.C[x] > kk.H[j] : kk.C[x] < kk.L[j]) return true; return false; };
   const rows = kk.cur.map(({ j, rank }) => {
     const hi = kk.H[j], lo = kk.L[j];
     return { rank, j, date: String(kk.t[j]), high: hi, low: lo, mult: volMult(kk.V, j),
-      up: evAt(j, 1), dn: evAt(j, -1), rel: C0 > hi ? "在上方" : C0 < lo ? "在下方" : "區間內" };
+      up: evAt(j, 1), dn: evAt(j, -1), upX: crossed(j, 1), dnX: crossed(j, -1), rel: C0 > hi ? "在上方" : C0 < lo ? "在下方" : "區間內" };
   });
-  // 價位照圖上標籤（fpx）的位數，整張表補零到同一位數（46565.70 不寫成 46565.7）
-  const nd = Math.max(0, ...rows.flatMap((x) => [x.high, x.low]).map((v) => (fpx(v).split(".")[1] || "").length));
-  const px = (v) => (v == null || !Number.isFinite(Number(v)) ? "—" : Number(v).toLocaleString("en-US", { minimumFractionDigits: nd, maximumFractionDigits: nd }));
-  const brk = (t, cls, w) => (t ? <span className={cls}>{w} <span className="mut">{t}</span></span> : <span className="mut">還沒有</span>);
+  const px = pxFmt(rows.flatMap((x) => [x.high, x.low]));
+  const brk = (t, x, cls, w) => (t ? <span className={cls}>{w} <span className="mut">{t}</span></span> : <span className="mut">{x ? "—（越過時不在前五）" : "還沒有"}</span>);
   const cols = [
     { label: "#", render: (x) => mark(x.rank), sort: (x) => x.rank },
     { label: "時間", render: (x) => x.date, sort: (x) => x.date },
     { label: "最高", num: true, render: (x) => px(x.high), sort: (x) => nz(x.high) },
     { label: "最低", num: true, render: (x) => px(x.low), sort: (x) => nz(x.low) },
     { label: "量倍數", num: true, title: "這根量 ÷ 之前 20 根均量", render: (x) => (x.mult == null ? "—" : f1(x.mult) + "x"), sort: (x) => nz(x.mult) },
-    { label: "之後突破（收盤高於最高）", render: (x) => brk(x.up, "up", "突破"), sort: (x) => x.up || "" },
-    { label: "之後跌破（收盤低於最低）", render: (x) => brk(x.dn, "dn", "跌破"), sort: (x) => x.dn || "" },
+    { label: "圖上破↑日", title: "收盤第一次高於這根最高、而且當時它在前五＝圖上「破↑」那根", render: (x) => brk(x.up, x.upX, "up", "突破"), sort: (x) => x.up || "" },
+    { label: "圖上破↓日", title: "收盤第一次低於這根最低、而且當時它在前五＝圖上「破↓」那根", render: (x) => brk(x.dn, x.dnX, "dn", "跌破"), sort: (x) => x.dn || "" },
     { label: "現價在", render: (x) => <b className={REL_CLS[x.rel] || ""}>{x.rel}</b>, sort: (x) => ({ "在上方": 1, "區間內": 0, "在下方": -1 })[x.rel] },
   ];
   return (
     <div className="ta-block" data-blk="vol">
-      <div className="ta-cap">③ 關鍵K <span className="mut">這 {rows.length} 列＝圖上關鍵K 的 {rows.length} 個白框：最近 {KEYK_N} 根已定案 K 裡量最大的 {KEYK_TOP} 根；突破／跌破＝圖上「破①↑／↓」那根的日期</span></div>
+      <div className="ta-cap">③ 關鍵K <span className="mut">這 {rows.length} 列＝圖上關鍵K 的 {rows.length} 個白框：最近 {KEYK_N} 根已定案 K 裡量最大的 {KEYK_TOP} 根；圖上破↑／破↓日＝圖上「破①↑／↓」那根的日期（號碼同這裡的 #）</span></div>
       {rows.length ? <div className="ta-hs"><SortTable className="ta-dt" cols={cols} rows={rows} rowKey={(x) => "k" + x.j} /></div>
         : <div className="ta-empty">最近沒有成交量資料</div>}
     </div>
@@ -1959,10 +1971,10 @@ const MA_NM = { short: "短（SMA5／10／20）：交易規則改用這組", mid
 
 function SrLevels({ d }) {
   const sr = g(d, "signals", "sr_levels") || {};
-  const rows = [...(sr.resistance || []).slice(0, 1), ...(sr.support || []).slice(0, 1)];
+  const rows = [...(sr.resistance || []).slice(0, 1), ...(sr.support || []).slice(0, 1)], px = pxFmt(rows.map((x) => x.price));
   const cols = [
     { label: "種類", render: (x) => <b className={x.kind === "resistance" ? "dn" : "up"}>{x.kind === "resistance" ? "壓力" : "支撐"}</b>, sort: (x) => x.kind },
-    { label: "價位", num: true, render: (x) => <b>{fnum(x.price)}</b>, sort: (x) => nz(x.price) },
+    { label: "價位", num: true, render: (x) => <b>{px(x.price)}</b>, sort: (x) => nz(x.price) },
     { label: "距現價", num: true, render: (x) => fpct(x.dist_pct), sort: (x) => nz(x.dist_pct) },
     { label: "強度", num: true, title: "大量 K 量倍數（上限 5）＋每個缺口 2＋觸及根數", render: (x) => fnum(x.strength, 1), sort: (x) => nz(x.strength) },
     { label: "觸及", num: true, render: (x) => ((x.touch_dates || []).length ? <span title={(x.touch_dates || []).join("、")}>{x.touches} 根</span> : "0"), sort: (x) => nz(x.touches) },
@@ -2144,7 +2156,7 @@ function withTrade(d, p0) {
     { key: "stop", label: "停損", desc: "紅虛線：" + rt.stop },
     { key: "exit", label: "✕ 出場", desc: "整筆出場，✕ 和旁邊的字跟它那筆進場同色（多單紅、空單綠），寫「多出／空出 出場價 這筆報酬%」，停損出場寫「多停損／空停損」；進出只隔一兩根（兩串字會黏在一起）時併成一串寫在 ✕ 旁：「多 進場價→出場價 報酬%」（停損「多停損 進場價→出場價 報酬%」），三角旁不再寫字；字被擠遠時有一條細線連回記號；原因（破N線／爆量反K／到期）滑過記號或字看；畫面超過 250 根時只留記號、不寫字" },
     { key: "link", label: "進→出", desc: "每筆一條實線從進場三角連到它的 ✕，顏色跟進場同色（多單紅、空單綠）；賺賠看 ✕ 旁的報酬%；還沒出場的持倉不畫" },
-    { key: "keyk", label: "關鍵K", desc: "白框＝目前的關鍵K（最近 " + KEYK_N + " 根已定案 K 量最大 " + KEYK_TOP + " 根，＝③ 那 " + KEYK_TOP + " 列），框下是名次；收盤第一次站上它的最高標「破①↑」（紅）、第一次跌破最低標「破①↓」（綠），各只標一次；滑過看日期、價位、量倍數" },
+    { key: "keyk", label: "關鍵K", desc: "白框＝目前的關鍵K（最近 " + KEYK_N + " 根已定案 K 量最大 " + KEYK_TOP + " 根，＝③ 那 " + KEYK_TOP + " 列），框下是名次；收盤第一次站上它的最高標「破①↑」（紅）、第一次跌破最低標「破①↓」（綠），各只標一次；號碼＝那根現在的名次（同框下），已不在前五的寫「破↑／破↓」不帶號碼；滑過看日期、價位、量倍數" },
     { key: "island", label: "島狀反轉", desc: "金色虛線框＝懸空的那幾根 K，框上方標頂部島狀反轉、框下方標底部島狀反轉" },
     { key: "open", label: "持倉中", desc: "還沒出場的線延伸到右緣，右側標進場價與停損價" },
     { key: "tip", label: "滑過記號", desc: "滑鼠停在三角、✕ 或旁邊的字上（含右側持倉中的進場／停損標籤；手機點一下）會列出這筆進出場每個條件的實際數值；停損出場另列停損怎麼來的" },
