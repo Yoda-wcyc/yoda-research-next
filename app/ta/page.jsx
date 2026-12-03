@@ -427,7 +427,7 @@ function kfInfo(e, bars, tf, nf) {
   const sd = e.si != null && bars[e.si] ? String(bars[e.si].t) : "", hi = fpx(e.hi), lo = fpx(e.lo);
   const st = e.stage === "confirm" ? "之後第 " + n + " " + u + "（" + sd + "）收盤同時站上" + ma + "和 " + hi + "＝確認"
     : e.stage === "release" ? "之後第 " + n + " " + u + "（" + sd + "）收盤跌破 " + lo + "＝被推翻"
-    : left >= 10 ? "之後 10 " + u + "內既沒站上" + ma + "和 " + hi + "，也沒跌破 " + lo + "＝未決"
+    : left >= 10 ? "之後 10 " + u + "內既沒站上" + ma + "和 " + hi + "，也沒跌破 " + lo + "＝等待中（10 " + u + "內沒有結果）"
     : "到最新（之後第 " + left + " " + u + "）還沒確認也沒被推翻：10 " + u + "內收盤同時站上" + ma + "和 " + hi + "＝確認；先跌破 " + lo + "＝被推翻";
   return { title: String(e.t) + "｜止跌訊號・" + e.label, status: KF_STN[e.stage], sub: KF_DESC[e.type] || "", cls: "kf-" + e.stage,
     rows: [["訊號日", String(e.t) + "（" + e.label + "）"], ...(e.near ? [["同一段前面已有確認", String(e.near.t) + " " + e.near.label]] : []),
@@ -1021,8 +1021,19 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
         for (let j = li; j <= c; j++) yy = Math.max(yy, sg * Y(dn ? bars[j].h : bars[j].l));
         yy = sg * yy + 8 * sg;
         const xb = e.si < b ? X(e.si - a) : xr;
-        for (let moved = true; moved;) { moved = false; for (const r of brs) if (r[0] - 3 < xb && x < r[1] + 3 && Math.abs(r[2] - yy) < 4.5) { yy = r[2] + 5 * sg; moved = true; } }   // 4.5 不是 5：浮點誤差會無窮迴圈（同 demo）
+        // ▲▼ 的框也進避讓：撞到先放好的字／交易記號（關鍵K「破N↑」常落在確認那根）就連同橫線再往外挪，最多 8 步；都撞退回重疊最少那格（12-03 審查）
+        // 框四邊多留 2px（別的字的佔位框是估的，同 ks-t 找位置）
+        const ab = (v) => (dn ? [xb - 6.5, v - 4, xb + 6.5, v + 7] : [xb - 6.5, v - 7, xb + 6.5, v + 4]), room = (v) => (dn ? v - 7 >= T : v + 7 <= T + PH);
+        for (let moved = true, k = 0, best = null; moved;) {
+          moved = false;
+          for (const r of brs) if (r[0] - 3 < xb && x < r[1] + 3 && Math.abs(r[2] - yy) < 4.5) { yy = r[2] + 5 * sg; moved = true; }   // 4.5 不是 5：浮點誤差會無窮迴圈（同 demo）
+          if (moved || e.si >= b || !busyAt(ab(yy))) continue;
+          const o = hitArea(ab(yy));
+          if (!best || o < best[1]) best = [yy, o];   // 這格已過同方向橫線檢查，退回來不會疊線
+          if (k < 8 && room(yy + 5 * sg)) { yy += 5 * sg; k++; moved = true; } else yy = best[0];
+        }
         brs.push([x, xb, yy]);
+        if (e.si < b) placed.push(ab(yy));
         els.push(<path key={"ksl" + e.i + e.type + (e.dn ? "v" : "")} className="ks-ln" d={"M" + f1d(x) + "," + f1d(edge(bars[li])) + "V" + f1d(yy) + "H" + f1d(xb) + (e.si < b ? "V" + f1d(edge(bars[e.si - a])) : "")}
           fill="none" stroke={CO.confirm} strokeWidth="1" strokeDasharray="3 2" strokeOpacity=".85" clipPath={clip} pointerEvents="none" />);
         if (e.si < b) ksEls.push(<path key={"ksa" + e.i + e.type + (e.dn ? "v" : "")} className="ks-a" d={"M" + f1d(xb) + "," + f1d(yy - 5 * sg) + "l-4.5," + 7 * sg + "h9z"} fill={CO.confirm} {...h} />);
@@ -1059,8 +1070,8 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
     // 小點：確認字放好之後才放，K 上方往上疊（同一根幾個點、或撞到字就往上 7px）；上方貼頂沒位置改 K 下方往下疊；都撞選重疊最少的。滑過的感應圈比點大
     for (const [e, li, x, col, h] of dots) {
       const db = (y) => [x - 4.5, y - 4.5, x + 4.5, y + 4.5], ys = [], yd = [];
-      for (let k = 0, y = Y(bars[li].h) - 6; k < 8 && y - 4 >= T; k++, y -= 7) ys.push(y);
-      for (let k = 0, y = Y(bars[li].l) + 6; k < 8 && y + 4 <= T + PH; k++, y += 7) yd.push(y);
+      for (let k = 0, y = Y(bars[li].h) - 6; k < 12 && y - 4 >= T; k++, y -= 7) ys.push(y);
+      for (let k = 0, y = Y(bars[li].l) + 6; k < 12 && y + 4 <= T + PH; k++, y += 7) yd.push(y);
       if (e.dn) ys.unshift(...yd); else ys.push(...yd);   // 止跌先往下疊
       if (!ys.length) ys.push(T + 4);
       const y = ys.find((v) => !busyAt(db(v))) ?? ys.reduce((u, v) => (hitArea(db(v)) < hitArea(db(u)) ? v : u), ys[0]);

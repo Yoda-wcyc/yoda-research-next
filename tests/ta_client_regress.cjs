@@ -487,7 +487,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(h.includes("data-kslg") && !off.includes("data-kslg") && !off.includes(">｜止跌<"), "開著（ks 有值＝開關開＋日K）圖上線名列多一行顏色說明；關掉／非日K（ks＝null）沒有");
     assert.ok(raw.includes("八種型態都沒有「有效」；只能當「該開始注意」，不是賣訊號"), "說明有回測結論");
   });
-  await t("止漲訊號紅字再瘦身（12-02 v3）：確認距上一個紅字 ≤10 根改紅點（鏈式、錨＝上一個紅字；剛好 10 根＝紅點、11 根＝紅字）；紅點不拉線、滑過有說明", async () => {
+  await t("止漲訊號確認字再瘦身（12-02 v3；12-03 起綠色系）：確認距上一個確認字 ≤10 根改同段確認點（鏈式、錨＝上一個確認字；剛好 10 根＝點、11 根＝字）；點不拉線、滑過有說明", async () => {
     const { ksGroup } = ksLib.exports;
     const C = (i, type = "long_black", label = "長黑") => ({ i, t: "d" + i, type, label, stage: "confirm" });
     const g = ksGroup([C(0), C(0, "doji", "十字"), { ...C(3), stage: "release" }, C(10), C(11), { ...C(15), stage: "pending" }, C(21), C(22), C(32), C(33)]);
@@ -557,6 +557,12 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.strictEqual(P.kfInfo({ ...S(20, "piercing", "貫穿線", "pending", null, 1) }, full.bars, "D", N).status, "等待中");
     assert.strictEqual(P.kfInfo({ ...S(25, "engulf_bull", "多頭吞噬", "release", 27, 1) }, full.bars, "D", N).status, "被推翻");
     assert.strictEqual(P.ksInfo(ks[0], full.bars, "D", N).title, ks[0].t + "｜止漲訊號・長黑", "止漲說明不變");
+    assert.ok(Object.fromEntries(P.kfInfo({ ...S(20, "piercing", "貫穿線", "pending", null, 1) }, full.bars, "D", a + 31).rows)["三段式"].endsWith("＝等待中（10 天內沒有結果）"), "10 天已滿沒結果：三段式跟狀態同一個詞（等待中）");
+    // 5. ▼ 進避讓（12-03 審查）：兩個止跌確認同一天確認（同段不分組的情況直接給 near:null），第二個 ▼ 不能疊在第一個 ▼ 上（舊版只錯開橫線 5px、▼ 高 7px 會疊）
+    const h2 = renderToString(React.createElement(P.KChart, { d, full, smas: [], a, b: N, gaps: [], islands: [], rolls: [],
+      ks: [{ ...S(5, "long_red", "長紅", "confirm", 9, 1), near: null }, { ...S(7, "inv_hammer", "倒錘", "confirm", 9, 1), near: null }] })).replace(/<!-- -->/g, "");
+    const av = [...h2.matchAll(/<path class="ks-a" d="M([-\d.]+),([-\d.]+)l-4\.5,-7h9z"/g)].map((m) => [+m[1], +m[2]]);
+    assert.ok(av.length === 2 && av[0][0] === av[1][0] && Math.abs(av[0][1] - av[1][1]) >= 7, "同一根兩個 ▼ 不重疊：" + JSON.stringify(av));
   });
   await t("⛔ 四步永久刪（Yoda 11-24）：page.jsx／lib 不得再有「空方四步」「多方四步」「空1」「多1」標籤、ta-4step 匯入；舊 localStorage key 載入時刪", async () => {
     const files = [path.join(ROOT, "app", "ta", "page.jsx"), ...fs.readdirSync(path.join(ROOT, "lib")).filter((f) => /\.(js|jsx|mjs)$/.test(f)).map((f) => path.join(ROOT, "lib", f))];
