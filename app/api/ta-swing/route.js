@@ -1,7 +1,7 @@
 import { authOf, owners, store } from '../../../lib/ta-live';
 import { get } from '../../../lib/data-blob';
 import { latestPath, partPath, assemble } from '../../../lib/data-parts';
-import { valid, inject, summary } from '../../../lib/ta-swing';
+import { valid, inject, summary, series } from '../../../lib/ta-swing';
 import { SHELL } from '../../../lib/ta-swing-shell';
 import { gunzipSync } from 'zlib';
 
@@ -12,6 +12,7 @@ export const dynamic = 'force-dynamic';
 //   gzip 後經 /api/admin-put-data 分段上傳，同 tw_rs_panel）。閘門同 /api/ta-rs（401／403），不扣每天查詢額度。
 //   POST  Authorization: Bearer <會員登入票>  body {op:'page'}（預設）→ {ok, through, html}（html＝給 iframe srcdoc 的完整頁）
 //                                            body {op:'ck'} → {ok, through, built_at, day, score:{top,bottom}, conds:{<代碼>:{side,no,t,grade,on,last_on}}}
+//                                            body {op:'series'} → {ok, through, dates, top, bottom, temp, ladder}（12-03 K 線副圖／梯子標記，見 lib/ta-swing.js series）
 //   Blob 還沒有資料／資料壞 → 503 {ok:false, reason:'no-source'|'updating', error:'資料不足：…'}
 function R(data, status) {
   return Response.json(data, { status: status || 200, headers: { 'Cache-Control': 'private, no-store' } });
@@ -65,12 +66,13 @@ export async function POST(req) {
     let b = {};
     try { b = (await req.json()) || {}; } catch (e) { b = {}; }
     const op = b && b.op !== undefined ? b.op : 'page';
-    if (op !== 'page' && op !== 'ck') return R({ ok: false, reason: 'bad-input', error: 'op 要是 page 或 ck' }, 400);
+    if (op !== 'page' && op !== 'ck' && op !== 'series') return R({ ok: false, reason: 'bad-input', error: 'op 要是 page、ck 或 series' }, 400);
 
     const d = await data();
     if (!d) return R({ ok: false, reason: 'no-source', error: '資料不足：波段訊號資料還沒上傳' }, 503);
     if (d === 'updating') return R({ ok: false, reason: 'updating', error: '資料不足：波段訊號資料更新中，稍後再試' }, 503);
     if (op === 'ck') return R({ ok: true, ...summary(d) });
+    if (op === 'series') { if (!C.series || C.sd !== d) { C.series = series(d); C.sd = d; } return R({ ok: true, ...C.series }); }
     if (!C.page || C.d !== d) {
       const html = inject(SHELL, d);
       if (!html) return R({ ok: false, reason: 'error', error: '資料不足：外殼佔位對不上' }, 500);

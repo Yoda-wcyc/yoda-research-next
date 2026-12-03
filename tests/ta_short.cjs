@@ -265,7 +265,7 @@ t("ShortView：ⓘ 不用原生 title（手機無效），改成可聚焦的按�
 });
 t("page.jsx：選擇權分頁多一排子分頁（原試算｜作空試算）；原試算照舊用 OptView", () => {
   const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
-  assert.ok(raw.includes('[["calc", "原試算"], ["short", "作空試算"]]') && raw.includes("<ShortView key={rkOf(\"opt\")} rk={rkOf(\"opt\")} call={calls.opt} ckCall={call} gate={gate} SortTable={SortTable} />") && raw.includes("<OptView opt={opt} run={runOpt} />"));
+  assert.ok(raw.includes('[["calc", "原試算"], ["short", "作空試算"]]') && raw.includes("<ShortView key={rkOf(\"opt\")} rk={rkOf(\"opt\")} call={calls.opt} ckCall={call} gate={gate} SortTable={SortTable} onLv={setOptLv} />") && raw.includes("<OptView opt={opt} run={runOpt} onLv={setOptLv} />"));
 });
 
 (async () => {

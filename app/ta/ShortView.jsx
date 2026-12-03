@@ -101,7 +101,9 @@ function stOf(c, day) {
   return c.last_on && Date.parse(day) - Date.parse(c.last_on) <= 14 * 864e5 ? 1 : 0;
 }
 
-export default function ShortView({ call, ckCall = call, gate, SortTable, rk }) {   // ckCall：抓波段訊號門檻用，不記進選擇權的〔立刻更新〕狀態
+// 選擇權價位（12-03）：作空試算的標的 → 主圖代號（引擎的 symbol.yahoo）；NQ／MNQ 履約價是季月期貨點數、主圖是近月連續；XND＝NDX 的 1/100，主圖沒有
+const CHART_SYM = { QQQ: "QQQ", SMH: "SMH", SOXX: "SOXX", NVDA: "NVDA", NQ: "NQ=F", MNQ: "NQ=F", NDX: "^NDX" };
+export default function ShortView({ call, ckCall = call, gate, SortTable, rk, onLv = null }) {   // ckCall：抓波段訊號門檻用，不記進選擇權的〔立刻更新〕狀態
   const [sym, setSymS] = useState(() => { const s = lsGet(SYM_KEY); return ORDER.includes(s) ? s : "QQQ"; });
   const [f, setF] = useState(() => FORM0 || DEF);
   const [db, setDb] = useState(() => {
@@ -209,6 +211,15 @@ export default function ShortView({ call, ckCall = call, gate, SortTable, rk }) 
   const cap = +f.cap, B = (cap * +f.bp) / 100;
   const ctx = { m: def.m, r, fut, ivA: (+f.ivA || 0) / 100, ivB: (+f.ivB || 0) / 100 };
   const res = sts.map((x) => (gErr.length || !x.st ? null : calc(x.st, cap, B, ctx)));
+  // 三種結構的履約價與損益兩平回報給主頁（標的＝主圖時畫在 K 線上）
+  const lvKey = JSON.stringify([sym, res.map((o, i) => (o && sts[i].st ? [sts[i].st.legs.map((l) => [l.K, l.q]), o.be, sts[i].st.e] : null))]);
+  useEffect(() => {
+    if (!onLv) return;
+    const [, xs] = JSON.parse(lvKey), items = [];
+    xs.forEach((x, i) => { if (!x) return; x[0].forEach(([K, q]) => items.push({ kind: "k", p: K, pre: "①②③"[i] + (x[0].length > 1 ? (q > 0 ? "買" : "賣") : "") })); items.push({ kind: "be", p: x[1], pre: "①②③"[i] }); });
+    onLv({ src: "作空試算", sym: CHART_SYM[sym] || null, name: sym, items, note: fut ? "NQ／MNQ 履約價是季月期貨點數，主圖是近月連續，中間差轉倉價差" : "",
+      desc: xs.map((x, i) => (x ? NAMES[i] + " " + x[2] + " 到期" : "")).filter(Boolean).join("；") });
+  }, [lvKey]);   // eslint-disable-line react-hooks/exhaustive-deps
   const ivBad = fut && !(+f.nqiv > 0);   // 估算 IV 不對時「權利金是 0」是同一個原因，不重複列
   const errs = [...gErr, ...sts.flatMap((x) => x.e.filter((s) => !s.endsWith("讀取中") && !(ivBad && s.includes("權利金是 0"))))];
   const mny = (l) => pct((l.K / l.S0 - 1) * 100);

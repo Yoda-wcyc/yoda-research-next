@@ -551,3 +551,9 @@ html[data-theme="light"] .ta-sh{--sh-purple:#8944ab}
   .ta-rf{margin-left:0;flex-wrap:wrap;max-width:100%}
   .ta-rfst{white-space:normal;max-width:100%}
 }
+/* 同一張 K 線第二期（12-03）：副圖、波段訊號梯子、選擇權價位 */
+.ta-tabs .ta-subsel{width:auto;padding:2px 4px;font-size:calc(12px*var(--scale));margin-left:1px}
+svg.ta-k .sub-v{font-size:11px;font-weight:700}
+svg.ta-k .sub-hit{cursor:crosshair}
+svg.ta-k .lad-t{font-size:11.5px;font-weight:700;paint-order:stroke;stroke:#0b0f15;stroke-width:3px;stroke-linejoin:round;cursor:default} svg.ta-k .lad-d{cursor:default}
+.ta-tipbox.lad{border-left-color:#ff5f6b} .ta-tipbox.sub{border-left-color:#9aa4b2} .ta-tipbox.ol{border-left-color:#7fd1ff}
