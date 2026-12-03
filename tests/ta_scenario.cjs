@@ -1,7 +1,7 @@
 // 劇本示意 K（lib/ta-scenario.js，Yoda 11-24）。跑法：node tests/ta_scenario.cjs（失敗 exit 1）
 //  決定性（同輸入同輸出）、四條路徑 OHLC 合法＋對齊跳動單位、規劃點＝示意 K 上條件第一次成立那根（這裡另寫一份判斷逐根驗）、
 //  算不出回 null、空轉多／多轉空鏡像（K 上下翻轉後兩邊一模一樣）、時間軸跳過週末與休市（含半日市、美國期貨 18:00 開盤）、
-//  不改輸入、不影響回測與五階段結果、效能（一次四條 < 300ms）
+//  不改輸入、不影響回測結果、效能（一次四條 < 300ms）；壓力候選的大量 K＝lib/ta-trade bigVolIdx（12-03 去重，同舊的就地算法）
 //  資料：tests/ta_5stage_nq4h.json（NQ=F 4H，美東）、ta_5stage_2330d.json（2330 日K）
 const fs = require("fs"), path = require("path"), assert = require("assert");
 const ROOT = path.join(__dirname, "..");
@@ -14,7 +14,7 @@ const load = (f) => {
   require.cache[m.id] = m; m.loaded = true;
   return m.exports;
 };
-const TT = load("ta-trade.js"), F5 = load("ta-5stage.js"), S = load("ta-scenario.js");
+const TT = load("ta-trade.js"), S = load("ta-scenario.js");
 let fails = 0;
 function t(name, fn) { try { fn(); console.log("ok  ", name); } catch (e) { fails++; console.log("FAIL", name, "→", e && e.message); } }
 
@@ -252,15 +252,27 @@ t("時間軸：跳週末、休市、半日市（美股 13:00、美國期貨 13:1
   assert.ok(nq.sim.every((b) => !b.t.startsWith("2026-11-26 02") && !b.t.startsWith("2026-11-27 14")), "感恩節");
 });
 
-t("不改輸入、不影響回測與五階段：算劇本前後 backtest／fiveStage 結果一模一樣", () => {
+t("不改輸入、不影響回測：算劇本前後 backtest 結果一模一樣", () => {
   const bars = NQ.map((b) => ({ ...b })), snap = JSON.stringify(bars);
   const h = { t: bars.map((b) => b.t), o: bars.map((b) => b.o), h: bars.map((b) => b.h), l: bars.map((b) => b.l), c: bars.map((b) => b.c), v: bars.map((b) => b.v) };
-  const p = TT.normParams({ ma: "sma", ma_n: [8, 13, 34] }).p, lines = F5.smaLines(bars, p.ma_n);
-  const bt0 = JSON.stringify(TT.backtest(h, bars.length, p)), f50 = JSON.stringify([F5.fiveStage(bars, lines, "s"), F5.fiveStage(bars, lines, "l")]);
+  const p = TT.normParams({ ma: "sma", ma_n: [8, 13, 34] }).p;
+  const bt0 = JSON.stringify(TT.backtest(h, bars.length, p));
   run(bars, CASES[0][2], p.ma_n, 1); run(bars, CASES[0][2], p.ma_n, -1);
   assert.strictEqual(JSON.stringify(bars), snap, "輸入沒被改");
   assert.strictEqual(JSON.stringify(TT.backtest(h, bars.length, p)), bt0, "回測");
-  assert.strictEqual(JSON.stringify([F5.fiveStage(bars, lines, "s"), F5.fiveStage(bars, lines, "l")]), f50, "五階段");
+});
+
+t("大量 K（12-03 去重）：bigVolIdx(V, k)＝舊的就地算法（最近 120 根、量 > 0、量大的先、同量取較近、取 5）；缺量 null 不算", () => {
+  for (const bars of [NQ, TW]) {
+    const V = bars.map((b) => b.v);
+    for (const k of [1, 30, 121, 500, bars.length]) {
+      const old = [];
+      for (let i = Math.max(0, k - 120); i < k; i++) if (bars[i].v > 0) old.push(i);
+      old.sort((x, y) => bars[y].v - bars[x].v || y - x);
+      assert.deepStrictEqual(TT.bigVolIdx(V, k), old.slice(0, 5), "k=" + k);
+    }
+  }
+  assert.deepStrictEqual(TT.bigVolIdx([null, 5, 0, 5, NaN, 3], 6), [3, 1, 5], "同量取較近、null／0／NaN 不算");
 });
 
 t("效能：一次算四條（兩個方向、三組均線）每次 < 300ms", () => {

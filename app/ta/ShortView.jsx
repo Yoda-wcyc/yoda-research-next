@@ -104,6 +104,12 @@ function stOf(c, day) {
 // 選擇權價位（12-03）：作空試算的標的 → 主圖代號（引擎的 symbol.yahoo）；NQ／MNQ 履約價是季月期貨點數、主圖是近月連續（畫之前換成近月口徑）；
 // NDX、XND 主圖不支援（引擎只收 ^TWII、^SOX 兩個 ^ 指數）→ 不對應，頁面寫「主圖不支援」
 const CHART_SYM = { QQQ: "QQQ", SMH: "SMH", SOXX: "SOXX", NVDA: "NVDA", NQ: "NQ=F", MNQ: "NQ=F" };
+// 主圖代號帶入（12-03）：主圖在清單內 → 寫進記住的標的（下次掛載就是它；NQ=F 取 ORDER 裡先出現的 NQ，不是 MNQ）；不在清單＝不動
+export function shortFromChart(yahoo) {
+  const k = ORDER.find((x) => CHART_SYM[x] === yahoo);
+  if (k) lsSet(SYM_KEY, k);
+  return k || null;
+}
 export default function ShortView({ call, ckCall = call, gate, SortTable, rk, onLv = null }) {   // ckCall：抓波段訊號門檻用，不記進選擇權的〔立刻更新〕狀態
   const [sym, setSymS] = useState(() => { const s = lsGet(SYM_KEY); return ORDER.includes(s) ? s : "QQQ"; });
   const [f, setF] = useState(() => FORM0 || DEF);
