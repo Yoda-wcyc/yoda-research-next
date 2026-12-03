@@ -404,7 +404,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     delete globalThis.localStorage;
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
     assert.ok(raw.includes("data-mk title=") && raw.includes(">標記</button>") && raw.includes("mkOn={mkOn} kkOn={kkOn}"), "工具列一顆「標記」接到圖");
-    assert.ok(!raw.includes(">撐壓線</button>") && !raw.includes("data-mk={k}") && !/yoda_ta_(gap|isl|vol)/.test(raw), "撐壓線鈕併進標記、三顆分開的鈕與舊 key 都拿掉");
+    assert.ok(!raw.includes(">撐壓線</button>") && !raw.includes("data-mk={k}") && !/yoda_ta_(gap|isl|vol)\b/.test(raw), "撐壓線鈕併進標記、三顆分開的鈕與舊 key 都拿掉");
   });
   await t("關鍵K（11-23）：大量 K＝之前 120 根前五大量；第一次收盤站上最高「破①↑」、跌破最低「破①↓」各只一次；框＋hover；開關記 localStorage；面板進場選項（沒量不可用）", async () => {
     // 30 根平盤（量 1000）→ 第 30 根爆量 9000（高 104、低 98）→ 第 36 根收 105 第一次站上 → 第 40 根又站上不算 → 第 45 根收 97 第一次跌破
@@ -1109,7 +1109,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const src = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
     assert.ok(/data-mk[^>]*>標記<\/button>\s*<button[^>]*data-ks[^>]*>止漲訊號<\/button>\s*<button[^>]*data-kk>關鍵K<\/button>\s*<span className="ta-seglab ta-glab"[^>]*>五階段<\/span>[^\n]*\s*<button[^>]*aria-label="反彈五階段" data-b5>反彈<\/button>\s*<button[^>]*aria-label="修正五階段" data-c5>修正<\/button>/.test(src), "鈕在關鍵K 旁（11-24：組名「五階段」＋反彈／修正，aria-label 全名；12-02 前面是「標記」「止漲訊號」「關鍵K」）");
     assert.strictEqual(P.readB5(), false); assert.strictEqual(P.readC5(), false);
-    assert.ok(src.includes('pickB5 = () => { setB5On(!b5On); lsSet(B5_KEY, b5On ? "0" : "1"); pickView("chart"); }'));
+    assert.ok(src.includes('pickB5 = () => { setB5On(!b5On); lsSet(B5_KEY, b5On ? "0" : "1"); }'));
     assert.ok(!/fiveStage|co5|f5/.test(src.slice(src.indexOf("function RulePanel"), src.indexOf("function RulePanel") + 20000).split("\n// ")[0]), "不進面板");
     const TZ = "America/New_York", e = P.barEndTf("2026-11-23 14:00", "4H", TZ, "fut");
     assert.strictEqual(e, P.tzMs("2026-11-23 17:00", TZ), "期貨 4H 14:00 那根收在 17:00");
@@ -1167,7 +1167,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(hw.includes('aria-label="空轉多劇本，劇本限 1H／4H／日K"') && !hw.includes("data-sc-off"), "週K 說明放 aria、工具列不另放字（1440 排一行）");
     assert.strictEqual(P.nextSc(null, "up"), "up"); assert.strictEqual(P.nextSc("up", "dn"), "dn", "互斥：按另一顆＝換過去");
     assert.strictEqual(P.nextSc("up", "up"), null, "再按收起"); assert.strictEqual(P.nextSc("dn", "dn"), null);
-    assert.ok(src.includes("const pickSc = (k) => { setScOn((x) => nextSc(x, k)); pickView(\"chart\"); };"), "按下就回 K 線圖");
+    assert.ok(src.includes("const pickSc = (k) => { setScOn((x) => nextSc(x, k)); };"), "按下不切圖下面板（12-03：K 線永遠在）");
     assert.ok(!/yoda_ta_sc|lsSet\([^)]*[Ss]c[A-Z]?On/.test(src), "不記 localStorage");
     assert.ok(src.includes('sc={SC_TFS.includes(d.tf) ? scOn : null}'), "週K 不傳劇本給圖");
     assert.deepStrictEqual(P.SC_TFS, ["1H", "4H", "D"]);
@@ -1321,10 +1321,10 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
   });
   await t("全螢幕（11-24）：鈕在圖上方「只看路徑」右邊（劇本關時那排只剩它）、工具列不再有 ⛶；有 API → requestFullscreen（含 webkit）、再按 exitFullscreen；沒有／被拒 → CSS 退路 class、再按還原", async () => {
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
-    const tb = raw.slice(raw.indexOf('<div className="ta-seg ta-vseg">'), raw.indexOf('<div className="ta-pane" hidden={view !== "chart"}>'));
+    const tb = raw.slice(raw.indexOf('<div className="ta-seg ta-vseg">'), raw.indexOf('<div className="ta-pane" ref={paneRef}>'));
     assert.ok(tb.includes(">選擇權</button>") && !/ta-fsbtn|⛶|fsBtn/.test(tb.slice(0, tb.indexOf("計算中"))), "工具列不再有全螢幕鈕");
     assert.ok(/const fsBtn = \(\s*<button type="button" aria-pressed=\{!!fs\} className=\{"ta-tab ta-fsbtn"[^>]*aria-label="全螢幕"/.test(raw) && raw.includes("fsBtn={fsBtn} fs={!!fs} />"), "鈕交給 ChartArea");
-    assert.ok(raw.includes('{fs && !(view === "chart" && d) ? <div className="ta-sctabs">{fsBtn}</div> : null}'), "全螢幕中切到別的分頁：離開鈕照樣在");
+    assert.ok(raw.includes('{fs && !d ? <div className="ta-sctabs">{fsBtn}</div> : null}'), "全螢幕中圖沒畫出來：離開鈕照樣在");
     const fx = JSON.parse(fs.readFileSync(path.join(ROOT, "tests", "ta_5stage_nq4h.json"), "utf8"));
     const B = fx.bars, n = B.length, col = (j) => B.map((x) => x[j]);
     const d = { tf: "4H", symbol: { yahoo: "NQ=F", code: "NQ1!", market: "fut", timezone: "America/New_York" }, bars_completed: n,
@@ -1378,20 +1378,37 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
     assert.ok(raw.includes('import WaveView from "./WaveView";'), "import WaveView");
     assert.ok(/pickView\(view === "idx" \? "chart" : "idx"\)}>指數位階<\/button>\s*<button[^>]*aria-pressed={view === "wave"}[^>]*\s*onClick={\(\) => pickView\(view === "wave" \? "chart" : "wave"\)}>波浪<\/button>\s*<button[^]*?>區間強弱</.test(raw), "「波浪」緊接在「指數位階」右邊、「區間強弱」左邊");
-    assert.ok(/{view === "wave" \? \(\s*<div className="ta-pane">\s*<Boundary reset={view}><WaveView key={rkOf\("wave"\)} rk={rkOf\("wave"\)} call={calls\.wave} gate={gate} \/><\/Boundary>/.test(raw), "view===wave 才畫，帶 call／gate");
+    assert.ok(/{view === "wave" \? \(\s*<div className="ta-bpane" ref={bpRef} data-view={view}>\s*<Boundary reset={view}><WaveView key={rkOf\("wave"\)} rk={rkOf\("wave"\)} call={calls\.wave} gate={gate} \/><\/Boundary>/.test(raw), "view===wave 才畫，帶 call／gate");
     const st = {}; globalThis.localStorage = { getItem: (k) => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: (k) => { delete st[k]; } };
     st.yoda_ta_view = "wave"; assert.strictEqual(P.readView(), "wave");
     st.yoda_ta_view = "waves"; assert.strictEqual(P.readView(), "chart");
-    assert.ok(raw.includes('.ta-tabs:not([data-view="chart"])') || fs.readFileSync(path.join(ROOT, "app", "ta", "ta.css"), "utf8").includes('.ta-tabs:not([data-view="chart"])'), "非 K 線分頁時其他鈕不顯示選中（同指數位階）");
+    assert.ok(!fs.readFileSync(path.join(ROOT, "app", "ta", "ta.css"), "utf8").includes('.ta-tabs:not([data-view="chart"])'), "12-03：K 線永遠在，開圖下面板時 K 線鈕照樣顯示選中");
   });
 
   await t("波段訊號分頁（11-26，12-01 由「多空波段」改名）：「選擇權」右邊有「波段訊號」鈕、readView 接受 swing、view===swing 才畫 SwingView（帶 call／gate）", async () => {
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
     assert.ok(raw.includes('import SwingView from "./SwingView";'));
     assert.ok(/>選擇權<\/button>\s*<button[^>]*aria-pressed={view === "swing"}[^>]*\s*onClick={\(\) => pickView\(view === "swing" \? "chart" : "swing"\)}>波段訊號<\/button>/.test(raw), "「波段訊號」緊接在「選擇權」右邊");
-    assert.ok(/{view === "swing" \? \(\s*<div className="ta-pane">\s*<Boundary reset={view}><SwingView key={rkOf\("swing"\)} call={calls\.swing} gate={gate} \/><\/Boundary>/.test(raw), "view===swing 才畫");
+    assert.ok(/{view === "swing" \? \(\s*<div className="ta-bpane" ref={bpRef} data-view={view}>\s*<Boundary reset={view}><SwingView key={rkOf\("swing"\)} call={calls\.swing} gate={gate} \/><\/Boundary>/.test(raw), "view===swing 才畫");
     const st = {}; globalThis.localStorage = { getItem: (k) => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: (k) => { delete st[k]; } };
     st.yoda_ta_view = "swing"; assert.strictEqual(P.readView(), "swing");
+  });
+
+  await t("同一張 K 線（12-03 Yoda）：六顆分頁鈕換圖下面板、K 線永遠在不卸載；K 線功能鈕不再切 view；面板在 K 線區塊外（換商品／週期不重載）；開面板時 ①②③ 讓位", async () => {
+    const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
+    assert.ok(!raw.includes('hidden={view !== "chart"}') && raw.includes('<div className="ta-pane" ref={paneRef}>'), "K 線那頁不再藏起來");
+    assert.strictEqual((raw.match(/pickView\("chart"\)/g) || []).length, 0, "沒有任何地方強制切回 chart");
+    assert.strictEqual((raw.match(/onClick=\{\(\) => pickView\(view === "(\w+)" \? "chart" : "\1"\)\}/g) || []).length, 6, "六顆鈕再按一次＝回 ①②③");
+    const pane = raw.slice(raw.indexOf('<div className="ta-pane" ref={paneRef}>'), raw.indexOf('<div className="ta-foot">'));
+    assert.strictEqual((pane.match(/<div className="ta-bpane" ref=\{bpRef\} data-view=\{view\}>/g) || []).length, 6, "六個面板都在 K 線那頁裡");
+    assert.ok(pane.indexOf('<div className="ta-one"') < pane.indexOf("</Boundary>\n            ) : null}") && pane.indexOf("</Boundary>\n            ) : null}") < pane.indexOf('className="ta-bpane"'), "面板在 {d ? ... : null} 之後（K 線區塊外，換商品／週期不重掛）");
+    assert.ok(raw.includes('blk={view === "chart"}') && raw.includes("{blk ? <BlockTabs d={d} view={view} /> : null}"), "開面板時 ①②③ 讓位");
+    assert.ok(!raw.slice(raw.indexOf("{/* 全螢幕中圖沒畫出來"), raw.indexOf('<div className="ta-pane" ref={paneRef}>')).includes("view ==="), "右欄不再有整頁換掉的分頁");
+    // localStorage 舊值相容
+    const st = {}; globalThis.localStorage = { getItem: (k) => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: (k) => { delete st[k]; } };
+    for (const v of ["chart", "idx", "wave", "rs", "tt", "opt", "swing"]) { st.yoda_ta_view = v; assert.strictEqual(P.readView(), v); }
+    const css = fs.readFileSync(path.join(ROOT, "app", "ta", "ta.css"), "utf8");
+    assert.ok(/\.ta-bpane\{[^}]*border-top:1px solid var\(--border\)/.test(css), "面板跟 K 線區之間一條分隔線");
   });
 
   await t("訊號開關式（11-24）：點亮著的那顆＝全關 none、全關點哪顆切哪顆；none 存得住；圖上無 ▲▼✕／停損線／出場線；不閃；① 只寫「訊號已全關」；回測照算", async () => {
@@ -1506,9 +1523,9 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(raw.includes('<ChartArea key={(symInfo.yahoo || sym) + "|" + d.tf}'), "換商品／週期重掛 ChartArea");
     assert.ok(raw.includes('const crKey = crR ? [nf, crR.r.close, p.ma_n.join()].join("|") : "";') && raw.includes("const sim = crKey && simS.key === crKey ? simS : sim0;"), "key 換了就回到未模擬");
     assert.ok(raw.includes('useEffect(() => { pR.current = 0; setSimS((s) => (s.key === crKey ? s : { key: crKey, sc: "a", k: 0, on: false, play: false, run: 0 })); }, [crKey]);'), "關掉再打開／換回同一組均線：state 與播放位置都清掉，不接舊的（12-02 審查 med-1）");
-    assert.ok(/if \(!sim\.play \|\| !act\) return undefined;[\s\S]{0,600}?id = requestAnimationFrame\(tick\);\s+return \(\) => cancelAnimationFrame\(id\);\s+\}, \[sim\.play, crKey, sim\.run, act\]\);/.test(raw) && !/setInterval\([^\n]*CR_MS/.test(raw), "rAF 迴圈：停下／換 key／重播／切分頁／卸載都取消；不用 setInterval");
+    assert.ok(/if \(!sim\.play\) return undefined;[\s\S]{0,600}?id = requestAnimationFrame\(tick\);\s+return \(\) => cancelAnimationFrame\(id\);\s+\}, \[sim\.play, crKey, sim\.run\]\);/.test(raw) && !/setInterval\([^\n]*CR_MS/.test(raw), "rAF 迴圈：停下／換 key／重播／卸載都取消；不用 setInterval");
     assert.ok(raw.includes("if (n++ >= 2) pR.current = Math.min(CR_H, pR.current + Math.min(50, now - last) / CR_MS);") && raw.includes("if (scn) paintR.current(pR.current, crMv);"), "以時間為準、前兩幀只起算、單幀最多 50ms（12-02 審查）；每次 render 後照播放位置重畫 canvas");
-    assert.ok(raw.includes('act={view === "chart"}') && raw.includes("s.play ? { ...s, play: false, k, fr: pR.current - k > 1e-9 } : { ...s, play: true }"), "切到其他分頁先停；暫停記下整數根＋是否停在兩根之間、繼續從播放位置接");
+    assert.ok(!/\bact\b/.test(raw.slice(raw.indexOf("function ChartArea("), raw.indexOf("function ChartArea(") + 300)) && raw.includes("s.play ? { ...s, play: false, k, fr: pR.current - k > 1e-9 } : { ...s, play: true }"), "12-03 圖下面板不停播（K 線永遠在）；暫停記下整數根＋是否停在兩根之間、繼續從播放位置接");
     // 12-02 審查：每幀只重畫疊在上面的 canvas，不改 SVG 屬性（整張 SVG 不重新 layout／paint）；移動中黃點只畫在 canvas、SVG 不畫；關掉推演 canvas 整個拿掉
     const pnt = raw.slice(raw.indexOf("paintR.current = (p, mv) => {"), raw.indexOf("useLayoutEffect(() => {   // 任何 render"));
     assert.ok(pnt.length > 500 && !/setAttribute|querySelectorAll|transform/.test(pnt) && pnt.includes('cv.getContext("2d")') && pnt.includes("lerpPts(P, p)"), "paintR 只畫 canvas（不 setAttribute／不每幀 querySelectorAll／不 transform）");

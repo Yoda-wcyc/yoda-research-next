@@ -1435,7 +1435,7 @@ function RangeNav({ bars, a, b, onChange }) {
 }
 
 // 圖＋導覽列＋圖下三個分頁：區間狀態放這裡（② 缺口、③ 前五大量的表跟著區間變）；父層用 key＝代號|週期，換代號或週期就重新掛載＝回到預設區間
-function ChartArea({ d, p = DEF_P, mkOn = true, ksOn = false, kkOn = true, b5On = false, c5On = false, co5 = null, onCo5 = null, sc = null, crOn = false, fsBtn = null, fs = false, act = true }) {
+function ChartArea({ d, p = DEF_P, mkOn = true, ksOn = false, kkOn = true, b5On = false, c5On = false, co5 = null, onCo5 = null, sc = null, crOn = false, fsBtn = null, fs = false, blk = true }) {
   const ch = d.chart || {};
   const full = useMemo(() => fullSeries(d), [d.history, ch.bars, d.bars_completed]);   // eslint-disable-line react-hooks/exhaustive-deps
   const N = full.bars.length;
@@ -1464,7 +1464,7 @@ function ChartArea({ d, p = DEF_P, mkOn = true, ksOn = false, kkOn = true, b5On 
   // 換商品／週期 ChartArea 整個重掛。播放位置（帶小數）在 pR，rAF 每幀只重畫疊在圖上的 canvas（推演線、推演 K、目前位置直線、黃點）與換根時的狀態字，不 setState；
   // fr＝暫停在兩根之間（黃點留在 canvas）
   const crKey = crR ? [nf, crR.r.close, p.ma_n.join()].join("|") : "";
-  // run＝第幾次按情境鈕／重播：播放迴圈重新起算；act＝圖那一頁看得到（切到其他分頁先停，回來接著走）
+  // run＝第幾次按情境鈕／重播：播放迴圈重新起算（12-03 起 K 線永遠在，切圖下面板不停播）
   const sim0 = { key: crKey, sc: "a", k: 0, on: false, play: false, run: 0 };
   const [simS, setSimS] = useState(sim0);
   const sim = crKey && simS.key === crKey ? simS : sim0;
@@ -1515,7 +1515,7 @@ function ChartArea({ d, p = DEF_P, mkOn = true, ksOn = false, kkOn = true, b5On 
     if (scn) paintR.current(pR.current, crMv);
   });
   useEffect(() => {
-    if (!sim.play || !act) return undefined;
+    if (!sim.play) return undefined;
     let id = 0, last = 0, n = 0;
     const tick = (now) => {
       // 以時間為準（每幀依經過的時間前進）；前兩幀只起算（按下去那次整張 SVG 重畫、第一次點陣化不算），單幀最多算 50ms（卡一下黃點不跳一段）
@@ -1527,7 +1527,7 @@ function ChartArea({ d, p = DEF_P, mkOn = true, ksOn = false, kkOn = true, b5On 
     };
     id = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(id);
-  }, [sim.play, crKey, sim.run, act]);
+  }, [sim.play, crKey, sim.run]);
   // 抵扣價：劇本開著或抵扣價推演開著才畫；播放時底圖畫在記下的第 k 根（> 最後一根已收完的 K＝推演出來、收在情境價的那根），播放中再由 rAF 平移
   const dd = useMemo(() => (crR ? dedAt(crR.r, sim.k).map(({ j, N, i }) => ({ i, c: i <= crR.r.t ? crR.r.C[i] : (scn || crR.r).close, ns: [N], lab: "短中長"[j], sim: i > crR.r.t }))
     : scr ? deductionPoints(full.bars.slice(0, nf), p.ma_n, p.ma) : null), [!!scr, crR, scn, sim.k, full, nf, p.ma, p.ma_n.join()]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -1725,7 +1725,7 @@ function ChartArea({ d, p = DEF_P, mkOn = true, ksOn = false, kkOn = true, b5On 
       {NX > NAV_MIN ? <RangeNav bars={fullX.bars} a={a} b={b} onChange={setR} /> : null}
       {crR ? <CritPanel cr={crR} u={crU} bars={full.bars} tf={d.tf} /> : null}
       {scr && !po ? <ScPlan scr={scr} cur={cur} no={scr.nos && scr.nos[scK]} /> : null}
-      <BlockTabs d={d} view={view} />
+      {blk ? <BlockTabs d={d} view={view} /> : null}
       {info ? (
         <div ref={box} className={"ta-tipbox " + (tip.kind === "s5" ? "s5t-" + info.cls : tip.kind === "sc" || tip.kind === "dd" || tip.kind === "cr" || tip.kind === "ks" ? info.cls : tip.t.side === 1 ? "long" : "short")} role="tooltip" style={{ left: 0, top: 0, visibility: "hidden" }}>
           <div className="tt">{info.title}{tip.kind === "entry" && trd.open && trd.open.entry_i === tip.t.entry_i ? <span className="hold">持倉中</span>
@@ -2731,6 +2731,17 @@ export default function TaPage() {
   const [side, setSide] = useState(readSide);
   const [view, setView] = useState(readView);   // chart＝K 線｜idx＝指數位階
   const pickView = (v) => { setView(v); lsSet(VIEW_KEY, v); };
+  const paneRef = useRef(null), bpRef = useRef(null);
+  useEffect(() => {   // 12-03 K 線永遠在、六顆鈕換圖下面板：面板頂端在畫面下方看不到 → 捲到面板頂端落在約 35% 高（上面還看得到 K 線下半）
+    const el = bpRef.current, pane = paneRef.current;
+    if (view === "chart" || !el || !pane) return;
+    const own = pane.scrollHeight > pane.clientHeight + 1, pr = own ? pane.getBoundingClientRect() : { top: 0, height: window.innerHeight };
+    const y = el.getBoundingClientRect().top - pr.top;
+    if (y < pr.height - 80) return;
+    let red = false;
+    try { red = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (er) {}
+    (own ? pane : window).scrollBy({ top: y - pr.height * 0.35, behavior: red ? "auto" : "smooth" });
+  }, [view]);
   const [idx, setIdx] = useState(null);         // {date, html}｜{error}；整個分頁期間只抓一次（失敗的下次打開再抓）
   const [rs, setRs] = useState({});             // 區間強弱：市場 → {data（最後一次成功的結果）, error, busy, range}
   const [rsMkt, setRsMkt] = useState(readRsMkt); // tw｜us，記在 localStorage
@@ -2746,22 +2757,22 @@ export default function TaPage() {
   const optSeq = useRef(0);
   const [optSub, setOptSub] = useState(readOptSub);
   const pickOptSub = (k) => { setOptSub(k); lsSet(OPT_SUB_KEY, k); };
-  const pickSide = (k) => { const v = nextSide(side, k); setSide(v); lsSet(SIDE_KEY, v); pickView("chart"); };
+  const pickSide = (k) => { const v = nextSide(side, k); setSide(v); lsSet(SIDE_KEY, v); };
   const [mkOn, setMkOn] = useState(readMarks);
-  const pickMk = () => { setMkOn(!mkOn); lsSet(MARKS_KEY, mkOn ? "0" : "1"); pickView("chart"); };
+  const pickMk = () => { setMkOn(!mkOn); lsSet(MARKS_KEY, mkOn ? "0" : "1"); };
   const [ksOn, setKsOn] = useState(readKs);
-  const pickKs = () => { setKsOn(!ksOn); lsSet(KS_KEY, ksOn ? "0" : "1"); pickView("chart"); };
+  const pickKs = () => { setKsOn(!ksOn); lsSet(KS_KEY, ksOn ? "0" : "1"); };
   const [kkOn, setKkOn] = useState(readKk);
-  const pickKk = () => { setKkOn(!kkOn); lsSet(KK_KEY, kkOn ? "0" : "1"); pickView("chart"); };
+  const pickKk = () => { setKkOn(!kkOn); lsSet(KK_KEY, kkOn ? "0" : "1"); };
   useEffect(dropOld4, []);
   const [b5On, setB5On] = useState(readB5);
-  const pickB5 = () => { setB5On(!b5On); lsSet(B5_KEY, b5On ? "0" : "1"); pickView("chart"); };
+  const pickB5 = () => { setB5On(!b5On); lsSet(B5_KEY, b5On ? "0" : "1"); };
   const [c5On, setC5On] = useState(readC5);
-  const pickC5 = () => { setC5On(!c5On); lsSet(C5_KEY, c5On ? "0" : "1"); pickView("chart"); };
+  const pickC5 = () => { setC5On(!c5On); lsSet(C5_KEY, c5On ? "0" : "1"); };
   const [crOn, setCrOn] = useState(readCr);
-  const pickCr = () => { setCrOn(!crOn); lsSet(CR_KEY, crOn ? "0" : "1"); pickView("chart"); };
+  const pickCr = () => { setCrOn(!crOn); lsSet(CR_KEY, crOn ? "0" : "1"); };
   const [scOn, setScOn] = useState(null);   // 劇本：null｜"up" 空轉多｜"dn" 多轉空（不記 localStorage）
-  const pickSc = (k) => { setScOn((x) => nextSc(x, k)); pickView("chart"); };
+  const pickSc = (k) => { setScOn((x) => nextSc(x, k)); };
   const fsRef = useRef(null);
   const [fs, setFs] = useState(0);   // 0 關｜1 Fullscreen API｜2 CSS 鋪滿
   useEffect(() => {
@@ -2990,7 +3001,12 @@ export default function TaPage() {
     up((o) => (j.ok ? { data: j, busy: false, error: "" } : { ...(o || {}), busy: false, error: j.error || "讀取失敗", range: j.range }));
   }, [gate, calls]);
   useEffect(() => { if (phase === "app" && view === "rs" && !rs[rsMkt]) runRs(rsMkt, {}); }, [phase, view, rs, rsMkt, runRs]);   // 每個市場第一次打開＝近 1 月
-  const rsCode = useCallback((c) => { pickView("chart"); load(c, "D"); }, [load]);
+  const rsCode = useCallback((c) => {   // 下方面板點代號：面板留著，捲回 K 線頂端（桌機捲右欄、手機單欄捲整頁）
+    load(c, "D");
+    const pane = paneRef.current;
+    if (!pane) return;
+    if (pane.scrollHeight > pane.clientHeight + 1) pane.scrollTo({ top: 0 }); else pane.scrollIntoView({ block: "start" });
+  }, [load]);
   const ttSeq = useRef({});
   const loadTt = useCallback((mk) => {   // 趨勢樣板：每個市場只收自己最後一次的回應；已有資料時重抓失敗留舊表（原因顯示在〔立刻更新〕旁）
     const my = (ttSeq.current[mk] = (ttSeq.current[mk] || 0) + 1);
@@ -3074,8 +3090,8 @@ export default function TaPage() {
     } else setMsg((j && j.error) || "登入失敗，請確認 email 與密碼");
   };
   const logout = () => { lsSet(TOK_KEY, null); tok.current = ""; cache.current.clear(); fly.current.clear(); setMtf(null); setData(null); setSym(""); setMsg(""); setPhase("login"); };
-  const submit = (e) => { e.preventDefault(); const s = q.trim(); if (s) { setDd(null); pickView("chart"); load(s, tf); setQ(""); } };
-  const pickRecent = (s) => { setDd(null); pickView("chart"); load(s, tf); };
+  const submit = (e) => { e.preventDefault(); const s = q.trim(); if (s) { setDd(null); load(s, tf); setQ(""); } };
+  const pickRecent = (s) => { setDd(null); load(s, tf); };
   const ddKey = (e) => {   // 只有輸入框空著（下拉打開）時 ↑↓Enter 才管清單；打了字 Enter 照舊查打的代號
     if (e.key === "Escape") { setDd(null); return; }
     if (q || !recent.length || !["ArrowDown", "ArrowUp", "Enter"].includes(e.key)) return;
@@ -3163,14 +3179,14 @@ export default function TaPage() {
         <div ref={fsRef} className={"ta-right" + (fs ? " ta-fs" : "") + (fs === 2 ? " ta-fsfb" : "")}>
           {fs ? <div className="ta-wm" aria-hidden="true">{Array.from({ length: 36 }, (_, i) => <span key={i}>{wm || "會員專屬"}</span>)}</div> : null}
           <div className="ta-tabs" data-view={view}>
-            <TfTabs tf={tf} tfs={symInfo.tfs} blink={blink} onPick={(k) => { if (MTF_TFS.includes(k)) dropBlink(); pickView("chart"); if (sym) load(sym, k); else setTf(k); }} />
+            <TfTabs tf={tf} tfs={symInfo.tfs} blink={blink} onPick={(k) => { if (MTF_TFS.includes(k)) dropBlink(); if (sym) load(sym, k); else setTf(k); }} />
             <div className="ta-seg" role="group" aria-label="均線組">
               <span className="ta-seglab">均線</span>
               {MA_SETS.map(([k, nm]) => {
                 const bl = co5.length > 0 && (k === "short" || k === "mid");   // 反彈五階段共振：「短」「中」一起閃（同圖上共振框紅 #ff5f6b；b-co5 專用，1H/4H 的 b-up/b-dn 不動）
                 return (
                   <button key={k} type="button" aria-pressed={maSet === k} className={"ta-tab" + (maSet === k ? " on" : "") + (bl ? " ta-blink b-co5" : "")} data-co5={bl ? 1 : undefined}
-                    onClick={() => { if (bl) dropCo5(co5); setDraft((x) => pickMaSet(x, k)); pickView("chart"); }} title={bl ? co5Tip : MA_NM[k]}>{nm}</button>
+                    onClick={() => { if (bl) dropCo5(co5); setDraft((x) => pickMaSet(x, k)); }} title={bl ? co5Tip : MA_NM[k]}>{nm}</button>
                 );
               })}
             </div>
@@ -3208,55 +3224,9 @@ export default function TaPage() {
             {rfBtn}
             {busy ? <span className="ta-kbd">計算中…</span> : null}
           </div>
-          {/* 全螢幕中切到別的分頁／圖沒畫出來：離開鈕照樣看得到（CSS 退路沒有 Esc 的手機才不會卡住） */}
-          {fs && !(view === "chart" && d) ? <div className="ta-sctabs">{fsBtn}</div> : null}
-          {view === "idx" ? (
-            <div className="ta-pane">
-              <Boundary reset={idx}>
-                {!idx ? <div className="ta-ph">讀取中…</div> : idx.error ? <div className="ta-err"><span>{idx.error}</span></div> : <IdxView x={idx} />}
-              </Boundary>
-            </div>
-          ) : null}
-          {view === "wave" ? (
-            <div className="ta-pane">
-              <Boundary reset={view}><WaveView key={rkOf("wave")} rk={rkOf("wave")} call={calls.wave} gate={gate} /></Boundary>
-            </div>
-          ) : null}
-          {view === "rs" ? (
-            <div className="ta-pane">
-              {mktSeg}
-              {RS_MKTS.map(([k]) => (   // 兩個市場都留著（只藏起來）＝各自的輸入與結果切回來還在
-                <div key={k} hidden={rsMkt !== k}>
-                  <Boundary reset={rs[k]}>{rs[k] ? <RsView key={rs[k].data ? "ok" : "init"} mk={k} rs={rs[k]} run={(b) => runRs(k, b)} onCode={rsCode} /> : <div className="ta-ph">讀取中…</div>}</Boundary>
-                </div>
-              ))}
-            </div>
-          ) : null}
-          {view === "tt" ? (
-            <div className="ta-pane">
-              {mktSeg}
-              <Boundary reset={tt[rsMkt]}>
-                {!tt[rsMkt] || tt[rsMkt].busy ? <div className="ta-ph">讀取中…</div>
-                  : tt[rsMkt].error ? <div className="ta-err" role="alert"><span>{tt[rsMkt].error}</span><button type="button" className="ta-btn" onClick={() => setTt((a) => ({ ...a, [rsMkt]: undefined }))}>重試</button></div>
-                  : <TtView x={tt[rsMkt].data} mk={rsMkt} onCode={rsCode} />}
-              </Boundary>
-            </div>
-          ) : null}
-          {view === "opt" ? (
-            <div className="ta-pane">
-              <div className="ta-seg ta-opt-sub" role="group" aria-label="選擇權子分頁">
-                {OPT_SUBS.map(([k, nm]) => <button key={k} type="button" aria-pressed={optSub === k} className={"ta-tab" + (optSub === k ? " on" : "")} onClick={() => pickOptSub(k)} data-sub={k}>{nm}</button>)}
-              </div>
-              {optSub === "short" ? <Boundary reset={optSub}><ShortView key={rkOf("opt")} rk={rkOf("opt")} call={calls.opt} ckCall={call} gate={gate} SortTable={SortTable} /></Boundary>
-                : <Boundary reset={opt}>{opt.sym ? <OptView opt={opt} run={runOpt} /> : <div className="ta-ph">讀取中…</div>}</Boundary>}
-            </div>
-          ) : null}
-          {view === "swing" ? (
-            <div className="ta-pane">
-              <Boundary reset={view}><SwingView key={rkOf("swing")} call={calls.swing} gate={gate} /></Boundary>
-            </div>
-          ) : null}
-          <div className="ta-pane" hidden={view !== "chart"}>
+          {/* 全螢幕中圖沒畫出來：離開鈕照樣看得到（CSS 退路沒有 Esc 的手機才不會卡住） */}
+          {fs && !d ? <div className="ta-sctabs">{fsBtn}</div> : null}
+          <div className="ta-pane" ref={paneRef}>
             {err ? (
               <div className={"ta-err r-" + err.reason}>
                 <span>{err.reason === "quota-exceeded" ? "額度用完：" : err.reason === "symbol-not-found" ? "查無資料：" : err.reason === "upstream" ? "行情暫時抓不到：" : ""}{err.error}</span>
@@ -3288,12 +3258,59 @@ export default function TaPage() {
                   </div>
                 ) : null}
                 <BadBanner d={d} />
-                <Boundary reset={bkey}><ChartArea key={(symInfo.yahoo || sym) + "|" + d.tf} d={d} p={applied} mkOn={mkOn} kkOn={kkOn} ksOn={ksOn} b5On={b5On} c5On={c5On} co5={co5} onCo5={dropCo5} act={view === "chart"} sc={SC_TFS.includes(d.tf) ? scOn : null} crOn={crOn} fsBtn={fsBtn} fs={!!fs} /></Boundary>
+                <Boundary reset={bkey}><ChartArea key={(symInfo.yahoo || sym) + "|" + d.tf} d={d} p={applied} mkOn={mkOn} kkOn={kkOn} ksOn={ksOn} b5On={b5On} c5On={c5On} co5={co5} onCo5={dropCo5} blk={view === "chart"} sc={SC_TFS.includes(d.tf) ? scOn : null} crOn={crOn} fsBtn={fsBtn} fs={!!fs} /></Boundary>
                 <Boundary reset={bkey}><Legend d={d} p={applied} /></Boundary>
                 {(d.notes || []).length ? <div className="ta-notes">資料註記：{d.notes.join("；")}</div> : null}
                 <Boundary reset={bkey}><SrLevels d={d} /></Boundary>
               </div>
               </Boundary>
+            ) : null}
+            {/* 12-03：六顆分頁鈕＝圖下面板（K 線不卸載、不重抓）；位置在 K 線區塊外面，換商品／週期面板不重載 */}
+            {view === "idx" ? (
+              <div className="ta-bpane" ref={bpRef} data-view={view}>
+                <Boundary reset={idx}>
+                  {!idx ? <div className="ta-ph">讀取中…</div> : idx.error ? <div className="ta-err"><span>{idx.error}</span></div> : <IdxView x={idx} />}
+                </Boundary>
+              </div>
+            ) : null}
+            {view === "wave" ? (
+              <div className="ta-bpane" ref={bpRef} data-view={view}>
+                <Boundary reset={view}><WaveView key={rkOf("wave")} rk={rkOf("wave")} call={calls.wave} gate={gate} /></Boundary>
+              </div>
+            ) : null}
+            {view === "rs" ? (
+              <div className="ta-bpane" ref={bpRef} data-view={view}>
+                {mktSeg}
+                {RS_MKTS.map(([k]) => (   // 兩個市場都留著（只藏起來）＝各自的輸入與結果切回來還在
+                  <div key={k} hidden={rsMkt !== k}>
+                    <Boundary reset={rs[k]}>{rs[k] ? <RsView key={rs[k].data ? "ok" : "init"} mk={k} rs={rs[k]} run={(b) => runRs(k, b)} onCode={rsCode} /> : <div className="ta-ph">讀取中…</div>}</Boundary>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            {view === "tt" ? (
+              <div className="ta-bpane" ref={bpRef} data-view={view}>
+                {mktSeg}
+                <Boundary reset={tt[rsMkt]}>
+                  {!tt[rsMkt] || tt[rsMkt].busy ? <div className="ta-ph">讀取中…</div>
+                    : tt[rsMkt].error ? <div className="ta-err" role="alert"><span>{tt[rsMkt].error}</span><button type="button" className="ta-btn" onClick={() => setTt((a) => ({ ...a, [rsMkt]: undefined }))}>重試</button></div>
+                    : <TtView x={tt[rsMkt].data} mk={rsMkt} onCode={rsCode} />}
+                </Boundary>
+              </div>
+            ) : null}
+            {view === "opt" ? (
+              <div className="ta-bpane" ref={bpRef} data-view={view}>
+                <div className="ta-seg ta-opt-sub" role="group" aria-label="選擇權子分頁">
+                  {OPT_SUBS.map(([k, nm]) => <button key={k} type="button" aria-pressed={optSub === k} className={"ta-tab" + (optSub === k ? " on" : "")} onClick={() => pickOptSub(k)} data-sub={k}>{nm}</button>)}
+                </div>
+                {optSub === "short" ? <Boundary reset={optSub}><ShortView key={rkOf("opt")} rk={rkOf("opt")} call={calls.opt} ckCall={call} gate={gate} SortTable={SortTable} /></Boundary>
+                  : <Boundary reset={opt}>{opt.sym ? <OptView opt={opt} run={runOpt} /> : <div className="ta-ph">讀取中…</div>}</Boundary>}
+              </div>
+            ) : null}
+            {view === "swing" ? (
+              <div className="ta-bpane" ref={bpRef} data-view={view}>
+                <Boundary reset={view}><SwingView key={rkOf("swing")} call={calls.swing} gate={gate} /></Boundary>
+              </div>
             ) : null}
             <div className="ta-foot">
               資料來源 {g(d, "symbol", "exchange") === "TAIFEX" ? "臺灣期貨交易所（近月連續，價格不還原）" : "Yahoo Finance（開高低收依除息事件還原）"}；以上數字全由寫死的規則計算，只描述過去的價量位置與這套規則的歷史表現，不是買賣建議。
