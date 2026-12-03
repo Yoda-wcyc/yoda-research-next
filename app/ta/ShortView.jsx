@@ -101,8 +101,9 @@ function stOf(c, day) {
   return c.last_on && Date.parse(day) - Date.parse(c.last_on) <= 14 * 864e5 ? 1 : 0;
 }
 
-// 選擇權價位（12-03）：作空試算的標的 → 主圖代號（引擎的 symbol.yahoo）；NQ／MNQ 履約價是季月期貨點數、主圖是近月連續；XND＝NDX 的 1/100，主圖沒有
-const CHART_SYM = { QQQ: "QQQ", SMH: "SMH", SOXX: "SOXX", NVDA: "NVDA", NQ: "NQ=F", MNQ: "NQ=F", NDX: "^NDX" };
+// 選擇權價位（12-03）：作空試算的標的 → 主圖代號（引擎的 symbol.yahoo）；NQ／MNQ 履約價是季月期貨點數、主圖是近月連續（畫之前換成近月口徑）；
+// NDX、XND 主圖不支援（引擎只收 ^TWII、^SOX 兩個 ^ 指數）→ 不對應，頁面寫「主圖不支援」
+const CHART_SYM = { QQQ: "QQQ", SMH: "SMH", SOXX: "SOXX", NVDA: "NVDA", NQ: "NQ=F", MNQ: "NQ=F" };
 export default function ShortView({ call, ckCall = call, gate, SortTable, rk, onLv = null }) {   // ckCall：抓波段訊號門檻用，不記進選擇權的〔立刻更新〕狀態
   const [sym, setSymS] = useState(() => { const s = lsGet(SYM_KEY); return ORDER.includes(s) ? s : "QQQ"; });
   const [f, setF] = useState(() => FORM0 || DEF);
@@ -212,12 +213,21 @@ export default function ShortView({ call, ckCall = call, gate, SortTable, rk, on
   const ctx = { m: def.m, r, fut, ivA: (+f.ivA || 0) / 100, ivB: (+f.ivB || 0) / 100 };
   const res = sts.map((x) => (gErr.length || !x.st ? null : calc(x.st, cap, B, ctx)));
   // 三種結構的履約價與損益兩平回報給主頁（標的＝主圖時畫在 K 線上）
-  const lvKey = JSON.stringify([sym, res.map((o, i) => (o && sts[i].st ? [sts[i].st.legs.map((l) => [l.K, l.q]), o.be, sts[i].st.e] : null))]);
+  // NQ／MNQ：季月合約的點數乘「近月價÷該季月價」換成主圖（近月連續）口徑；近月沒報價就照原點數、說明裡寫
+  const rtOf = (i) => (fut && nqQ && nqQ.price > 0 && sts[i].ex && sts[i].ex.fut ? nqQ.price / fOf(sts[i].ex) : null);
+  const lvKey = JSON.stringify([sym, res.map((o, i) => (o && sts[i].st ? [sts[i].st.legs.map((l) => [l.K, l.q]), o.be, sts[i].st.e, rtOf(i), fut && sts[i].ex.fut ? (sym === "MNQ" ? "MNQ" : "NQ") + sts[i].ex.fut.code : ""] : null))]);
   useEffect(() => {
     if (!onLv) return;
-    const [, xs] = JSON.parse(lvKey), items = [];
-    xs.forEach((x, i) => { if (!x) return; x[0].forEach(([K, q]) => items.push({ kind: "k", p: K, pre: "①②③"[i] + (x[0].length > 1 ? (q > 0 ? "買" : "賣") : "") })); items.push({ kind: "be", p: x[1], pre: "①②③"[i] }); });
-    onLv({ src: "作空試算", sym: CHART_SYM[sym] || null, name: sym, items, note: fut ? "NQ／MNQ 履約價是季月期貨點數，主圖是近月連續，中間差轉倉價差" : "",
+    const [, xs] = JSON.parse(lvKey), items = [], cv = [];
+    const nr = (v, rt) => (rt ? Math.round((v * rt) / tick) * tick : v);
+    xs.forEach((x, i) => {
+      if (!x) return;
+      const rt = x[3];
+      x[0].forEach(([K, q]) => items.push({ kind: "k", p: nr(K, rt), pre: "①②③"[i] + (x[0].length > 1 ? (q > 0 ? "買" : "賣") : "") }));
+      items.push({ kind: "be", p: nr(x[1], rt), pre: "①②③"[i] });
+      if (fut) cv.push("①②③"[i] + " " + x[4] + (rt ? " ×" + rt.toFixed(4) + "（原履約 " + x[0].map(([K]) => K).join("／") + "、兩平 " + x[1].toFixed(2) + "）" : " 近月沒報價，照季月點數"));
+    });
+    onLv({ src: "作空試算", sym: CHART_SYM[sym] || null, name: sym, items, note: fut ? "NQ／MNQ 季月合約的履約價、損益兩平已乘「近月價÷該季月價」換成主圖近月連續的口徑：" + cv.join("；") : "",
       desc: xs.map((x, i) => (x ? NAMES[i] + " " + x[2] + " 到期" : "")).filter(Boolean).join("；") });
   }, [lvKey]);   // eslint-disable-line react-hooks/exhaustive-deps
   const ivBad = fut && !(+f.nqiv > 0);   // 估算 IV 不對時「權利金是 0」是同一個原因，不重複列

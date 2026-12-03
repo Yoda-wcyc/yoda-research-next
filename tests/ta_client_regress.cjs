@@ -1364,7 +1364,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.deepStrictEqual(g4, [2], "被拒只退一次（1.5 秒內按離開不會又跳回鋪滿）");
     assert.ok(/if \(e\.key === "Escape"\) setFs\(0\);/.test(raw), "退路 Esc 離開");
     assert.ok(/\(W - KL - KR\)/.test(raw) && /live\.current = \{ a, b, N: NX, W: kw, ext \}/.test(raw), "框選換算用目前的圖寬（12-01 加未來區 ext；12-02 抵扣價推演模擬沿用）");
-    assert.ok(/setKw\(Math\.min\(fs \? Infinity : Math\.round\(\(KW_FIT \* kh\) \/ KH\), Math\.max\(KW, Math\.round\(\(kh \* el\.clientWidth\) \/ h\)\)\)\)/.test(raw) && raw.includes('const box = !pane ? null : fs ? pane : narrow() ? null : pane.classList.contains("ta-sp") ? el.closest(".ta-kreg") : pane;') && raw.includes("if (!box) { setKw(KW); return undefined; }"), "全螢幕量寬高反推圖寬；桌機平常／開面板縮進第一個畫面；手機回 KW");
+    assert.ok(/setKw\(Math\.min\(fs \? Infinity : KW_FIT, Math\.max\(KW, Math\.round\(\(\(fs \? kh : KH\) \* el\.clientWidth\) \/ h\)\)\)\)/.test(raw) && raw.includes('const box = !pane ? null : fs ? pane : narrow() ? null : pane.classList.contains("ta-sp") ? el.closest(".ta-kreg") : pane;') && raw.includes("if (!box) { setKw(KW); return undefined; }"), "全螢幕量寬高反推圖寬；桌機平常／開面板縮進第一個畫面；手機回 KW");
     const kh = (w) => renderToString(React.createElement(P.KChart, { d: { tf: "D", symbol: { yahoo: "X", market: "us" }, chart: {} }, full: { bars: [{ t: "2026-01-01", o: 1, h: 2, l: 0.5, c: 1.5, v: 1 }, { t: "2026-01-02", o: 1.5, h: 2.5, l: 1, c: 2, v: 1 }], c: [1.5, 2], k0: 0 }, smas: [], yr: null, a: 0, b: 2, gaps: [], islands: [], top: [], rolls: [], w }));
     assert.ok(kh(undefined).includes('viewBox="0 0 1000 526"') && kh(1600).includes('viewBox="0 0 1600 526"'), "KChart 依量到的寬重畫（高 526＝KH）");
   });
@@ -1402,7 +1402,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(!raw.includes('hidden={view !== "chart"}') && raw.includes('<div className={"ta-pane" + (view !== "chart" && !fs ? " ta-sp" : "")} ref={paneRef}>'), "K 線那頁不再藏起來");
     assert.strictEqual((raw.match(/pickView\("chart"\)/g) || []).length, 0, "沒有任何地方強制切回 chart");
     assert.strictEqual((raw.match(/onClick=\{\(\) => pickView\(view === "(\w+)" \? "chart" : "\1"\)\}/g) || []).length, 6, "六顆鈕再按一次＝回 ①②③");
-    const pane = raw.slice(raw.indexOf('<div className={"ta-pane" + (view !== "chart" && !fs ? " ta-sp" : "")} ref={paneRef}>'), raw.indexOf('<div className="ta-foot">'));
+    const pane = raw.slice(raw.indexOf('<div className={"ta-pane" + (view !== "chart" && !fs ? " ta-sp" : "")} ref={paneRef}>'), raw.indexOf('<div className="ta-foot">')).replace(/\r\n/g, "\n");   // autocrlf 簽出是 CRLF
     assert.strictEqual((pane.match(/<div className="ta-bpane" ref=\{bpRef\} data-view=\{view\}>/g) || []).length, 6, "六個面板都在 K 線那頁裡");
     assert.ok(pane.indexOf('<div className="ta-one"') < pane.indexOf("</Boundary>\n            ) : null}") && pane.indexOf("</Boundary>\n            ) : null}") < pane.indexOf('className="ta-bpane"'), "面板在 {d ? ... : null} 之後（K 線區塊外，換商品／週期不重掛）");
     assert.ok(raw.includes('blk={view === "chart"}') && raw.includes("{blk ? <BlockTabs d={d} view={view} /> : null}"), "開面板時 ①②③ 讓位");
@@ -1441,9 +1441,17 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(w.includes('data-sub="top"') && !w.includes("lad-t"), "週K：副圖照畫（取該週最後一天）、梯子不畫");
     const i1 = ca({ ...d, tf: "1H" }, { sub: { kind: "sw", mk: "NQ", data: sw }, lad: sw });
     assert.ok(!i1.includes("sub-l") && !i1.includes("lad-t") && /viewBox="0 0 1000 526"/.test(i1), "1H：沒有副圖、沒有梯子");
-    const f = ca(d, { ovFoot: ["副圖・波段訊號分數只適用美股大盤指數類"] });
-    assert.ok(f.includes('data-ovnote="">副圖・波段訊號分數只適用美股大盤指數類<'), "不適用寫原因（圖下小字）");
-    assert.ok(raw.includes('<option value="sw" disabled={!usMk}>波段分數（美股）</option>') && raw.includes('<option value="tt" disabled={!ttMk}>樣板占比</option>') && raw.includes("data-sub disabled={!subTf}") && raw.includes("data-lad disabled={dtf !== \"D\"}"), "工具列：副圖鈕＋選單（不適用灰掉）、波段訊號鈕只日K");
+    const f = ca(d, { ovFoot: ["副圖・波段訊號分數：讀取中…"] });
+    assert.ok(f.includes('data-ovnote="">副圖・波段訊號分數：讀取中…<'), "讀取中／錯誤寫在圖下小字");
+    assert.ok(raw.includes('<option value="sw" disabled={!usMk}>波段分數（美股）</option>') && raw.includes('<option value="tt" disabled={!ttMk}>樣板占比</option>') && raw.includes("data-sub disabled={!subEff}") && raw.includes("data-lad disabled={!ladCan}") && raw.includes(">波段梯子</button>"), "工具列：副圖鈕＋選單（這檔／這個週期用不了就灰掉）、波段梯子鈕只日K＋美股指數（審查 12-03 改名，跟面板「波段訊號」分開）");
+    // 審查 12-03：灰鈕不寫圖下說明、原因寫鈕旁小字；選的種類不適用就改畫可用的；開副圖寬度上限不放寬
+    assert.ok(raw.includes('const subEff = subTf ? (subAv.includes(subK) ? subK : subAv[0] || null) : null, ladCan = dtf === "D" && !!usMk;') && raw.includes('data-ovwhy=""') && !raw.includes("foot.push(SUB_TF_TXT)") && !raw.includes("foot.push(LAD_TF_TXT)"), "灰鈕原因寫鈕旁、不進圖下；種類自動改可用的");
+    assert.ok(raw.includes('"作空試算的結構還算不出來（見面板上的錯誤）"') && raw.includes("主圖不支援這個指數，看不到價位線"), "選擇權價位例外提示依來源分開");
+    // 可見區沒資料：圖例淡化＋中央小字；資料源比可見區最後一根早：圖例寫「到 MM-DD」
+    const sw2 = { ...sw, top: ds.map((_, i) => (i >= N - 5 ? null : 20)), bottom: ds.map(() => null) };
+    const hm = ca(d, { sub: { kind: "sw", mk: "NQ", data: sw2 } });
+    assert.ok(hm.includes(">頂部訊號 到 " + ds[N - 6].slice(5, 10) + "<"), "頂部訊號晚五天 → 圖例寫到哪天");
+    assert.ok(/fill-opacity="0.35"[^>]*>底部訊號</.test(hm) && hm.includes('class="ckey sub-miss"') && hm.includes(">底部訊號 沒有資料<"), "底部訊號可見區沒值 → 淡化＋中央小字");
     assert.ok(raw.includes('const [olOn, setOlOn] = useState(() => lsGet(OL_KEY) === "1");'), "選擇權價位預設關");
   });
 
@@ -1570,7 +1578,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(pnt.length > 500 && !/setAttribute|querySelectorAll|transform/.test(pnt) && pnt.includes('cv.getContext("2d")') && pnt.includes("lerpPts(P, p)"), "paintR 只畫 canvas（不 setAttribute／不每幀 querySelectorAll／不 transform）");
     assert.ok(raw.includes('{scn ? <canvas className="ta-crcv" data-crcv="" aria-hidden="true" /> : null}') && raw.includes("if (cr && cr.mv && q.lab) continue;") && raw.includes("mv: !!scn && crMv, g: crG"), "canvas 只在播放情境存在；移動中 SVG 不畫推演黃點");
     assert.ok(!raw.includes("data-crpts") && !raw.includes("data-crcut") && !raw.includes("data-k0"), "舊的 SVG transform／剪裁寬度做法拿掉（劇本黃點不會殘留位移）");
-    assert.ok(raw.includes("const curC = sim.on ? null : cur;") && raw.includes('sc={curC ? {') && raw.includes("data-crsc"), "模擬中先收起劇本示意 K（12-02 審查 H1）");
+    assert.ok(raw.includes("const curC = sim.on ? null : cur;") && raw.includes("const kSc = useMemo(() => (curC ? {") && raw.includes("data-crsc"), "模擬中先收起劇本示意 K（12-02 審查 H1）");
     assert.ok(raw.includes('(crR ? " cr-on" : "")'), "推演開著：名次／關鍵K 字調淡");
     assert.ok(raw.includes('matchMedia("(prefers-reduced-motion: reduce)")') && raw.includes("pR.current = red ? CR_H : 0;") && raw.includes("setSimS((s) => crStart(s, crKey, sc, CR_H, red));"), "減少動態：直接到最後一根（crStart 見 tests/ta_critical.cjs）");
     assert.ok(/const CR_U = "#ff5a66", CR_D = "#3fcf86", CR_A = "#e6e9ee", CR_H = 20, CR_MS = 500;/.test(raw), "20 根、每根 0.5 秒");

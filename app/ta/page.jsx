@@ -1,5 +1,5 @@
 "use client";
-import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Component, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { normParams, backtest, chartMarks, exitLine, ruleText, maName, maLines, smaSeq, PRESETS, explainEntry, explainExit, fpx, fpc, statsOf, hasVolume, effParams, keyKEvents, volMult, KEYK_N, KEYK_TOP } from "../../lib/ta-trade";
 import { presetStart } from "../../lib/ta-rs";
 import { fiveStage, smaLines, co5Short, info5, line5Info, step5Name, ev5 } from "../../lib/ta-5stage";
@@ -1241,13 +1241,20 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, top, rolls, bru
       segs.forEach((sg, j) => sl.push(<polyline key={"sl" + k + j} className="sub-l" data-sub={k} points={sg.join(" ")} fill="none" stroke={col} strokeWidth="1.6" strokeOpacity=".95" />));
     });
     els.push(<g key="subl" clipPath={"url(#" + cid + "s)"}>{sl}</g>);
+    // 各線在可見區最後一個有值的位置：比可見區最後一根早＝資料源晚一天以上，圖例寫「到 MM-DD」（右軸數字是那天的值）；可見區整段沒值＝圖例淡化＋中央一行小字
+    const lastI = (al) => { for (let i = b - 1; i >= a; i--) if (al.v[i] != null) return i; return -1; };
+    const dOf = (al, i) => al.d[i] || isoDay(full.bars[i].t);
+    const lk = sub.lines.map(([k, nm, col, al]) => { const i = lastI(al); return [k, nm, col, al, i]; });
+    const miss = [];
     let sx = L + 6;
-    for (const s of [[sub.name, "#9aa4b2"], ...sub.lines.map(([, nm, col]) => [nm, col])]) {
-      els.push(<text key={"sk" + s[0]} className="ckey sub-k" x={sx} y={S0 + 12} style={{ fill: s[1] }}>{s[0]}</text>);
-      sx += tw(s[0]) * 0.92 + 12;
+    for (const [, nm, col, al, i] of [[null, sub.name, "#9aa4b2", null, 0], ...lk]) {
+      const t = al && i >= 0 && i < b - 1 ? nm + " 到 " + md(dOf(al, i)) : nm;
+      if (al && i < 0) { const f0 = al.v.findIndex((v) => v != null); miss.push(nm + (f0 >= b ? " " + dOf(al, f0) + " 起" : f0 < 0 ? " 沒有資料" : " 這段沒有資料")); }
+      els.push(<text key={"sk" + nm} className="ckey sub-k" x={sx} y={S0 + 12} style={{ fill: col }} fillOpacity={al && i < 0 ? 0.35 : 1}>{t}</text>);
+      sx += tw(t) * 0.92 + 12;
     }
-    const lastAt = (al) => { for (let i = b - 1; i >= a; i--) if (al.v[i] != null) return al.v[i]; return null; };
-    const rl = sub.lines.map(([k, nm, col, al]) => [k, col, lastAt(al)]).filter((z) => z[2] != null).sort((u, w2) => sy(u[2]) - sy(w2[2]));
+    if (miss.length) els.push(<text key="smiss" className="ckey sub-miss" x={L + pw / 2} y={S0 + SH / 2 + 8} textAnchor="middle" style={{ fill: "#9aa4b2" }}>{miss.join("；")}</text>);
+    const rl = lk.filter((z) => z[4] >= 0).map(([k, , col, al, i]) => [k, col, al.v[i]]).sort((u, w2) => sy(u[2]) - sy(w2[2]));
     const rys = [];   // 由上往下排、間距 12；最底下超出副圖就往上推（同右側價格標籤）
     rl.forEach(([, , v], k) => rys.push(Math.max(sy(v) + 4, k ? rys[k - 1] + 12 : S0 + 8)));
     for (let k = rys.length - 1; k >= 0; k--) rys[k] = Math.min(rys[k], k === rys.length - 1 ? S1 + 4 : rys[k + 1] - 12);
@@ -1524,6 +1531,8 @@ function RangeNav({ bars, a, b, onChange }) {
 }
 
 // 圖＋導覽列＋圖下三個分頁：區間狀態放這裡（② 缺口、③ 前五大量的表跟著區間變）；父層用 key＝代號|週期，換代號或週期就重新掛載＝回到預設區間
+const KChartM = memo(KChart);
+const NO_ARR = [];
 function ChartArea({ d, p = DEF_P, mkOn = true, ksOn = false, kkOn = true, b5On = false, c5On = false, co5 = null, onCo5 = null, sc = null, crOn = false, fsBtn = null, fs = false, blk = true, sub = null, lad = null, ol = null, ovFoot = null }) {
   const ch = d.chart || {};
   const full = useMemo(() => fullSeries(d), [d.history, ch.bars, d.bars_completed]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -1714,7 +1723,7 @@ function ChartArea({ d, p = DEF_P, mkOn = true, ksOn = false, kkOn = true, b5On 
       let below = 0;
       for (let s = el.nextElementSibling; s && /ta-scfoot|ta-navw/.test(s.className); s = s.nextElementSibling) below += s.offsetHeight;
       const h = Math.max(fs ? 300 : 160, box.clientHeight - top - below - 28);
-      setKw(Math.min(fs ? Infinity : Math.round((KW_FIT * kh) / KH), Math.max(KW, Math.round((kh * el.clientWidth) / h))));   // 上限跟圖高等比：開副圖時價格區最小高度同沒開
+      setKw(Math.min(fs ? Infinity : KW_FIT, Math.max(KW, Math.round(((fs ? kh : KH) * el.clientWidth) / h))));   // 平常照沒開副圖的高度算寬：開副圖字不縮，放不下就讓導覽列在 K 線區裡捲（審查 12-03）；全螢幕整張塞進一個畫面
     };
     fit();
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : null;
@@ -1774,8 +1783,8 @@ function ChartArea({ d, p = DEF_P, mkOn = true, ksOn = false, kkOn = true, b5On 
   }, [brush]);
   const reset = () => setRng([def0, Infinity]);
   const gapsAll = useMemo(() => decodeGaps(g(ch, "overlays", "gaps"), full.bars), [ch.overlays, full]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const islAll = g(ch, "overlays", "islands") || [];
-  const rollsAll = Array.isArray(g(ch, "overlays", "rolls")) ? ch.overlays.rolls : [];   // 舊回應沒有 rolls
+  const islAll = g(ch, "overlays", "islands") || NO_ARR;
+  const rollsAll = Array.isArray(g(ch, "overlays", "rolls")) ? ch.overlays.rolls : NO_ARR;   // 舊回應沒有 rolls；空陣列用同一個（KChart memo）
   const top = useMemo(() => topVolume(full, a, b, nf, g(d, "signals", "top_volume", "items")), [full, a, b, nf, d.signals]);   // eslint-disable-line react-hooks/exhaustive-deps
   const kk = useMemo(() => (kkOn && !noVolume(d) ? keyKAll(full, nf) : null), [kkOn, full, nf]);   // eslint-disable-line react-hooks/exhaustive-deps
   // 止漲訊號（12-02）：只用已收完的 K、整段 history 算（假開盤年份要整年看）；期貨換月那根不算缺口（同引擎）
@@ -1844,6 +1853,11 @@ function ChartArea({ d, p = DEF_P, mkOn = true, ksOn = false, kkOn = true, b5On 
   }, [tip]);
   const trd = d.trade || {};
   useEffect(() => setTip(null), [d.trade]);   // 參數一改、交易就換了，舊的說明作廢
+  // KChart 包 memo：滑過副圖只換浮框（setTip），不重畫整張 SVG（整段歷史每次約 40ms；審查 12-03）→ 傳進去的物件要穩定
+  const kGaps = useMemo(() => (curC ? gapsAll.filter((x) => x.i < nf) : gapsAll), [curC, gapsAll, nf]);
+  const kIsl = useMemo(() => (curC ? islAll.filter((x) => x.i1 < nf) : islAll), [curC, islAll, nf]);
+  const kSc = useMemo(() => (curC ? { at: nf, dir: scr.dir, name: curC.name, plan: po ? [] : curC.plan } : null), [curC, nf, scr, po]);
+  const kCr = useMemo(() => (crR ? { at: nf, r: crR.r, u: crU, sk: sim.k, on: !!scn, s: scn, mv: !!scn && crMv, g: crG } : null), [crR, nf, crU, sim.k, scn, crMv, crG]);
   const info = !tip ? null : tip.kind === "s5" || tip.kind === "sc" || tip.kind === "dd" || tip.kind === "cr" || tip.kind === "ks" || tip.kind === "sub" || tip.kind === "lad" || tip.kind === "ol" ? tip.t : trd.ctx && trd.p ? (tip.kind === "entry" ? explainEntry(trd, trd.p, tip.t) : explainExit(trd, trd.p, tip.t)) : null;
   return (
     <>
@@ -1851,9 +1865,9 @@ function ChartArea({ d, p = DEF_P, mkOn = true, ksOn = false, kkOn = true, b5On 
       {crR ? <CritSum r={crR.r} u={crU} bars={full.bars} sim={sim} scn={scn} onGo={simRun} onPause={simPause} onRe={() => simRun(sim.sc)} sref={sref} /> : null}
       <div ref={kref} className={"ta-kwrap" + (fine ? " fine" : "") + (crR ? " cr-on" : "")} onPointerDown={kDown} onPointerMove={kMove} onPointerUp={kUp} onPointerCancel={kUp}
         onClickCapture={(e) => { if (ate.current) { ate.current = false; e.stopPropagation(); } }} onDoubleClick={fine ? reset : undefined}>
-        <KChart d={d} full={fullX} smas={smas} yr={yr} a={a} b={b} onTip={onTip} gaps={curC ? gapsAll.filter((x) => x.i < nf) : gapsAll} islands={curC ? islAll.filter((x) => x.i1 < nf) : islAll}
-          top={top} rolls={rollsAll} brush={brush} mkOn={mkOn} kk={kk} f5={f5b} onCo5={onCo5} sc={curC ? { at: nf, dir: scr.dir, name: curC.name, plan: po ? [] : curC.plan } : null} dd={dd}
-          cr={crR ? { at: nf, r: crR.r, u: crU, sk: sim.k, on: !!scn, s: scn, mv: !!scn && crMv, g: crG } : null} ks={ks} ext={ext} w={kw} sub={subD} lad={ladM} ol={ol} />
+        <KChartM d={d} full={fullX} smas={smas} yr={yr} a={a} b={b} onTip={onTip} gaps={kGaps} islands={kIsl}
+          top={top} rolls={rollsAll} brush={brush} mkOn={mkOn} kk={kk} f5={f5b} onCo5={onCo5} sc={kSc} dd={dd}
+          cr={kCr} ks={ks} ext={ext} w={kw} sub={subD} lad={ladM} ol={ol} />
         {scn ? <canvas className="ta-crcv" data-crcv="" aria-hidden="true" /> : null}
         {fine && (a !== def0 || b !== NX) ? <button type="button" className="ta-kreset" onPointerDown={(e) => e.stopPropagation()} onClick={reset}>重設</button> : null}
       </div>
@@ -2235,7 +2249,7 @@ function readCr() { return lsGet(CR_KEY) === "1"; }
 // 同一張 K 線第二期（12-03）：副圖開關＋哪一種（sw＝波段訊號分數｜tt＝趨勢樣板占比）、波段訊號梯子、選擇權價位（預設關）
 const SUB_KEY = "yoda_ta_sub", SUBK_KEY = "yoda_ta_subk", LAD_KEY = "yoda_ta_lad", OL_KEY = "yoda_ta_ol";
 function readSubK() { return lsGet(SUBK_KEY) === "tt" ? "tt" : "sw"; }
-const SUB_TF_TXT = "副圖只在日K、週K（1H／4H 沒有對應的每日資料）", LAD_TF_TXT = "波段訊號梯子只在日K（帳本是每日資料）";
+const SUB_TF_TXT = "副圖只在日K、週K（1H／4H 沒有對應的每日資料）", LAD_TF_TXT = "波段梯子只在日K（帳本是每日資料）";
 function readB5() { return lsGet(B5_KEY) === "1"; }
 function readC5() { return lsGet(C5_KEY) === "1"; }
 function readCo5Gone() { try { const a = JSON.parse(lsGet(CO5_GONE_KEY) || "[]"); return Array.isArray(a) ? a.filter((x) => typeof x === "string") : []; } catch (e) { return []; } }
@@ -3192,6 +3206,10 @@ export default function TaPage() {
   // ───── 疊在 K 線上（12-03 第二期）：副圖、波段訊號梯子、選擇權價位 ─────
   const yk = String(g(dvs, "symbol", "yahoo") || ""), dtf = dvs ? dvs.tf : tf;
   const usMk = US_IDX[yk] || null, ttMk = ttMkOf(yk), subTf = dtf === "D" || dtf === "W";
+  // 審查 12-03：這檔／這個週期用不了就灰鈕＋鈕旁小字，不寫圖下說明；選的種類這檔不適用、另一種可用 → 改畫可用的（不寫回 localStorage）
+  const subAv = [usMk ? "sw" : null, ttMk ? "tt" : null].filter(Boolean);
+  const subEff = subTf ? (subAv.includes(subK) ? subK : subAv[0] || null) : null, ladCan = dtf === "D" && !!usMk;
+  const ovWhy = !dvs ? "" : !subTf ? "1H／4H 沒有副圖、梯子" : !subEff ? "這檔沒有副圖、梯子（只大盤指數類）" : ladCan ? "" : dtf !== "D" ? "梯子只在日K" : "梯子只標美股指數";
   const loadSw = useCallback(() => {
     setSws((o) => (o && o.data ? o : { busy: true }));
     calls.swing("/api/ta-swing", { op: "series" }).then((j) => {
@@ -3199,32 +3217,28 @@ export default function TaPage() {
       setSws((o) => (j.ok ? { data: j } : o && o.data ? o : { error: j.error || "讀取失敗" }));
     });
   }, [gate, calls]);
-  const needSw = phase === "app" && !!usMk && ((subOn && subK === "sw" && subTf) || (ladOn && dtf === "D"));
+  const needSw = phase === "app" && ((subOn && subEff === "sw") || (ladOn && ladCan));
   useEffect(() => { if (needSw && !sws) loadSw(); }, [needSw, sws, loadSw]);
-  useEffect(() => { if (phase === "app" && subOn && subK === "tt" && subTf && ttMk && !tt[ttMk]) loadTt(ttMk); }, [phase, subOn, subK, subTf, ttMk, tt, loadTt]);
+  useEffect(() => { if (phase === "app" && subOn && subEff === "tt" && !tt[ttMk]) loadTt(ttMk); }, [phase, subOn, subEff, ttMk, tt, loadTt]);
   const ov = useMemo(() => {
     const foot = [], lt = (x) => (x && x.error ? x.error : "讀取中…");
     let sub = null, lad = null, ol = null;
-    if (subOn && dvs) {
-      if (!subTf) foot.push(SUB_TF_TXT);
-      else if (subK === "sw") {
-        if (!usMk) foot.push("副圖・波段訊號分數只適用美股大盤指數類（QQQ、SPY、NQ1!、ES1!、^SOX、SOXX 等），這檔不畫");
-        else if (sws && sws.data) sub = { kind: "sw", mk: usMk, data: sws.data };
-        else foot.push("副圖・波段訊號分數：" + lt(sws));
-      } else if (!ttMk) foot.push("副圖・趨勢樣板占比只適用加權指數、台指期與美股大盤指數類，這檔不畫");
-      else if (tt[ttMk] && tt[ttMk].data) sub = { kind: "tt", mk: ttMk, data: tt[ttMk].data };
+    if (subOn && dvs && subEff === "sw") {
+      if (sws && sws.data) sub = { kind: "sw", mk: usMk, data: sws.data };
+      else foot.push("副圖・波段訊號分數：" + lt(sws));
+    } else if (subOn && dvs && subEff === "tt") {
+      if (tt[ttMk] && tt[ttMk].data) sub = { kind: "tt", mk: ttMk, data: tt[ttMk].data };
       else foot.push("副圖・趨勢樣板占比：" + lt(tt[ttMk]));
     }
-    if (ladOn && dvs) {
-      if (dtf !== "D") foot.push(LAD_TF_TXT);
-      else if (!usMk) foot.push("波段訊號梯子只標美股大盤指數類（QQQ、SPY、NQ1!、ES1!、^SOX、SOXX 等），這檔不標");
-      else if (sws && sws.data) lad = sws.data;
-      else foot.push("波段訊號梯子：" + lt(sws));
+    if (ladOn && dvs && ladCan) {
+      if (sws && sws.data) lad = sws.data;
+      else foot.push("波段梯子：" + lt(sws));
     }
     if (olOn && dvs) {
       if (!optLv) foot.push("選擇權價位：選擇權面板還沒有試算（原試算點表格一列帶入，或作空試算算出結構）");
-      else if (optLv.sym !== yk) foot.push("選擇權價位：目前的試算標的是 " + (optLv.name || optLv.sym || "—") + "（" + optLv.src + "），跟主圖不同，沒畫");
-      else if (!optLv.items.length) foot.push("選擇權價位：" + optLv.src + "還沒選履約價（點表格一列帶入）");
+      else if (!optLv.sym) foot.push("選擇權價位：作空試算的標的是 " + (optLv.name || "—") + "，主圖不支援這個指數，看不到價位線");
+      else if (optLv.sym !== yk) foot.push("選擇權價位：目前的試算標的是 " + (optLv.name || optLv.sym) + "（" + optLv.src + "），跟主圖不同，沒畫");
+      else if (!optLv.items.length) foot.push("選擇權價位：" + (optLv.src === "作空試算" ? "作空試算的結構還算不出來（見面板上的錯誤）" : "原試算還沒選履約價（點表格一列帶入）"));
       else {
         const rows = optLv.items.map((it) => [it.pre + (it.kind === "k" ? "履約價" : "損益兩平"), fpx(it.p)]);
         const info = { title: "選擇權價位・" + optLv.src, sub: optLv.desc, cls: "ol", rows: [...rows, ["說明", "跟著選擇權面板的試算即時改；CBOE 延遲報價" + (optLv.note ? "；" + optLv.note : "")]] };
@@ -3232,7 +3246,7 @@ export default function TaPage() {
       }
     }
     return { sub, lad, ol, foot: foot.length ? foot : null };
-  }, [subOn, subK, subTf, usMk, ttMk, sws, tt, ladOn, dtf, olOn, optLv, yk, !!dvs]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [subOn, subEff, usMk, ttMk, sws, tt, ladOn, ladCan, olOn, optLv, yk, !!dvs]);   // eslint-disable-line react-hooks/exhaustive-deps
   // 重抓目前分頁：force＝〔立刻更新〕（K 線跳過伺服器 15 分鐘快取）；自動（15 分鐘）不帶 force
   const refresh = (v, force) => {
     const bump = () => setRks((a) => ({ ...a, [v]: (a[v] || 0) + 1 }));
@@ -3421,15 +3435,16 @@ export default function TaPage() {
             {/* 12-03 第二期：能共用時間軸的疊在同一張 K 線上（副圖在量下方；梯子、選擇權價位畫在價格區）；自成一組，1440 寬工具列兩行排得下 */}
             <div className="ta-seg" role="group" aria-label="疊在 K 線上">
               <span className="ta-seglab" aria-hidden="true">疊圖</span>
-              <button type="button" aria-pressed={subOn && subTf} className={"ta-tab" + (subOn && subTf ? " on" : "")} onClick={pickSub} data-sub disabled={!subTf}
-                title={subTf ? "副圖：成交量下方加一塊，跟 K 線同一條時間軸" : SUB_TF_TXT}>副圖</button>
-              <select className="ta-q ta-subsel" value={subK} onChange={(e) => pickSubK(e.target.value)} aria-label="副圖要看哪一種" disabled={!subTf} data-subk="">
+              <button type="button" aria-pressed={subOn && !!subEff} className={"ta-tab" + (subOn && subEff ? " on" : "")} onClick={pickSub} data-sub disabled={!subEff}
+                title={subEff ? "副圖：成交量下方加一塊，跟 K 線同一條時間軸" : !subTf ? SUB_TF_TXT : "副圖只適用加權指數、台指期與美股大盤指數類"}>副圖</button>
+              <select className="ta-q ta-subsel" value={subEff || subK} onChange={(e) => pickSubK(e.target.value)} aria-label="副圖要看哪一種" disabled={!subEff} data-subk="">
                 <option value="sw" disabled={!usMk}>波段分數（美股）</option>
                 <option value="tt" disabled={!ttMk}>樣板占比</option>
               </select>
-              <button type="button" aria-pressed={ladOn && dtf === "D"} className={"ta-tab" + (ladOn && dtf === "D" ? " on" : "")} onClick={pickLad} data-lad disabled={dtf !== "D"}
-                title={dtf === "D" ? "波段訊號梯子：底部 反彈→止跌→回升→翻多、頂部 轉弱確認→翻空，每段亮起的第一天標在 K 線上（美股大盤指數類）" : LAD_TF_TXT}>波段訊號</button>
+              <button type="button" aria-pressed={ladOn && ladCan} className={"ta-tab" + (ladOn && ladCan ? " on" : "")} onClick={pickLad} data-lad disabled={!ladCan}
+                title={ladCan ? "波段梯子：波段訊號底部 反彈→止跌→回升→翻多、頂部 轉弱確認→翻空，每段亮起的第一天標在 K 線上（美股大盤指數類）" : dtf !== "D" ? LAD_TF_TXT : "波段梯子只標美股大盤指數類"}>波段梯子</button>
               <button type="button" aria-pressed={olOn} className={"ta-tab" + (olOn ? " on" : "")} onClick={pickOl} data-ol title="選擇權面板目前的試算（標的＝主圖）：履約價、損益兩平畫成水平線">選擇權價位</button>
+              {ovWhy ? <span className="ta-ovwhy" data-ovwhy="">{ovWhy}</span> : null}
             </div>
             <div className="ta-seg ta-vseg">
               <span className="ta-seglab" aria-hidden="true">面板</span>
