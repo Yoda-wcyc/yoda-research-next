@@ -128,7 +128,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     .replace('"../../lib/ta-overlay"', JSON.stringify(path.join(ROOT, "lib", "ta-overlay.js").replace(/\\/g, "/")))
     .replace('"./WaveView"', JSON.stringify(path.join(ROOT, "app", "ta", "WaveView.jsx").replace(/\\/g, "/")))
     .replace('"./ShortView"', JSON.stringify(path.join(ROOT, "app", "ta", "ShortView.jsx").replace(/\\/g, "/")))
-    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readMarks, readPo, ScBtns, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readCr, CritPanel, CritSum, crInfo, crStat, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, KeyKList, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readKk, readKs, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS, rfViews, SUB_H };\n";
+    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readMarks, readPo, ScBtns, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readCr, CritPanel, CritSum, crInfo, crStat, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, KeyKList, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readKk, readKs, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS, rfViews, SUB_H, ksInfo, kfInfo };\n";
   const Mod = require("module");
   const libSrc = transformSync(fs.readFileSync(path.join(ROOT, "lib", "ta-trade.js"), "utf8"), opts).code;
   const lib = new Mod(path.join(ROOT, "lib", "ta-trade.js")); lib.paths = Mod._nodeModulePaths(ROOT); lib._compile(libSrc, lib.id);
@@ -451,7 +451,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
     assert.ok(raw.includes(">關鍵K</button>") && raw.includes("aria-pressed={kkOn}") && raw.includes("kkOn={kkOn}") && raw.includes("kk={kk}"), "工具列按鈕接到圖");
   });
-  await t("止漲訊號（12-02 v2）：一顆開關預設關（yoda_ta_kstop 存 1 才開）、只在日K；只有確認寫紅字＋紅虛線到 ▲，現象黃點／解除灰點（同一根往上疊）；說明有「回測都沒有有效」", async () => {
+  await t("止漲訊號（12-02 v2；12-03 鈕改「止漲止跌」、改綠色系）：一顆開關預設關（yoda_ta_kstop 存 1 才開）、只在日K；只有確認寫綠字＋綠虛線到 ▲，等待中淡綠點／被推翻灰點（同一根往上疊）；說明有「回測都沒有有效」", async () => {
     const st = {};
     globalThis.localStorage = { getItem: (k) => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: (k) => { delete st[k]; } };
     assert.strictEqual(P.readKs(), false, "沒存過＝關");
@@ -459,18 +459,18 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     globalThis.localStorage = { getItem: () => { throw new Error("blocked"); } };
     assert.strictEqual(P.readKs(), false);
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
-    assert.ok(raw.includes(">止漲訊號</button>") && raw.includes("aria-pressed={tf === \"D\" && ksOn}") && raw.includes("ksOn={ksOn}") && raw.includes("ks={ks}"), "工具列按鈕接到圖");
-    assert.ok(raw.includes('disabled={tf !== "D"} title={tf === "D" ? KS_BTN : KS_ONLY_D}') && raw.includes('const KS_ONLY_D = "止漲訊號只在日K顯示（回測只做日K）";')
-      && raw.includes('ksOn && d.tf === "D" ? ksGroup(kstopSignals('), "只在日K：非日K 不算、鈕變灰＋提示");
+    assert.ok(raw.includes(">止漲止跌</button>") && !raw.includes(">止漲訊號</button>") && raw.includes("aria-pressed={tf === \"D\" && ksOn}") && raw.includes("ksOn={ksOn}") && raw.includes("ks={ks}"), "工具列按鈕接到圖");
+    assert.ok(raw.includes('disabled={tf !== "D"} title={tf === "D" ? KS_BTN : KS_ONLY_D}') && raw.includes('const KS_ONLY_D = "止漲止跌只在日K顯示（回測只做日K）";')
+      && raw.includes('if (!(ksOn && d.tf === "D")) return null;'), "只在日K：非日K 不算、鈕變灰＋提示");
     const d = mkD(), full = P.fullSeries(d), N = full.bars.length, a = N - 40;
     const ks = [{ i: a + 5, t: full.bars[a + 5].t, type: "long_black", label: "長黑", hi: 1, lo: 1, high: true, stage: "confirm", si: a + 8 },
       { i: a + 5, t: full.bars[a + 5].t, type: "engulf", label: "吞噬", hi: 1, lo: 1, high: true, stage: "release", si: a + 6 },
       { i: a + 20, t: full.bars[a + 20].t, type: "doji", label: "十字", hi: 1, lo: 1, high: true, stage: "pending", si: null }];
     const h = renderToString(React.createElement(P.KChart, { d, full, smas: [], a, b: N, gaps: [], islands: [], rolls: [], ks })).replace(/<!-- -->/g, "");
     const txt = [...h.matchAll(/<text class="ks-t" x="([-\d.]+)" y="([-\d.]+)"[^>]*style="fill:(#\w+)"[^>]*>([^<]+)</g)].map((m) => [+m[1], +m[2], m[3], m[4]]);
-    assert.deepStrictEqual(txt.map((x) => x[3] + x[2]), ["長黑#ff5f6b"], "只有確認寫字：" + JSON.stringify(txt));
+    assert.deepStrictEqual(txt.map((x) => x[3] + x[2]), ["長黑#1fbf3f"], "只有確認寫字（深綠）：" + JSON.stringify(txt));
     const dots = [...h.matchAll(/<g class="ks-d"[^>]*data-stage="(\w+)"[^>]*><circle cx="([-\d.]+)" cy="([-\d.]+)" r="6"[^>]*><\/circle><circle[^>]*r="3" fill="(#\w+)"/g)].map((m) => [m[1], +m[2], +m[3], m[4]]);
-    assert.deepStrictEqual(dots.map((x) => x[0] + x[3]).sort(), ["pending#ffd60a", "release#8b96a5"], "現象黃點、解除灰點：" + JSON.stringify(dots));
+    assert.deepStrictEqual(dots.map((x) => x[0] + x[3]).sort(), ["pending#c2f5b0", "release#8b96a5"], "等待中淡綠點、被推翻灰點：" + JSON.stringify(dots));
     assert.ok(/<g class="ks-d" data-tip="ks"/.test(h), "小點滑過有說明（data-tip）");
     const P2 = renderToString(React.createElement(P.KChart, { d, full, smas: [], a, b: N, gaps: [], islands: [], rolls: [],
       ks: [ks[0], { ...ks[1], stage: "pending", si: null }, { ...ks[1], type: "doji", label: "十字", stage: "release", si: a + 6 }] })).replace(/<!-- -->/g, "");
@@ -479,8 +479,12 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok((h.match(/class="ks-ln"/g) || []).length === 1 && (h.match(/class="ks-a"/g) || []).length === 1, "只有確認那筆拉線＋▲");
     const off = renderToString(React.createElement(P.KChart, { d, full, smas: [], a, b: N, gaps: [], islands: [], rolls: [] }));
     assert.ok(!off.includes("ks-t") && !off.includes("ks-ln"), "關掉＝不畫");
-    assert.ok(h.includes("止漲訊號：") && h.includes(">紅＝確認<") && h.includes(">灰＝被推翻<") && h.includes(">黃＝等待中<") && !off.includes("止漲訊號：") && !off.includes("data-kslg"),
-      "開著（ks 有值＝開關開＋日K）圖上線名列多一行顏色說明；關掉／非日K（ks＝null）沒有");
+    const lg = [...h.matchAll(/<(text|circle) class="ckey"[^>]*?(?:data-kslg=""[^>]*)?style="fill:(#\w+)"[^>]*>([^<]*)<|<circle cx="[-\d.]+" cy="[-\d.]+" r="3" fill="(#\w+)" stroke="#0b0f15" stroke-width="1"><\/circle>/g)]
+      .map((m) => (m[4] ? "●" + m[4] : m[3])).filter((x) => /^●|止|確認|等待|推翻|｜/.test(x));
+    lg.splice(lg.indexOf("被推翻") + 1);   // 後面是圖上的訊號小點
+    assert.deepStrictEqual(lg, ["止漲", "●#1fbf3f", "確認", "●#c2f5b0", "等待", "｜止跌", "●#ff2a2a", "確認", "●#ffc2c2", "等待", "｜", "●#8b96a5", "被推翻"],
+      "顏色說明一行（12-03）：止漲 ●確認 ●等待｜止跌 ●確認 ●等待｜●被推翻（真的色點）：" + JSON.stringify(lg));
+    assert.ok(h.includes("data-kslg") && !off.includes("data-kslg") && !off.includes(">｜止跌<"), "開著（ks 有值＝開關開＋日K）圖上線名列多一行顏色說明；關掉／非日K（ks＝null）沒有");
     assert.ok(raw.includes("八種型態都沒有「有效」；只能當「該開始注意」，不是賣訊號"), "說明有回測結論");
   });
   await t("止漲訊號紅字再瘦身（12-02 v3）：確認距上一個紅字 ≤10 根改紅點（鏈式、錨＝上一個紅字；剛好 10 根＝紅點、11 根＝紅字）；紅點不拉線、滑過有說明", async () => {
@@ -498,9 +502,61 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const txt = [...h.matchAll(/<text class="ks-t"[^>]*>([^<]+)</g)].map((m) => m[1]);
     assert.deepStrictEqual(txt, ["長黑", "吞噬"], "10 根（上影）＝紅點、11 根（吞噬）＝紅字：" + JSON.stringify(txt));
     assert.ok((h.match(/class="ks-ln"/g) || []).length === 2 && (h.match(/class="ks-a"/g) || []).length === 2, "紅點那筆不拉線、不畫 ▲");
-    assert.ok(/<g class="ks-d" data-tip="ks" data-i="\d+" data-type="upper_shadow" data-stage="confirm"><circle[^>]*><\/circle><circle[^>]*fill="#ff5f6b"/.test(h), "上影畫紅點、滑過有說明");
+    assert.ok(/<g class="ks-d" data-tip="ks" data-i="\d+" data-type="upper_shadow" data-stage="confirm"><circle[^>]*><\/circle><circle[^>]*fill="#1fbf3f"/.test(h), "上影畫深綠點（12-03 改色）、滑過有說明");
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
     assert.ok(raw.includes('...(e.near ? [["同一段前面已有確認", String(e.near.t) + " " + e.near.label]] : [])') && raw.includes("ksGroup(kstopSignals("), "說明加「同一段前面已有確認」、ChartArea 接 ksGroup");
+  });
+  await t("止跌訊號（Yoda 12-03）：止漲的價格翻轉鏡像（Python 正本小段對帳兩個方向 0 差異）；底部島讀引擎 bottom；畫在 K 下方、紅色系（紅字＋K 上方紅虛線到 ▼、淡紅點、灰點）；兩方向各自分組；說明有門檻與「不能當買進訊號」", async () => {
+    const KS = require.cache[ksLib.id].exports;
+    // 1. 對帳：tests/fixtures/ta_kstop_parity.json＝TWII／NDX 各 320 根，kstop.py＋kfall.py 直接在這段上跑（產生器 scratchpad kfall_ta/gen_fixture.py；全歷史 19,562＋21,335 筆對帳在 kfall_ta/kfall_check.cjs）
+    const FX = JSON.parse(fs.readFileSync(path.join(ROOT, "tests", "fixtures", "ta_kstop_parity.json"), "utf8"));
+    let nUp = 0, nDn = 0, nIsl = 0;
+    for (const [code, f] of Object.entries(FX)) {
+      const o = { market: f.market, islands: f.islands }, sd = (e) => (e.si == null ? null : f.bars[e.si].t);
+      const key = (r) => JSON.stringify(r), srt = (a) => a.map(key).sort();
+      const up = KS.kstopSignals(f.bars, o).map((e) => [e.t, e.type, e.stage, sd(e), e.hi, e.lo, e.high]);
+      const dn = KS.kfallSignals(f.bars, o).map((e) => [e.t, e.type, e.stage, sd(e), e.hi, e.lo, e.low]);
+      assert.deepStrictEqual(srt(up), srt(f.up), code + " 止漲逐筆");
+      assert.deepStrictEqual(srt(dn), srt(f.dn), code + " 止跌逐筆");
+      nUp += up.length; nDn += dn.length; nIsl += dn.filter((r) => r[1] === "island_bottom").length;
+    }
+    assert.ok(nUp > 300 && nDn > 400 && nIsl >= 5, "小段要有足夠訊號（含底部島）：" + [nUp, nDn, nIsl]);
+    assert.deepStrictEqual(KS.KF_TYPES.map((x) => x[1]), ["下影線", "十字", "紡錘", "長紅", "倒錘", "多頭吞噬", "貫穿線", "晨星", "底部島"], "九種名稱");
+    // 2. 底部島：訊號根＝i1＋1、推翻門檻（lo）＝i0…i1＋1 最低、確認門檻（hi）＝訊號日最高；頂部島不算進止跌
+    const kb = Array.from({ length: 30 }, (_, i) => ({ t: "2026-01-" + String(i + 1).padStart(2, "0"), o: 200 - i, h: 201 - i, l: 199 - i, c: 199.5 - i }));
+    const bi = (islands) => KS.kfallSignals(kb, { market: "tw", islands }).filter((e) => e.type === "island_bottom");
+    assert.deepStrictEqual(bi([{ kind: "bottom", i0: 10, i1: 12 }]).map((e) => [e.i, e.lo, e.hi, e.label, e.dn]), [[13, 186, 188, "底部島", true]], "底部島：i1＋1、組合最低、訊號日最高");
+    assert.deepStrictEqual(bi([{ kind: "top", i0: 10, i1: 12 }, { kind: "bottom", i0: 27, i1: 29 }]), [], "頂部島、B 缺口不在已定案 K 內的不算");
+    assert.deepStrictEqual(bi(undefined), [], "沒給 islands＝沒有島訊號、不崩");
+    // 3. 畫：同一根一個止漲確認＋一個止跌確認 → 止漲綠字在上、止跌紅字在下；止跌虛線往上走、▼ 朝下、紅色
+    const d = mkD(), full = P.fullSeries(d), N = full.bars.length, a = N - 40;
+    const S = (i, type, label, stage, si, dn) => ({ i: a + i, t: full.bars[a + i].t, type, label, hi: 1, lo: 1, [dn ? "low" : "high"]: true, stage, si: si == null ? null : a + si, ...(dn ? { dn: true } : {}) });
+    const ks = [...KS.ksGroup([S(5, "long_black", "長黑", "confirm", 8)]),
+      ...KS.ksGroup([S(5, "long_red", "長紅", "confirm", 9, 1), S(9, "doji", "十字", "confirm", 12, 1), S(20, "piercing", "貫穿線", "pending", null, 1), S(25, "engulf_bull", "多頭吞噬", "release", 27, 1)])];
+    const h = renderToString(React.createElement(P.KChart, { d, full, smas: [], a, b: N, gaps: [], islands: [], rolls: [], ks })).replace(/<!-- -->/g, "");
+    const txt = [...h.matchAll(/<text class="ks-t" x="([-\d.]+)" y="([-\d.]+)"[^>]*style="fill:(#\w+)"[^>]*>([^<]+)</g)].map((m) => [m[4], m[3], +m[2]]);
+    assert.deepStrictEqual(txt.map((x) => x[0] + x[1]), ["長黑#1fbf3f", "長紅#ff2a2a"], "止跌確認寫紅字；十字距上一個止跌字 4 根＝紅點：" + JSON.stringify(txt));
+    assert.ok(txt[0][2] < txt[1][2], "止漲字在上、止跌字在下：" + JSON.stringify(txt));
+    const lb = full.bars[a + 5], X0 = /<path class="ks-ln" d="M([-\d.]+),([-\d.]+)V([-\d.]+)H/g, ln = [...h.matchAll(X0)].map((m) => [+m[2], +m[3]]);
+    assert.ok(ln.length === 2 && ln[0][1] > ln[0][0] && ln[1][1] < ln[1][0], "止漲虛線往下、止跌虛線往上：" + JSON.stringify(ln) + lb.t);
+    assert.ok(/<path class="ks-ln"[^>]*stroke="#ff2a2a"/.test(h) && /<path class="ks-ln"[^>]*stroke="#1fbf3f"/.test(h), "虛線顏色跟方向");
+    assert.ok(/<path class="ks-a" d="M[-\d.]+,[-\d.]+l-4\.5,-7h9z" fill="#ff2a2a"[^>]*data-dn="1"/.test(h) && /<path class="ks-a" d="M[-\d.]+,[-\d.]+l-4\.5,7h9z" fill="#1fbf3f"/.test(h), "止跌 ▼ 紅、止漲 ▲ 綠");
+    const dots = [...h.matchAll(/<g class="ks-d"[^>]*data-type="(\w+)" data-stage="(\w+)"( data-dn="1")?><circle cx="([-\d.]+)" cy="([-\d.]+)" r="6"[^>]*><\/circle><circle[^>]*r="3" fill="(#\w+)"/g)].map((m) => [m[1], m[2], !!m[3], +m[5], m[6]]);
+    assert.deepStrictEqual(dots.map((x) => x[0] + ":" + x[4]).sort(), ["doji:#ff2a2a", "engulf_bull:#8b96a5", "piercing:#ffc2c2"], "止跌：同段確認紅點、等待中淡紅點、被推翻灰點：" + JSON.stringify(dots));
+    const pierce = dots.find((x) => x[0] === "piercing"), up1 = renderToString(React.createElement(P.KChart, { d, full, smas: [], a, b: N, gaps: [], islands: [], rolls: [],
+      ks: [{ ...ks.find((x) => x.type === "piercing"), dn: undefined }] })).replace(/<!-- -->/g, "");
+    const upDot = +up1.match(/<g class="ks-d"[^>]*><circle cx="[-\d.]+" cy="([-\d.]+)"/)[1];
+    assert.ok(pierce[3] > upDot, "同一根：止跌小點在 K 下方、止漲小點在 K 上方（" + pierce[3] + "／" + upDot + "）");
+    // 4. 兩方向各自分組（頁面兩次 ksGroup）；說明
+    const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
+    assert.ok(raw.includes("...ksGroup(kstopSignals(kb, o).filter((e) => e.high)), ...ksGroup(kfallSignals(kb, o).filter((e) => e.low))"), "ksGroup 兩方向各自算、只畫高檔止漲／低檔止跌");
+    const info = P.kfInfo({ ...S(5, "long_red", "長紅", "confirm", 9, 1), hi: 123.4, lo: 110.5 }, full.bars, "D", N);
+    const rows = Object.fromEntries(info.rows);
+    assert.ok(info.title === full.bars[a + 5].t + "｜止跌訊號・長紅" && info.status === "確認" && info.cls === "kf-confirm" && rows["確認門檻"] === "訊號日最高 123.4" && rows["推翻門檻"] === "組合最低 110.5"
+      && rows["訊號日"].includes("長紅") && rows["注意"] === "止跌訊號只是 K 線出現可能止跌的型態，提醒該開始注意；過去回測確認後的表現跟一般低檔日差不多，不能當買進訊號。", JSON.stringify(info));
+    assert.strictEqual(P.kfInfo({ ...S(20, "piercing", "貫穿線", "pending", null, 1) }, full.bars, "D", N).status, "等待中");
+    assert.strictEqual(P.kfInfo({ ...S(25, "engulf_bull", "多頭吞噬", "release", 27, 1) }, full.bars, "D", N).status, "被推翻");
+    assert.strictEqual(P.ksInfo(ks[0], full.bars, "D", N).title, ks[0].t + "｜止漲訊號・長黑", "止漲說明不變");
   });
   await t("⛔ 四步永久刪（Yoda 11-24）：page.jsx／lib 不得再有「空方四步」「多方四步」「空1」「多1」標籤、ta-4step 匯入；舊 localStorage key 載入時刪", async () => {
     const files = [path.join(ROOT, "app", "ta", "page.jsx"), ...fs.readdirSync(path.join(ROOT, "lib")).filter((f) => /\.(js|jsx|mjs)$/.test(f)).map((f) => path.join(ROOT, "lib", f))];
@@ -1071,7 +1127,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
   });
   await t("工具列（12-03）：標記、止漲訊號、關鍵K 後面直接接劇本（五階段兩顆刪了）；組名「訊號」改「顯示」，三顆鈕與 yoda_ta_side 不動", async () => {
     const src = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
-    assert.ok(/data-mk[^>]*>標記<\/button>\s*<button[^>]*data-ks[^>]*>止漲訊號<\/button>\s*<button[^>]*data-kk>關鍵K<\/button>\s*<ScBtns sc=\{scOn\} tf=\{tf\} onPick=\{pickSc\} \/>/.test(src), "關鍵K 後面緊接劇本");
+    assert.ok(/data-mk[^>]*>標記<\/button>\s*<button[^>]*data-ks[^>]*>止漲止跌<\/button>\s*<button[^>]*data-kk>關鍵K<\/button>\s*<ScBtns sc=\{scOn\} tf=\{tf\} onPick=\{pickSc\} \/>/.test(src), "關鍵K 後面緊接劇本");
     assert.ok(/aria-label="顯示">\s*<span className="ta-seglab">顯示<\/span>\s*\{SIDES\.map/.test(src) && !src.includes('<span className="ta-seglab">訊號</span>'), "組名小字「顯示」");
     assert.ok(src.includes('const SIDES = [["all", "全部", 0], ["long", "只看多方", 1], ["short", "只看空方", -1]];') && src.includes('const SIDE_KEY = "yoda_ta_side";'), "三顆鈕字、localStorage 不動");
   });

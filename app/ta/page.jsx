@@ -8,7 +8,7 @@ import ShortView, { shortFromChart } from "./ShortView";
 import SwingView from "./SwingView";
 import { scenarios, deductionPoints } from "../../lib/ta-scenario";
 import { crit, dedAt, lookback, stateTxt, pathTxt, crText, crScen, lerpPts, crStart } from "../../lib/ta-critical";
-import { kstopSignals, ksGroup } from "../../lib/ta-kstop";
+import { kstopSignals, kfallSignals, ksGroup } from "../../lib/ta-kstop";
 import { US_IDX, ttMkOf, isoDay, align, runStarts, barAt } from "../../lib/ta-overlay";
 
 // 會員技術分析（獨立網站版·2026-11-08 Yoda 定）
@@ -33,7 +33,8 @@ import { US_IDX, ttMkOf, isoDay, align, runStarts, barAt } from "../../lib/ta-ov
 //   關鍵K（11-23）：工具列「關鍵K」鈕（記 localStorage yoda_ta_kk，預設開）；大量 K＝每根之前 120 根量最大 5 根（「當時可得」，跟面板進場選項
 //           「突破／跌破關鍵 K」同一份 lib/ta-trade.js keyKEvents，不跟可見區間走）；K 棒加白框＋名次，收盤第一次站上最高標「破①↑」（紅）、跌破最低「破①↓」（綠）
 //   標記開關（12-02）：工具列一顆「標記」同時開關缺口（含島字）、島狀反轉、撐壓線（原本的「撐壓線」鈕併進來；12-03 畫面內前五大量金框拿掉，大量 K 只留關鍵K）；預設開（localStorage yoda_ta_marks）；只管圖上標記，關鍵K 另一顆
-//   止漲訊號（12-02）：工具列「止漲訊號」一顆（localStorage yoda_ta_kstop，預設關；只在日K，其他週期鈕變灰）；八種 K 線止漲型態只標高檔，確認寫紅字、現象／解除只畫黃／灰小點（lib/ta-kstop.js，跟 kstop.py 全歷史對帳 0 差異）；台股未定那根標「Yahoo 盤中值，尚未定案」（引擎 14:30 才定案）
+//   止漲止跌（12-02 止漲；12-03 加止跌、改色）：工具列「止漲止跌」一顆（localStorage yoda_ta_kstop，預設關；只在日K，其他週期鈕變灰）；止漲九型只標高檔（K 上方，綠色系），
+//           止跌九型（止漲的價格翻轉鏡像）只標低檔（K 下方，紅色系）；確認寫字、等待中／被推翻只畫小點（lib/ta-kstop.js，跟 kstop.py／kfall.py 全歷史對帳 0 差異）；台股未定那根標「Yahoo 盤中值，尚未定案」（引擎 14:30 才定案）
 //   四步（空方／多方）11-24 永久刪（舊 localStorage yoda_ta_s4／yoda_ta_l4 載入時刪；守門見 tests/ta_client_regress.cjs）
 //   反彈五階段／修正五階段（11-24）＋反彈五階段共振閃爍：12-03 Yoda 永久刪（不准重建；舊 localStorage yoda_ta_b5／yoda_ta_c5／yoda_ta_b5co_gone 載入時刪；守門見 tests/ta_client_regress.cjs）
 //   劇本（11-24）：工具列「空轉多劇本」「多轉空劇本」一次只開一顆、再按收起（不記 localStorage）；週K 停用。按下才算（lib/ta-scenario.js，結果 memo），
@@ -390,16 +391,26 @@ function crStat(s, k, u) {
   return ["第 " + k + " " + u + "／" + CR_H, who + pathTxt(s, k) + "｜短 " + fpx(m[0]) + "・中 " + fpx(m[1]) + "・長 " + fpx(m[2])];
 }
 
-// 止漲訊號（12-02）：顏色同 demo（黃＝現象、紅＝確認、灰＝解除）；說明浮框白話＋回測結論（五個標的八種型態都沒有「有效」）
-const KS_COL = { pending: "#ffd60a", confirm: "#ff5f6b", release: "#8b96a5" }, KS_STN = { pending: "現象", confirm: "確認", release: "解除" };
+// 止漲訊號（12-02）：說明浮框白話＋回測結論（五個標的八種型態都沒有「有效」）
+// 12-03 Yoda「止漲改綠色系列，止跌改紅色系列」（台灣紅漲綠跌）：確認＝深綠／紅（字＋虛線＋同段確認的點）、等待中＝淡綠／淡紅點、被推翻＝灰點；
+// 色值跟圖上既有的色分得開（深底 #0b0f15 對比：#1fbf3f 7.8、#c2f5b0 15.5、#ff2a2a 5.1、#ffc2c2 12.6；離 K 棒綠 #3fae7a／關鍵K 綠字 #6fd6a0、梯子紅字 #ff5f6b／關鍵K 紅字 #ff8f96 都夠遠）
+const KS_COL = { pending: "#c2f5b0", confirm: "#1fbf3f", release: "#8b96a5" }, KS_STN = { pending: "現象", confirm: "確認", release: "解除" };
+const KF_COL = { pending: "#ffc2c2", confirm: "#ff2a2a", release: "#8b96a5" }, KF_STN = { pending: "等待中", confirm: "確認", release: "被推翻" };
 const KS_DESC = {
   upper_shadow: "上影線比實體長，盤中衝高後被賣回", doji: "開盤、收盤幾乎一樣，買賣力道拉平", spinning: "實體很小、上下都有影線，力道變弱",
   long_black: "一根大黑 K，收在當天低檔附近", hanging: "漲了一段後出現下影線長、實體小的 K 棒", engulf: "黑 K 實體把前一根的紅 K 整根包住",
   dark_cloud: "開高後一路收進前一根紅 K 實體的一半以下", evening_star: "紅 K、小實體、黑 K 三根連起來，漲勢停住後轉跌", island_top: "跳空上去後又跳空下來，中間的 K 棒像一座孤島",
 };
 const KS_NOTE = "回測台股加權、標普 500、那指一百、費半、台積電五個標的，八種型態都沒有「有效」；只能當「該開始注意」，不是賣訊號";
-const KS_BTN = "K 線止漲訊號（只標高檔出現的）：紅字＝確認（下方紅線連到確認那根 ▲），前面 10 根內已有紅字的確認改紅點；黃點＝現象、灰點＝解除，滑過看說明。" + KS_NOTE;
-const KS_ONLY_D = "止漲訊號只在日K顯示（回測只做日K）";
+const KF_DESC = {
+  lower_shadow: "下影線比實體長，盤中殺低後被買回", doji: "開盤、收盤幾乎一樣，買賣力道拉平", spinning: "實體很小、上下都有影線，力道變弱",
+  long_red: "一根大紅 K，收在當天高檔附近", inv_hammer: "跌了一段後出現上影線長、實體小的 K 棒", engulf_bull: "紅 K 實體把前一根的黑 K 整根包住",
+  piercing: "開低後一路收進前一根黑 K 實體的一半以上", morning_star: "黑 K、小實體、紅 K 三根連起來，跌勢停住後轉漲", island_bottom: "跳空下去後又跳空上來，中間的 K 棒像一座孤島",
+};
+const KF_NOTE = "止跌訊號只是 K 線出現可能止跌的型態，提醒該開始注意；過去回測確認後的表現跟一般低檔日差不多，不能當買進訊號。";
+const KS_BTN = "K 線止漲／止跌訊號：止漲只標高檔（K 上方）、綠字＝確認（下方綠線連到確認那根 ▲）；止跌只標低檔（K 下方）、紅字＝確認（上方紅線連到確認那根 ▼）。"
+  + "前面 10 根內已有同方向確認字的改深綠／紅點；淡綠／淡紅點＝等待中、灰點＝被推翻，滑過看說明。" + KS_NOTE + "。" + KF_NOTE;
+const KS_ONLY_D = "止漲止跌只在日K顯示（回測只做日K）";
 function ksInfo(e, bars, tf, nf) {
   const u = tf === "D" ? "天" : tf === "W" ? "週" : "根", ma = tf === "D" ? "五日線、十日線" : "MA5、MA10", n = e.si != null ? e.si - e.i : null, left = (nf != null ? Math.min(nf, bars.length) : bars.length) - 1 - e.i;
   const sd = e.si != null && bars[e.si] ? String(bars[e.si].t) : "";
@@ -409,6 +420,18 @@ function ksInfo(e, bars, tf, nf) {
     : "到最新（之後第 " + left + " " + u + "）還沒確認也沒解除：10 " + u + "內收盤同時跌破" + ma + "和 " + fpx(e.lo) + "＝確認；先站上 " + fpx(e.hi) + "＝解除";
   return { title: String(e.t) + "｜止漲訊號・" + e.label, status: KS_STN[e.stage], sub: KS_DESC[e.type] || "", cls: "ks-" + e.stage,
     rows: [...(e.stage === "confirm" ? [["現象日", String(e.t) + "（" + e.label + "）"]] : []), ...(e.near ? [["同一段前面已有確認", String(e.near.t) + " " + e.near.label]] : []), ["三段式", st], ["位置", "前一" + u + "在高檔（連漲 ≥5 " + u + "，或離 60 " + u + "最低 ≥ 6 倍 ATR）"], ["注意", KS_NOTE]] };
+}
+// 止跌訊號說明（12-03）：hi＝確認門檻（訊號日最高）、lo＝推翻門檻（組合最低）
+function kfInfo(e, bars, tf, nf) {
+  const u = tf === "D" ? "天" : tf === "W" ? "週" : "根", ma = tf === "D" ? "五日線、十日線" : "MA5、MA10", n = e.si != null ? e.si - e.i : null, left = (nf != null ? Math.min(nf, bars.length) : bars.length) - 1 - e.i;
+  const sd = e.si != null && bars[e.si] ? String(bars[e.si].t) : "", hi = fpx(e.hi), lo = fpx(e.lo);
+  const st = e.stage === "confirm" ? "之後第 " + n + " " + u + "（" + sd + "）收盤同時站上" + ma + "和 " + hi + "＝確認"
+    : e.stage === "release" ? "之後第 " + n + " " + u + "（" + sd + "）收盤跌破 " + lo + "＝被推翻"
+    : left >= 10 ? "之後 10 " + u + "內既沒站上" + ma + "和 " + hi + "，也沒跌破 " + lo + "＝未決"
+    : "到最新（之後第 " + left + " " + u + "）還沒確認也沒被推翻：10 " + u + "內收盤同時站上" + ma + "和 " + hi + "＝確認；先跌破 " + lo + "＝被推翻";
+  return { title: String(e.t) + "｜止跌訊號・" + e.label, status: KF_STN[e.stage], sub: KF_DESC[e.type] || "", cls: "kf-" + e.stage,
+    rows: [["訊號日", String(e.t) + "（" + e.label + "）"], ...(e.near ? [["同一段前面已有確認", String(e.near.t) + " " + e.near.label]] : []),
+      ["確認門檻", "訊號日最高 " + hi], ["推翻門檻", "組合最低 " + lo], ["三段式", st], ["位置", "前一" + u + "在低檔（連跌 ≥5 " + u + "，或離 60 " + u + "最高 ≥ 6 倍 ATR）"], ["注意", KF_NOTE]] };
 }
 
 function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, mkOn = true, kk = null, sc = null, dd = null, cr = null, ks = null, ext = 0, w = KW, sub = null, lad = null, ol = null }) {
@@ -515,18 +538,21 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
     placed.push([kx, T + 1, kx + 18 + tw(s), T + 15]);
     kx += 26 + tw(s);
   });
-  // 止漲訊號顏色說明（12-03）：ks 只在開關開＋日K 才有值；接在線名後面，同一列放不下換第二列
+  // 止漲止跌顏色說明（12-03）：ks 只在開關開＋日K 才有值；接在線名後面，同一列放不下換第二列。[字]＝灰字、[色, 字]＝色點＋同色字
   if (ks) {
-    const lg = [["紅＝確認", KS_COL.confirm], ["灰＝被推翻", KS_COL.release], ["黃＝等待中", KS_COL.pending]], s0 = "止漲訊號：";
+    const lg = [["止漲"], [KS_COL.confirm, "確認"], [KS_COL.pending, "等待"], ["｜止跌"], [KF_COL.confirm, "確認"], [KF_COL.pending, "等待"], ["｜"], [KS_COL.release, "被推翻"]];
+    const wOf = ([c, s]) => (s == null ? tw(c) + 4 : 14 + tw(s));
     let ky = T + 13;
-    if (kx + tw(s0) + lg.reduce((z, [s]) => z + 20 + tw(s), 0) > xr) { kx = L + 6; ky += 16; }
+    if (kx + lg.reduce((z, it) => z + wOf(it), 0) > xr) { kx = L + 6; ky += 16; }
     const x0 = kx;
-    kels.push(<text key="kslg" className="ckey" data-kslg="" x={kx} y={ky} style={{ fill: "#9aa4b2" }}>{s0}</text>);
-    kx += tw(s0);
-    lg.forEach(([s, col], k) => {
-      kels.push(<circle key={"kslc" + k} cx={kx + 4} cy={ky - 4} r="3" fill={col} stroke="#0b0f15" strokeWidth="1" />);
-      kels.push(<text key={"kslt" + k} className="ckey" x={kx + 10} y={ky} style={{ fill: col }}>{s}</text>);
-      kx += 20 + tw(s);
+    lg.forEach((it, k) => {
+      const [col, s] = it;
+      if (s == null) kels.push(<text key={"kslg" + k} className="ckey" data-kslg="" x={kx} y={ky} style={{ fill: "#9aa4b2" }}>{col}</text>);
+      else {
+        kels.push(<circle key={"kslc" + k} cx={kx + 4} cy={ky - 4} r="3" fill={col} stroke="#0b0f15" strokeWidth="1" />);
+        kels.push(<text key={"kslt" + k} className="ckey" x={kx + 10} y={ky} style={{ fill: col }}>{s}</text>);
+      }
+      kx += wOf(it);
     });
     placed.push([x0, ky - 12, kx, ky + 2]);
   }
@@ -976,28 +1002,30 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
     placed.push(best[3]);
     tlab.push(<text key={"tlb" + tlab.length} className={cls + " mk-lab"} {...lt} x={best[0]} y={best[1]} textAnchor="start" style={{ fill: col }} data-ov={best[2] ? Math.round(best[2]) : undefined}>{s}</text>);
   });
-  // 止漲訊號（12-02，lib/ta-kstop.js；v2 瘦身）：只畫高檔出現的。確認＝紅字（K 上方，避開別的字）＋K 下方紅虛線連到確認那根 ▲；
-  // 現象（黃）／解除（灰）不寫字，只在那根 K 上方畫小點，滑過小點才跳說明；確認距上一個紅字 ≤10 根（lib ksGroup）也只畫紅點、不拉線；可見超過 250 根確認也改小點（紅）
+  // 止漲訊號（12-02，lib/ta-kstop.js；v2 瘦身）：只畫高檔出現的。確認＝綠字（K 上方，避開別的字）＋K 下方綠虛線連到確認那根 ▲；
+  // 等待中（淡綠）／被推翻（灰）不寫字，只在那根 K 上方畫小點，滑過小點才跳說明；確認距上一個同方向確認字 ≤10 根（lib ksGroup）也只畫深綠點、不拉線；可見超過 250 根確認也改小點
+  // 止跌（12-03，e.dn）＝整套上下鏡像、紅色系：字優先 K 下方、紅虛線在 K 上方連到確認那根 ▼、小點先往下疊
   const ksEls = [];
   if (ks) {
-    const brs = [], dots = [];
-    const hOf = (e, info) => ({ "data-tip": "ks", "data-i": e.i, "data-type": e.type, "data-stage": e.stage, onMouseEnter: (ev) => onTip && onTip("ks", info, ev, false), onMouseLeave: () => onTip && onTip(null),
+    const brsU = [], brsD = [], dots = [];
+    const hOf = (e, info) => ({ "data-tip": "ks", "data-i": e.i, "data-type": e.type, "data-stage": e.stage, "data-dn": e.dn ? "1" : undefined, onMouseEnter: (ev) => onTip && onTip("ks", info, ev, false), onMouseLeave: () => onTip && onTip(null),
       onClick: (ev) => { ev.stopPropagation(); onTip && onTip("ks", info, ev, true); } });
     for (const e of ks) {
       if (e.i < a || e.i >= b) continue;
-      const li = e.i - a, x = X(li), col = KS_COL[e.stage], h = hOf(e, ksInfo(e, full.bars, d.tf, d.bars_completed));
-      if (e.stage !== "confirm" || e.near || !showLab) { dots.push([e, li, x, col, h]); if (e.stage !== "confirm" || e.near) continue; }   // e.near＝同一段前面 10 根內已有紅字的確認：只畫紅點
+      const dn = !!e.dn, CO = dn ? KF_COL : KS_COL, li = e.i - a, x = X(li), col = CO[e.stage], h = hOf(e, (dn ? kfInfo : ksInfo)(e, full.bars, d.tf, d.bars_completed));
+      if (e.stage !== "confirm" || e.near || !showLab) { dots.push([e, li, x, col, h]); if (e.stage !== "confirm" || e.near) continue; }   // e.near＝同一段前面 10 根內已有同方向確認字：只畫點
       if (e.si != null) {
-        const c = Math.min(e.si, b - 1) - a;
+        // 止漲：K 下方（最低價再往下 8px）橫線、▲ 朝上指確認那根；止跌（sg＝−1）：K 上方、▼ 朝下
+        const c = Math.min(e.si, b - 1) - a, sg = dn ? -1 : 1, brs = dn ? brsD : brsU, edge = (q) => Y(dn ? q.h : q.l) + 2 * sg;
         let yy = -Infinity;
-        for (let j = li; j <= c; j++) yy = Math.max(yy, Y(bars[j].l));
-        yy += 8;
+        for (let j = li; j <= c; j++) yy = Math.max(yy, sg * Y(dn ? bars[j].h : bars[j].l));
+        yy = sg * yy + 8 * sg;
         const xb = e.si < b ? X(e.si - a) : xr;
-        for (let moved = true; moved;) { moved = false; for (const r of brs) if (r[0] - 3 < xb && x < r[1] + 3 && Math.abs(r[2] - yy) < 4.5) { yy = r[2] + 5; moved = true; } }   // 4.5 不是 5：浮點誤差會無窮迴圈（同 demo）
+        for (let moved = true; moved;) { moved = false; for (const r of brs) if (r[0] - 3 < xb && x < r[1] + 3 && Math.abs(r[2] - yy) < 4.5) { yy = r[2] + 5 * sg; moved = true; } }   // 4.5 不是 5：浮點誤差會無窮迴圈（同 demo）
         brs.push([x, xb, yy]);
-        els.push(<path key={"ksl" + e.i + e.type} className="ks-ln" d={"M" + f1d(x) + "," + f1d(Y(bars[li].l) + 2) + "V" + f1d(yy) + "H" + f1d(xb) + (e.si < b ? "V" + f1d(Y(bars[e.si - a].l) + 2) : "")}
-          fill="none" stroke={KS_COL.confirm} strokeWidth="1" strokeDasharray="3 2" strokeOpacity=".85" clipPath={clip} pointerEvents="none" />);
-        if (e.si < b) ksEls.push(<path key={"ksa" + e.i + e.type} className="ks-a" d={"M" + f1d(xb) + "," + f1d(yy - 5) + "l-4.5,7h9z"} fill={KS_COL.confirm} {...h} />);
+        els.push(<path key={"ksl" + e.i + e.type + (e.dn ? "v" : "")} className="ks-ln" d={"M" + f1d(x) + "," + f1d(edge(bars[li])) + "V" + f1d(yy) + "H" + f1d(xb) + (e.si < b ? "V" + f1d(edge(bars[e.si - a])) : "")}
+          fill="none" stroke={CO.confirm} strokeWidth="1" strokeDasharray="3 2" strokeOpacity=".85" clipPath={clip} pointerEvents="none" />);
+        if (e.si < b) ksEls.push(<path key={"ksa" + e.i + e.type + (e.dn ? "v" : "")} className="ks-a" d={"M" + f1d(xb) + "," + f1d(yy - 5 * sg) + "l-4.5," + 7 * sg + "h9z"} fill={CO.confirm} {...h} />);
       }
       if (!showLab) continue;
       // 位置：K 上方往上疊 × 原位／左右錯開，貼頂放不下改 K 下方往下疊；第一個不壓 K 棒（影線）、不撞別的字的；都撞選重疊最少的。離 K 遠就拉細引線
@@ -1016,8 +1044,8 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
       const cx = (dx) => Math.min(xr - w / 2, Math.max(L + w / 2, x + dx * w));
       for (let r = 0; r < 12; r++) for (const dx of [0, 0.7, -0.7, 1.4, -1.4]) {
         const ya = Y(bars[li].h) - 4 - 13 * r, yb = Y(bars[li].l) + 15 + 13 * r;
-        if (ya - 13 >= T) cands.push([cx(dx), ya, r * 13 + Math.abs(dx * w) * 1.5]);
-        if (yb + 3 <= T + PH) cands.push([cx(dx), yb, r * 13 + Math.abs(dx * w) * 1.5 + 40]);   // K 下方：比往上疊多 40px 成本
+        if (ya - 13 >= T) cands.push([cx(dx), ya, r * 13 + Math.abs(dx * w) * 1.5 + (dn ? 40 : 0)]);
+        if (yb + 3 <= T + PH) cands.push([cx(dx), yb, r * 13 + Math.abs(dx * w) * 1.5 + (dn ? 0 : 40)]);   // 離自己那一側（止漲上方、止跌下方）：多 40px 成本
       }
       if (!cands.length) cands.push([x, T + 13, 0]);
       cands.sort((u, v) => u[2] - v[2]);
@@ -1025,18 +1053,19 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
       const [lx, ly] = free || cands.reduce((u, c) => (hitArea(bx(c)) < hitArea(bx(u)) ? c : u), cands[0]);
       placed.push(bx([lx, ly]));
       const up = ly < Y(bars[li].h), ay = up ? Y(bars[li].h) - 2 : Y(bars[li].l) + 2, py = up ? ly + 3 : ly - 12;
-      if (Math.abs(py - ay) > 14 || Math.abs(lx - x) > 8) ksEls.unshift(<line key={"ksp" + e.i + e.type} className="ks-lead" x1={lx} y1={py} x2={x} y2={ay} stroke={col} strokeWidth="1" strokeOpacity=".6" pointerEvents="none" />);
-      ksEls.push(<text key={"kst" + e.i + e.type} className="ks-t" x={lx} y={ly} textAnchor="middle" style={{ fill: col }} {...h}>{e.label}</text>);
+      if (Math.abs(py - ay) > 14 || Math.abs(lx - x) > 8) ksEls.unshift(<line key={"ksp" + e.i + e.type + (e.dn ? "v" : "")} className="ks-lead" x1={lx} y1={py} x2={x} y2={ay} stroke={col} strokeWidth="1" strokeOpacity=".6" pointerEvents="none" />);
+      ksEls.push(<text key={"kst" + e.i + e.type + (e.dn ? "v" : "")} className="ks-t" x={lx} y={ly} textAnchor="middle" style={{ fill: col }} {...h}>{e.label}</text>);
     }
     // 小點：確認字放好之後才放，K 上方往上疊（同一根幾個點、或撞到字就往上 7px）；上方貼頂沒位置改 K 下方往下疊；都撞選重疊最少的。滑過的感應圈比點大
     for (const [e, li, x, col, h] of dots) {
-      const db = (y) => [x - 4.5, y - 4.5, x + 4.5, y + 4.5], ys = [];
+      const db = (y) => [x - 4.5, y - 4.5, x + 4.5, y + 4.5], ys = [], yd = [];
       for (let k = 0, y = Y(bars[li].h) - 6; k < 8 && y - 4 >= T; k++, y -= 7) ys.push(y);
-      for (let k = 0, y = Y(bars[li].l) + 6; k < 8 && y + 4 <= T + PH; k++, y += 7) ys.push(y);
+      for (let k = 0, y = Y(bars[li].l) + 6; k < 8 && y + 4 <= T + PH; k++, y += 7) yd.push(y);
+      if (e.dn) ys.unshift(...yd); else ys.push(...yd);   // 止跌先往下疊
       if (!ys.length) ys.push(T + 4);
       const y = ys.find((v) => !busyAt(db(v))) ?? ys.reduce((u, v) => (hitArea(db(v)) < hitArea(db(u)) ? v : u), ys[0]);
       placed.push(db(y));
-      ksEls.push(<g key={"ksd" + e.i + e.type} className="ks-d" {...h}><circle cx={x} cy={y} r="6" fill="transparent" /><circle cx={x} cy={y} r="3" fill={col} stroke="#0b0f15" strokeWidth="1" /></g>);
+      ksEls.push(<g key={"ksd" + e.i + e.type + (e.dn ? "v" : "")} className="ks-d" {...h}><circle cx={x} cy={y} r="6" fill="transparent" /><circle cx={x} cy={y} r="3" fill={col} stroke="#0b0f15" strokeWidth="1" /></g>);
     }
   }
   // 波段訊號梯子（12-03）：每段連續成立只標第一天；底部四階標 K 下方、頂部兩階標 K 上方，一律紅字（亮＝紅）；可見超過 250 根只畫紅點；滑過看說明
@@ -1681,9 +1710,13 @@ function ChartArea({ d, p = DEF_P, mkOn = true, ksOn = false, kkOn = true, sc = 
   // 關鍵K：圖上（開關開著才畫）與圖下 ③ 共用同一份（③ 開關關著也列）
   const kkAll = useMemo(() => (noVolume(d) ? null : keyKAll(full, nf)), [full, nf]);   // eslint-disable-line react-hooks/exhaustive-deps
   const kk = kkOn ? kkAll : null;
-  // 止漲訊號（12-02）：只用已收完的 K、整段 history 算（假開盤年份要整年看）；頂部島讀引擎的 islands（12-03 去重，期貨換月那根引擎已排除）
-  const ks = useMemo(() => (ksOn && d.tf === "D" ? ksGroup(kstopSignals(full.bars.slice(0, nf), { market: g(d, "symbol", "market"), islands: islAll }).filter((e) => e.high)) : null),   // ksGroup：確認距上一個紅字 ≤10 根改紅點（整段歷史鏈式，平移縮放不會變）
-    [ksOn, full, nf, d.tf, islAll]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // 止漲止跌（12-02／12-03）：只用已收完的 K、整段 history 算（假開盤年份要整年看）；頂部／底部島讀引擎的 islands（期貨換月那根引擎已排除）
+  // ksGroup 兩個方向各自算：確認距上一個同方向確認字 ≤10 根改點（整段歷史鏈式，平移縮放不會變）；止跌那份帶 dn
+  const ks = useMemo(() => {
+    if (!(ksOn && d.tf === "D")) return null;
+    const kb = full.bars.slice(0, nf), o = { market: g(d, "symbol", "market"), islands: islAll };
+    return [...ksGroup(kstopSignals(kb, o).filter((e) => e.high)), ...ksGroup(kfallSignals(kb, o).filter((e) => e.low))];
+  }, [ksOn, full, nf, d.tf, islAll]);   // eslint-disable-line react-hooks/exhaustive-deps
   const view = useMemo(() => {
     const bv = curC ? Math.min(b, nf) : b, av = Math.min(a, bv);   // 圖下說明只算實際 K（示意段不算進區間根數）
     return {
@@ -2109,7 +2142,7 @@ function readSide() { const v = lsGet(SIDE_KEY); return v === "none" || SIDES.so
 // 只有 "0" 算關。還沒存過 yoda_ta_marks 就沿用舊撐壓線鈕的 yoda_ta_sr（原本關掉撐壓線的人不會突然看到全部標記）
 const MARKS_KEY = "yoda_ta_marks", SR_KEY = "yoda_ta_sr";
 function readMarks() { const v = lsGet(MARKS_KEY); return (v === null ? lsGet(SR_KEY) : v) !== "0"; }
-// 止漲訊號開關（12-02 Yoda「一類標記一顆開關」）：預設關，只有 "1" 算開
+// 止漲止跌開關（12-02 Yoda「一類標記一顆開關」；12-03 止跌併進同一顆、key 不變）：預設關，只有 "1" 算開
 const KS_KEY = "yoda_ta_kstop";
 function readKs() { return lsGet(KS_KEY) === "1"; }
 // 關鍵K 開關（11-23）：同標記，只有 "0" 算關
@@ -3260,7 +3293,7 @@ export default function TaPage() {
             </div>
             <div className="ta-seg" role="group" aria-label="圖上線條">
               <button type="button" aria-pressed={mkOn} className={"ta-tab" + (mkOn ? " on" : "")} onClick={pickMk} data-mk title="缺口、島狀反轉、撐壓線">標記</button>
-              <button type="button" aria-pressed={tf === "D" && ksOn} className={"ta-tab" + (tf === "D" && ksOn ? " on" : "")} onClick={pickKs} data-ks disabled={tf !== "D"} title={tf === "D" ? KS_BTN : KS_ONLY_D}>止漲訊號</button>
+              <button type="button" aria-pressed={tf === "D" && ksOn} className={"ta-tab" + (tf === "D" && ksOn ? " on" : "")} onClick={pickKs} data-ks disabled={tf !== "D"} title={tf === "D" ? KS_BTN : KS_ONLY_D}>止漲止跌</button>
               <button type="button" aria-pressed={kkOn} className={"ta-tab" + (kkOn ? " on" : "")} onClick={pickKk} data-kk>關鍵K</button>
               <ScBtns sc={scOn} tf={tf} onPick={pickSc} />
               <span className="ta-vsep" aria-hidden="true" />
