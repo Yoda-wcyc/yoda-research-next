@@ -128,7 +128,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     .replace('"../../lib/ta-overlay"', JSON.stringify(path.join(ROOT, "lib", "ta-overlay.js").replace(/\\/g, "/")))
     .replace('"./WaveView"', JSON.stringify(path.join(ROOT, "app", "ta", "WaveView.jsx").replace(/\\/g, "/")))
     .replace('"./ShortView"', JSON.stringify(path.join(ROOT, "app", "ta", "ShortView.jsx").replace(/\\/g, "/")))
-    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readMarks, readPo, ScBtns, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readCr, CritPanel, CritSum, crInfo, crStat, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, KeyKList, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readKk, readKs, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS, rfViews, SUB_H, ksInfo, kfInfo };\n";
+    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readMarks, readPo, ScBtns, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readCr, CritPanel, CritSum, crInfo, crStat, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, KeyKList, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readKk, readKs, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS, rfViews, SUB_H, ksInfo, kfInfo, ksNear };\n";
   const Mod = require("module");
   const libSrc = transformSync(fs.readFileSync(path.join(ROOT, "lib", "ta-trade.js"), "utf8"), opts).code;
   const lib = new Mod(path.join(ROOT, "lib", "ta-trade.js")); lib.paths = Mod._nodeModulePaths(ROOT); lib._compile(libSrc, lib.id);
@@ -557,6 +557,25 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.strictEqual(P.kfInfo({ ...S(20, "piercing", "貫穿線", "pending", null, 1) }, full.bars, "D", N).status, "等待中");
     assert.strictEqual(P.kfInfo({ ...S(25, "engulf_bull", "多頭吞噬", "release", 27, 1) }, full.bars, "D", N).status, "被推翻");
     assert.strictEqual(P.ksInfo(ks[0], full.bars, "D", N).title, ks[0].t + "｜止漲訊號・長黑", "止漲說明不變");
+    // 6. 止漲說明用語跟止跌、圖例統一（Yoda 12-03 全部做）：等待中／被推翻，10 天滿沒結果＝等待中（10 天內沒有結果）；確認那筆列「訊號日」
+    const ksR = (o, nf) => P.ksInfo({ ...S(20, "doji", "十字", "pending", null), hi: 2, lo: 1, ...o }, full.bars, "D", nf);
+    const kp = ksR({}, N), kr = ksR({ stage: "release", si: a + 23 }, N), kc = ksR({ stage: "confirm", si: a + 22 }, N), k10 = ksR({}, a + 31), kw = ksR({}, a + 25);
+    assert.ok(kp.status === "等待中" && kr.status === "被推翻" && kc.status === "確認", [kp.status, kr.status, kc.status].join("／"));
+    const r3 = (x) => Object.fromEntries(x.rows)["三段式"];
+    assert.ok(r3(kr).endsWith("＝被推翻") && r3(k10).endsWith("＝等待中（10 天內沒有結果）") && r3(kw).includes("還沒確認也沒被推翻") && r3(kw).endsWith("＝被推翻"), [r3(kr), r3(k10), r3(kw)].join("｜"));
+    assert.ok(Object.fromEntries(kc.rows)["訊號日"].includes("十字") && !("現象日" in Object.fromEntries(kc.rows)), "確認那筆列「訊號日」");
+    assert.ok(!/現象|解除|未決/.test(JSON.stringify([kp, kr, kc, k10, kw])), "止漲說明不再有現象／解除／未決");
+    // 7. 確認連線改點線（跟停損虛線 6-4 分開）：止漲、止跌都是 1 3＋圓頭
+    for (const m of h.matchAll(/<path class="ks-ln"[^>]*>/g)) assert.ok(m[0].includes('stroke-dasharray="1 3"') && m[0].includes('stroke-linecap="round"') && !m[0].includes('"3 2"'), m[0]);
+    // 8. 手機感應圈：每顆小點多一圈 r9 透明 .ks-hit（ta.css 平常 display:none、只在 pointer:coarse 顯示）；圈互疊時取最近的點
+    const hits = [...h.matchAll(/<g class="ks-d"[^>]*>(.*?)<\/g>/g)].map((m) => m[1]);
+    assert.ok(hits.length === 3 && hits.every((g) => /<circle class="ks-hit" cx="[-\d.]+" cy="[-\d.]+" r="9" fill="transparent" pointer-events="all"><\/circle>$/.test(g)), "每顆點最後一圈是 r9 感應圈：" + JSON.stringify(hits));
+    const css = fs.readFileSync(path.join(ROOT, "app", "ta", "ta.css"), "utf8");
+    assert.ok(css.includes("svg.ta-k .ks-hit{display:none} @media (pointer:coarse){svg.ta-k .ks-hit{display:inline}}"), "感應圈只在觸控（pointer:coarse）顯示，桌機滑鼠照舊");
+    assert.strictEqual(P.ksNear([[10, 10, "A"], [10, 17, "B"], [10, 24, "C"]], 11, 15), "B", "最近的點（不是最上層的）");
+    assert.strictEqual(P.ksNear([[10, 10, "A"], [10, 17, "B"]], 10, 12), "A");
+    assert.strictEqual(P.ksNear([], 0, 0), null);
+    assert.ok(raw.includes('ev.target.classList.contains("ks-hit")') && raw.includes("ksNear(dxy, p.x, p.y)"), "只有點到感應圈（手機）才改取最近，滑鼠滑過照舊");
     assert.ok(Object.fromEntries(P.kfInfo({ ...S(20, "piercing", "貫穿線", "pending", null, 1) }, full.bars, "D", a + 31).rows)["三段式"].endsWith("＝等待中（10 天內沒有結果）"), "10 天已滿沒結果：三段式跟狀態同一個詞（等待中）");
     // 5. ▼ 進避讓（12-03 審查）：兩個止跌確認同一天確認（同段不分組的情況直接給 near:null），第二個 ▼ 不能疊在第一個 ▼ 上（舊版只錯開橫線 5px、▼ 高 7px 會疊）
     const h2 = renderToString(React.createElement(P.KChart, { d, full, smas: [], a, b: N, gaps: [], islands: [], rolls: [],

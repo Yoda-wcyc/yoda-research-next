@@ -394,7 +394,7 @@ function crStat(s, k, u) {
 // 止漲訊號（12-02）：說明浮框白話＋回測結論（五個標的八種型態都沒有「有效」）
 // 12-03 Yoda「止漲改綠色系列，止跌改紅色系列」（台灣紅漲綠跌）：確認＝深綠／紅（字＋虛線＋同段確認的點）、等待中＝淡綠／淡紅點、被推翻＝灰點；
 // 色值跟圖上既有的色分得開（深底 #0b0f15 對比：#1fbf3f 7.8、#c2f5b0 15.5、#ff2a2a 5.1、#ffc2c2 12.6；離 K 棒綠 #3fae7a／關鍵K 綠字 #6fd6a0、梯子紅字 #ff5f6b／關鍵K 紅字 #ff8f96 都夠遠）
-const KS_COL = { pending: "#c2f5b0", confirm: "#1fbf3f", release: "#8b96a5" }, KS_STN = { pending: "現象", confirm: "確認", release: "解除" };
+const KS_COL = { pending: "#c2f5b0", confirm: "#1fbf3f", release: "#8b96a5" }, KS_STN = { pending: "等待中", confirm: "確認", release: "被推翻" };
 const KF_COL = { pending: "#ffc2c2", confirm: "#ff2a2a", release: "#8b96a5" }, KF_STN = { pending: "等待中", confirm: "確認", release: "被推翻" };
 const KS_DESC = {
   upper_shadow: "上影線比實體長，盤中衝高後被賣回", doji: "開盤、收盤幾乎一樣，買賣力道拉平", spinning: "實體很小、上下都有影線，力道變弱",
@@ -415,11 +415,11 @@ function ksInfo(e, bars, tf, nf) {
   const u = tf === "D" ? "天" : tf === "W" ? "週" : "根", ma = tf === "D" ? "五日線、十日線" : "MA5、MA10", n = e.si != null ? e.si - e.i : null, left = (nf != null ? Math.min(nf, bars.length) : bars.length) - 1 - e.i;
   const sd = e.si != null && bars[e.si] ? String(bars[e.si].t) : "";
   const st = e.stage === "confirm" ? "之後第 " + n + " " + u + "（" + sd + "）收盤同時跌破" + ma + "和這根低點 " + fpx(e.lo) + "＝確認"
-    : e.stage === "release" ? "之後第 " + n + " " + u + "（" + sd + "）收盤站上 " + fpx(e.hi) + "（這組 K 線最高）＝解除"
-    : left >= 10 ? "之後 10 " + u + "內既沒跌破" + ma + "和這根低點 " + fpx(e.lo) + "，也沒站上 " + fpx(e.hi) + "＝未決"
-    : "到最新（之後第 " + left + " " + u + "）還沒確認也沒解除：10 " + u + "內收盤同時跌破" + ma + "和 " + fpx(e.lo) + "＝確認；先站上 " + fpx(e.hi) + "＝解除";
+    : e.stage === "release" ? "之後第 " + n + " " + u + "（" + sd + "）收盤站上 " + fpx(e.hi) + "（這組 K 線最高）＝被推翻"
+    : left >= 10 ? "之後 10 " + u + "內既沒跌破" + ma + "和這根低點 " + fpx(e.lo) + "，也沒站上 " + fpx(e.hi) + "＝等待中（10 " + u + "內沒有結果）"
+    : "到最新（之後第 " + left + " " + u + "）還沒確認也沒被推翻：10 " + u + "內收盤同時跌破" + ma + "和 " + fpx(e.lo) + "＝確認；先站上 " + fpx(e.hi) + "＝被推翻";
   return { title: String(e.t) + "｜止漲訊號・" + e.label, status: KS_STN[e.stage], sub: KS_DESC[e.type] || "", cls: "ks-" + e.stage,
-    rows: [...(e.stage === "confirm" ? [["現象日", String(e.t) + "（" + e.label + "）"]] : []), ...(e.near ? [["同一段前面已有確認", String(e.near.t) + " " + e.near.label]] : []), ["三段式", st], ["位置", "前一" + u + "在高檔（連漲 ≥5 " + u + "，或離 60 " + u + "最低 ≥ 6 倍 ATR）"], ["注意", KS_NOTE]] };
+    rows: [...(e.stage === "confirm" ? [["訊號日", String(e.t) + "（" + e.label + "）"]] : []), ...(e.near ? [["同一段前面已有確認", String(e.near.t) + " " + e.near.label]] : []), ["三段式", st], ["位置", "前一" + u + "在高檔（連漲 ≥5 " + u + "，或離 60 " + u + "最低 ≥ 6 倍 ATR）"], ["注意", KS_NOTE]] };
 }
 // 止跌訊號說明（12-03）：hi＝確認門檻（訊號日最高）、lo＝推翻門檻（組合最低）
 function kfInfo(e, bars, tf, nf) {
@@ -432,6 +432,12 @@ function kfInfo(e, bars, tf, nf) {
   return { title: String(e.t) + "｜止跌訊號・" + e.label, status: KF_STN[e.stage], sub: KF_DESC[e.type] || "", cls: "kf-" + e.stage,
     rows: [["訊號日", String(e.t) + "（" + e.label + "）"], ...(e.near ? [["同一段前面已有確認", String(e.near.t) + " " + e.near.label]] : []),
       ["確認門檻", "訊號日最高 " + hi], ["推翻門檻", "組合最低 " + lo], ["三段式", st], ["位置", "前一" + u + "在低檔（連跌 ≥5 " + u + "，或離 60 " + u + "最高 ≥ 6 倍 ATR）"], ["注意", KF_NOTE]] };
+}
+// 小點 [x, y, info] 裡離 (px, py) 最近那顆的 info（手機感應圈互疊時用）
+function ksNear(list, px, py) {
+  let best = null, bd = Infinity;
+  for (const [x, y, info] of list) { const d = (x - px) ** 2 + (y - py) ** 2; if (d < bd) { bd = d; best = info; } }
+  return best;
 }
 
 function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, mkOn = true, kk = null, sc = null, dd = null, cr = null, ks = null, ext = 0, w = KW, sub = null, lad = null, ol = null }) {
@@ -1007,13 +1013,16 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
   // 止跌（12-03，e.dn）＝整套上下鏡像、紅色系：字優先 K 下方、紅虛線在 K 上方連到確認那根 ▼、小點先往下疊
   const ksEls = [];
   if (ks) {
-    const brsU = [], brsD = [], dots = [];
-    const hOf = (e, info) => ({ "data-tip": "ks", "data-i": e.i, "data-type": e.type, "data-stage": e.stage, "data-dn": e.dn ? "1" : undefined, onMouseEnter: (ev) => onTip && onTip("ks", info, ev, false), onMouseLeave: () => onTip && onTip(null),
-      onClick: (ev) => { ev.stopPropagation(); onTip && onTip("ks", info, ev, true); } });
+    const brsU = [], brsD = [], dots = [], dxy = [];
+    // 手機（12-03）：小點多一圈 r9 感應圈（.ks-hit，只在 pointer:coarse 顯示），圈會互疊 → 點到感應圈改取離手指最近的點，不是最上層那顆
+    const near = (ev, info) => { const m = ev.target && ev.target.classList && ev.target.classList.contains("ks-hit") && ev.target.ownerSVGElement && ev.target.ownerSVGElement.getScreenCTM();
+      if (!m) return info; const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(m.inverse()); return ksNear(dxy, p.x, p.y) || info; };
+    const hOf = (e, info) => ({ "data-tip": "ks", "data-i": e.i, "data-type": e.type, "data-stage": e.stage, "data-dn": e.dn ? "1" : undefined, onMouseEnter: (ev) => onTip && onTip("ks", near(ev, info), ev, false), onMouseLeave: () => onTip && onTip(null),
+      onClick: (ev) => { ev.stopPropagation(); onTip && onTip("ks", near(ev, info), ev, true); } });
     for (const e of ks) {
       if (e.i < a || e.i >= b) continue;
-      const dn = !!e.dn, CO = dn ? KF_COL : KS_COL, li = e.i - a, x = X(li), col = CO[e.stage], h = hOf(e, (dn ? kfInfo : ksInfo)(e, full.bars, d.tf, d.bars_completed));
-      if (e.stage !== "confirm" || e.near || !showLab) { dots.push([e, li, x, col, h]); if (e.stage !== "confirm" || e.near) continue; }   // e.near＝同一段前面 10 根內已有同方向確認字：只畫點
+      const dn = !!e.dn, CO = dn ? KF_COL : KS_COL, li = e.i - a, x = X(li), col = CO[e.stage], inf = (dn ? kfInfo : ksInfo)(e, full.bars, d.tf, d.bars_completed), h = hOf(e, inf);
+      if (e.stage !== "confirm" || e.near || !showLab) { dots.push([e, li, x, col, h, inf]); if (e.stage !== "confirm" || e.near) continue; }   // e.near＝同一段前面 10 根內已有同方向確認字：只畫點
       if (e.si != null) {
         // 止漲：K 下方（最低價再往下 8px）橫線、▲ 朝上指確認那根；止跌（sg＝−1）：K 上方、▼ 朝下
         const c = Math.min(e.si, b - 1) - a, sg = dn ? -1 : 1, brs = dn ? brsD : brsU, edge = (q) => Y(dn ? q.h : q.l) + 2 * sg;
@@ -1035,7 +1044,7 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
         brs.push([x, xb, yy]);
         if (e.si < b) placed.push(ab(yy));
         els.push(<path key={"ksl" + e.i + e.type + (e.dn ? "v" : "")} className="ks-ln" d={"M" + f1d(x) + "," + f1d(edge(bars[li])) + "V" + f1d(yy) + "H" + f1d(xb) + (e.si < b ? "V" + f1d(edge(bars[e.si - a])) : "")}
-          fill="none" stroke={CO.confirm} strokeWidth="1" strokeDasharray="3 2" strokeOpacity=".85" clipPath={clip} pointerEvents="none" />);
+          fill="none" stroke={CO.confirm} strokeWidth="1" strokeDasharray="1 3" strokeLinecap="round" strokeOpacity=".85" clipPath={clip} pointerEvents="none" />);
         if (e.si < b) ksEls.push(<path key={"ksa" + e.i + e.type + (e.dn ? "v" : "")} className="ks-a" d={"M" + f1d(xb) + "," + f1d(yy - 5 * sg) + "l-4.5," + 7 * sg + "h9z"} fill={CO.confirm} {...h} />);
       }
       if (!showLab) continue;
@@ -1068,7 +1077,7 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
       ksEls.push(<text key={"kst" + e.i + e.type + (e.dn ? "v" : "")} className="ks-t" x={lx} y={ly} textAnchor="middle" style={{ fill: col }} {...h}>{e.label}</text>);
     }
     // 小點：確認字放好之後才放，K 上方往上疊（同一根幾個點、或撞到字就往上 7px）；上方貼頂沒位置改 K 下方往下疊；都撞選重疊最少的。滑過的感應圈比點大
-    for (const [e, li, x, col, h] of dots) {
+    for (const [e, li, x, col, h, inf] of dots) {
       const db = (y) => [x - 4.5, y - 4.5, x + 4.5, y + 4.5], ys = [], yd = [];
       for (let k = 0, y = Y(bars[li].h) - 6; k < 12 && y - 4 >= T; k++, y -= 7) ys.push(y);
       for (let k = 0, y = Y(bars[li].l) + 6; k < 12 && y + 4 <= T + PH; k++, y += 7) yd.push(y);
@@ -1076,7 +1085,8 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
       if (!ys.length) ys.push(T + 4);
       const y = ys.find((v) => !busyAt(db(v))) ?? ys.reduce((u, v) => (hitArea(db(v)) < hitArea(db(u)) ? v : u), ys[0]);
       placed.push(db(y));
-      ksEls.push(<g key={"ksd" + e.i + e.type + (e.dn ? "v" : "")} className="ks-d" {...h}><circle cx={x} cy={y} r="6" fill="transparent" /><circle cx={x} cy={y} r="3" fill={col} stroke="#0b0f15" strokeWidth="1" /></g>);
+      dxy.push([x, y, inf]);
+      ksEls.push(<g key={"ksd" + e.i + e.type + (e.dn ? "v" : "")} className="ks-d" {...h}><circle cx={x} cy={y} r="6" fill="transparent" /><circle cx={x} cy={y} r="3" fill={col} stroke="#0b0f15" strokeWidth="1" /><circle className="ks-hit" cx={x} cy={y} r="9" fill="transparent" pointerEvents="all" /></g>);
     }
   }
   // 波段訊號梯子（12-03）：每段連續成立只標第一天；底部四階標 K 下方、頂部兩階標 K 上方，一律紅字（亮＝紅）；可見超過 250 根只畫紅點；滑過看說明
