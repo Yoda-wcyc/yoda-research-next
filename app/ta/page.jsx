@@ -1799,7 +1799,7 @@ function Legend({ d, p = DEF_P }) {
         {items.map((x) => (
           <div key={x.key} className="ta-rule"><dt><span className="lg">{SW[x.key] || null}</span>{x.label}</dt><dd>{x.desc}</dd></div>
         ))}
-        <div className="ta-rule"><dt>右側標籤</dt><dd>撐／壓價位＋來源：量＝前五大量 K 的高低、缺＝未補缺口邊緣、觸N＝觸及 N 根、測＝正在測試；缺口旁的「缺」＝跳空缺口、「島」＝島狀反轉的缺口（滑過看方向）</dd></div>
+        <div className="ta-rule"><dt>右側標籤</dt><dd>撐／壓價位＋來源：量＝最近 120 根量最大 5 根 K 的高低、缺＝未補缺口邊緣、觸N＝觸及 N 根、測＝正在測試；缺口旁的「缺」＝跳空缺口、「島」＝島狀反轉的缺口（滑過看方向）</dd></div>
       </dl>
     </details>
   );
@@ -1853,7 +1853,7 @@ function KeyKList({ view }) {
   ];
   return (
     <div className="ta-block" data-blk="vol">
-      <div className="ta-cap">③ 關鍵K <span className="mut">圖上關鍵K 目前框的 {rows.length} 根：最近 {KEYK_N} 根已定案 K 裡量最大的 {KEYK_TOP} 根；突破／跌破＝之後第一根收盤越過這根最高／最低的日期</span></div>
+      <div className="ta-cap">③ 關鍵K <span className="mut">圖上關鍵K 目前框的 {rows.length} 根：最近 {KEYK_N} 根已定案 K 裡量最大的 {KEYK_TOP} 根；突破／跌破＝之後第一根收盤越過這根最高／最低的日期。圖上另外還框著過去突破／跌破的來源 K（名次是當時的），所以框比這裡多；圖上「破①」只標那根當時還在前五的那次，日期可能跟這裡不同</span></div>
       {rows.length ? <div className="ta-hs"><SortTable className="ta-dt" cols={cols} rows={rows} rowKey={(x) => "k" + x.j} /></div>
         : <div className="ta-empty">最近沒有成交量資料</div>}
     </div>
@@ -2750,7 +2750,8 @@ export default function TaPage() {
   }, [data, tf, applied]);
   const [side, setSide] = useState(readSide);
   const [view, setView] = useState(readView);   // chart＝K 線｜idx＝指數位階
-  const pickView = (v) => { setView(v); lsSet(VIEW_KEY, v); if (v === "rs" || v === "tt") lsSet(RSTT_KEY, v); };
+  const pickView = (v) => { if (view === "rs" || view === "tt") lsSet(RSTT_KEY, view);   // 離開時也記（12-03 前的舊訪客只有 yoda_ta_view，載入直接開在 tt 也要記得）
+    setView(v); lsSet(VIEW_KEY, v); if (v === "rs" || v === "tt") lsSet(RSTT_KEY, v); };
   const rsttOn = view === "rs" || view === "tt";
   const paneRef = useRef(null), bpRef = useRef(null), kregRef = useRef(null);
   // 12-03 審查：桌機開面板＝右欄上下兩格（.ta-sp：K 線區約 60%、面板自己捲），K 線一直看得到、不用自動捲；
@@ -3027,7 +3028,7 @@ export default function TaPage() {
   useEffect(() => { if (phase === "app" && view === "tt" && !tt[rsMkt]) loadTt(rsMkt); }, [phase, view, tt, rsMkt, loadTt]);   // 每個市場第一次打開抓一次（失敗按重試＝清掉該市場再抓）
   const runOpt = useCallback(async (s, e) => {   // 選擇權：只收最後一次的回應；商品選擇記在 localStorage
     const my = ++optSeq.current;
-    lsSet(OPT_KEY, s);
+    lsSet(OPT_KEY, s);   // 記「最後一次用的」（含帶入主圖那次；12-03 審查：主圖不在清單時沿用的就是它）
     setOpt((o) => ({ sym: s, exp: e, busy: true, data: o.sym === s ? o.data : null }));
     const j = await calls.opt("/api/ta-opt", e ? { symbol: s, expiry: e } : { symbol: s });
     if (my !== optSeq.current) return;
@@ -3251,7 +3252,7 @@ export default function TaPage() {
                   onClick={() => setDraft((x) => pickMaSet(x, k))} title={MA_NM[k]}>{nm}</button>
               ))}
             </div>
-            <div className="ta-seg" role="group" aria-label="訊號篩選">
+            <div className="ta-seg" role="group" aria-label="顯示">
               <span className="ta-seglab">顯示</span>
               {SIDES.map(([k, nm]) => (
                 <button key={k} type="button" aria-pressed={side === k} className={"ta-tab" + (side === k ? " on" : "")} onClick={() => pickSide(k)} data-side={k}>{nm}</button>

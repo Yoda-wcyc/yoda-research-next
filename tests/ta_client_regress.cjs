@@ -1072,7 +1072,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
   await t("工具列（12-03）：標記、止漲訊號、關鍵K 後面直接接劇本（五階段兩顆刪了）；組名「訊號」改「顯示」，三顆鈕與 yoda_ta_side 不動", async () => {
     const src = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
     assert.ok(/data-mk[^>]*>標記<\/button>\s*<button[^>]*data-ks[^>]*>止漲訊號<\/button>\s*<button[^>]*data-kk>關鍵K<\/button>\s*<ScBtns sc=\{scOn\} tf=\{tf\} onPick=\{pickSc\} \/>/.test(src), "關鍵K 後面緊接劇本");
-    assert.ok(/aria-label="訊號篩選">\s*<span className="ta-seglab">顯示<\/span>\s*\{SIDES\.map/.test(src) && !src.includes('<span className="ta-seglab">訊號</span>'), "組名小字「顯示」");
+    assert.ok(/aria-label="顯示">\s*<span className="ta-seglab">顯示<\/span>\s*\{SIDES\.map/.test(src) && !src.includes('<span className="ta-seglab">訊號</span>'), "組名小字「顯示」");
     assert.ok(src.includes('const SIDES = [["all", "全部", 0], ["long", "只看多方", 1], ["short", "只看空方", -1]];') && src.includes('const SIDE_KEY = "yoda_ta_side";'), "三顆鈕字、localStorage 不動");
   });
   await t("劇本（11-24）：工具列兩顆鈕在關鍵K 後面（12-03 五階段刪了）、用分隔；一次只開一顆、再按收起；週K 停用（說明在 title／aria）；不記 localStorage", async () => {
@@ -1629,13 +1629,14 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(!/function topVolume|TopVolume|top=\{top\}/.test(raw), "畫面內前五大量程式拿掉");
     assert.ok(raw.includes('data-mk title="缺口、島狀反轉、撐壓線">標記</button>'), "標記說明改三樣");
     const lg = renderToString(React.createElement(P.Legend, { d: { ...d, chart: { ...d.chart, legend: [{ key: "top_volume", label: "前五大量", desc: "x" }, { key: "gap", label: "缺口", desc: "y" }] } } }));
-    assert.ok(!lg.includes("</span>前五大量</dt>") && !lg.includes(">x</dd>") && lg.includes(">y</dd>"), "圖例濾掉引擎的 top_volume（右側標籤說明「量＝前五大量 K 的高低」是撐壓來源，照留）");
+    assert.ok(!lg.includes("</span>前五大量</dt>") && !lg.includes(">x</dd>") && lg.includes(">y</dd>"), "圖例濾掉引擎的 top_volume（右側標籤說明改寫「量＝最近 120 根量最大 5 根 K 的高低」）");
     // 2. 強弱名單
     assert.ok(raw.includes('onClick={() => pickView(rsttOn ? "chart" : readRstt())} data-rstt="">強弱名單</button>') && !/>區間強弱<\/button>|>趨勢樣板<\/button>/.test(raw), "一顆〔強弱名單〕取代兩顆");
     assert.ok(raw.includes('<div hidden={view !== "rs"} data-rstt-pane="rs">') && raw.includes('<div hidden={view !== "tt"} data-rstt-pane="tt">'), "子分頁用 hidden 切，不卸載（區間強弱的起訖日與結果留著）");
     assert.ok(raw.includes('if (v === "rs" || v === "tt") lsSet(RSTT_KEY, v);'), "記住最後看的子分頁");
     const st = {}; globalThis.localStorage = { getItem: (k) => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: (k) => { delete st[k]; } };
     for (const v of ["rs", "tt"]) { st.yoda_ta_view = v; assert.strictEqual(P.readView(), v, "yoda_ta_view 舊值 " + v + " 照用"); }
+    assert.ok(raw.includes('const pickView = (v) => { if (view === "rs" || view === "tt") lsSet(RSTT_KEY, view);'), "離開強弱名單時也記子分頁（舊值 yoda_ta_view=tt 載入、關掉再開仍回趨勢樣板）");
     // 3. 選擇權帶主圖
     const SV = shMod.exports;
     assert.strictEqual(SV.shortFromChart("NQ=F"), "NQ"); assert.strictEqual(st.yoda_ta_short_sym, "NQ", "NQ=F → NQ（不是 MNQ），寫進作空試算記住的標的");
