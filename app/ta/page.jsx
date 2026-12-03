@@ -54,6 +54,8 @@ import { US_IDX, ttMkOf, isoDay, align, runStarts, barAt } from "../../lib/ta-ov
 //           整張 SVG 不重新 layout／paint）；黃點在逐根座標間內插（lerpPts），第幾根與狀態字換根才改 DOM；React 只在播完／暫停時記整數根，每次 render 後 useLayoutEffect 再畫一次
 //           12-02 審查：b／c 顯示價＝播放價（lib crShow，剛好落在門檻上再往外一檔）、摘要第幾根＝播放路徑第一次成排列；移動中黃點只畫在 canvas（SVG 黃點佔位不畫），
 //           停下來（播完／停在整數根）才回 SVG（浮框、碰撞避讓照舊）；前兩幀只起算、單幀最多算 50ms；狀態字獨佔一列、暫停鈕播完只停用不拿掉（圖不上下跳）
+//   工具列（12-03 demo ta_圖層選單_demo.html）：標記／關鍵K／止漲止跌／波段梯子／選擇權價位收進〔圖層▾〕勾選（key 不變、用不了的原因寫在列上）；
+//           副圖改〔副圖▾〕單選；第 1 行 週期｜均線｜顯示（全部／多／空）｜圖層｜劇本｜抵扣價推演，第 2 行 副圖｜面板｜立刻更新。
 // 資料全部來自 Python 計算引擎（ta-engine，契約見 docs/ta-engine-contract.md）；最後一根盤中未定只上圖，不進訊號與回測。
 
 const TOK_KEY = "yoda_ta_jwt";
@@ -1262,6 +1264,41 @@ function ScBtns({ sc, tf, onPick }) {
     </>
   );
 }
+// 工具列下拉（12-03 demo ta_圖層選單_demo.html）：〔圖層▾〕勾選、〔副圖▾〕單選；用不了的列灰掉、原因寫在列上（平板沒有 title）。
+// 打開時焦點到第一個能勾的、Tab 照順序走；Esc／點外面／焦點離開就收起，Esc 回到按鈕（不連帶關掉 CSS 全螢幕）
+function TbMenu({ k, open, setOpen, label, n = null, aria, dis = false, has = false, role = "group", title, children }) {
+  const box = useRef(null), on = open === k && !dis;
+  useEffect(() => {
+    if (!on) return undefined;
+    const el = box.current, f = el && el.querySelector(".ta-mnp input:not(:disabled)");
+    if (f) f.focus();
+    const out = (e) => { if (el && !el.contains(e.target)) setOpen(""); };
+    document.addEventListener("pointerdown", out); document.addEventListener("focusin", out);
+    return () => { document.removeEventListener("pointerdown", out); document.removeEventListener("focusin", out); };
+  }, [on, setOpen]);
+  const esc = (e) => {
+    if (e.key !== "Escape" || !on) return;
+    e.nativeEvent.stopImmediatePropagation(); setOpen("");   // React 掛在 document（app router），要擋同一層後掛的全螢幕 Esc
+    const b = box.current && box.current.querySelector(".ta-mbtn"); if (b) b.focus();
+  };
+  return (
+    <div className="ta-mnu" ref={box} data-mnu={k} onKeyDown={esc}>
+      <button type="button" className={"ta-tab ta-mbtn" + (has ? " has" : "")} aria-haspopup="true" aria-expanded={on} aria-controls={"ta-mn-" + k}
+        aria-label={n === null ? undefined : label + "，開著 " + n + " 層"} title={title} disabled={dis} onClick={() => setOpen(on ? "" : k)} data-open={k}>
+        {label}<span className="car" aria-hidden="true">▾</span>{n === null ? null : <span className="n" aria-hidden="true">{n}</span>}</button>
+      <div className="ta-mnp" id={"ta-mn-" + k} role={role} aria-label={aria} hidden={!on}>{children}</div>
+    </div>
+  );
+}
+// 選單一列：why＝這檔／這個週期用不了的原因（灰掉、寫在列上）
+function MnRow({ type = "checkbox", name, on, why = "", onPick, nm, sub = "", title, data }) {
+  return (
+    <label className={why ? "off" : undefined} title={title}>
+      <input type={type} name={name} checked={on && !why} disabled={!!why} onChange={onPick} {...data} />
+      <span>{nm}{sub ? <small>（{sub}）</small> : null}</span>{why ? <small data-why="">{why}</small> : null}
+    </label>
+  );
+}
 // 全螢幕（11-24）：右欄（工具列＋圖＋導覽列，不含左側面板）用 Fullscreen API；不支援／被拒（iPhone Safari 等）改 CSS 鋪滿（fs＝2）
 const fsEl = (doc) => doc.fullscreenElement || doc.webkitFullscreenElement || null;
 const FS_WAIT = 1500;
@@ -2171,7 +2208,8 @@ function withTrade(d, p0) {
 }
 
 // 訊號顯示篩選（Yoda 11-10）：只篩圖上記號／線／標籤／浮動說明和 ① 進出場的清單與統計，回測本身不變（方向設定在面板）
-const SIDES = [["all", "全部", 0], ["long", "只看多方", 1], ["short", "只看空方", -1]];
+// 12-03：鈕字縮成「多／空」，全名留給 aria-label 與 ① 統計列（第 4 欄）
+const SIDES = [["all", "全部", 0, "全部"], ["long", "多", 1, "只看多方"], ["short", "空", -1, "只看空方"]];
 const SIDE_KEY = "yoda_ta_side";
 // 開關式（11-24）：點亮著的那顆＝none（全關，三顆都不亮）；全關時點哪顆就切到那顆
 function nextSide(cur, k) { return k === cur ? "none" : k; }
@@ -2206,7 +2244,7 @@ function sideTrade(d, side) {
   const trades = (trd.trades || []).map((t, k) => ({ ...t, no: k + 1 })).filter((t) => t.side === s);   // no＝全期第幾筆
   const open = trd.open && trd.open.side === s ? trd.open : null;
   const r = { trades, open };
-  return { ...d, trade: { ...trd, ...r, ...chartMarks(r, 0), stats: statsOf(trades, st.start, st.end, st.bars), sideLabel: S[1], sideNone: S[1].replace("只看", "") } };
+  return { ...d, trade: { ...trd, ...r, ...chartMarks(r, 0), stats: statsOf(trades, st.start, st.end, st.bars), sideLabel: S[3], sideNone: S[1] + "方" } };
 }
 
 // 模組層元件：寫在 RulePanel 裡面的話每次重繪都是新元件，輸入框會掉焦點
@@ -2859,8 +2897,11 @@ export default function TaPage() {
   const pickCr = () => { setCrOn(!crOn); lsSet(CR_KEY, crOn ? "0" : "1"); };
   const [subOn, setSubOn] = useState(() => lsGet(SUB_KEY) === "1");
   const [subK, setSubK] = useState(readSubK);
-  const pickSub = () => { setSubOn(!subOn); lsSet(SUB_KEY, subOn ? "0" : "1"); };
-  const pickSubK = (k) => { setSubK(k); lsSet(SUBK_KEY, k); setSubOn(true); lsSet(SUB_KEY, "1"); };   // 選單選了就是要看
+  const pickSubK = (k) => {   // 〔副圖▾〕單選：不開＝關（種類記著）；選了種類就是要看
+    if (k === "off") { setSubOn(false); lsSet(SUB_KEY, "0"); return; }
+    setSubK(k); lsSet(SUBK_KEY, k); setSubOn(true); lsSet(SUB_KEY, "1");
+  };
+  const [mnOpen, setMnOpen] = useState("");   // 工具列哪個下拉開著（lay｜sub｜""）
   const [ladOn, setLadOn] = useState(() => lsGet(LAD_KEY) === "1");
   const pickLad = () => { setLadOn(!ladOn); lsSet(LAD_KEY, ladOn ? "0" : "1"); };
   const [olOn, setOlOn] = useState(() => lsGet(OL_KEY) === "1");
@@ -3120,7 +3161,18 @@ export default function TaPage() {
   // 審查 12-03：這檔／這個週期用不了就灰鈕＋鈕旁小字，不寫圖下說明；選的種類這檔不適用、另一種可用 → 改畫可用的（不寫回 localStorage）
   const subAv = [usMk ? "sw" : null, ttMk ? "tt" : null].filter(Boolean);
   const subEff = subTf ? (subAv.includes(subK) ? subK : subAv[0] || null) : null, ladCan = dtf === "D" && !!usMk;
-  const ovWhy = !dvs ? "" : !subTf ? "1H／4H 沒有副圖、梯子" : !subEff ? "這檔沒有副圖、梯子（只大盤指數類）" : ladCan ? "" : dtf !== "D" ? "梯子只在日K" : "梯子只標美股指數";
+  const ovWhy = !dvs ? "" : !subTf ? "1H／4H 沒有副圖" : !subEff ? "這檔沒有副圖（只大盤指數類）" : "";   // 12-03 梯子的原因改寫在〔圖層▾〕那一列
+  const subCur = subOn && subEff ? subEff : "off";
+  // 〔圖層▾〕五層：[key, 名稱, 開著, 切換, 用不了的原因, title, 小字]
+  const layers = [
+    ["mk", "標記", mkOn, pickMk, "", "缺口、島狀反轉、撐壓線", "缺口・島・撐壓"],
+    ["kk", "關鍵K", kkOn, pickKk, ""],
+    ["ks", "止漲止跌", ksOn, pickKs, tf === "D" ? "" : "只在日K", tf === "D" ? KS_BTN : KS_ONLY_D],
+    ["lad", "波段梯子", ladOn, pickLad, ladCan ? "" : dtf !== "D" ? "只在日K" : "只標美股指數（QQQ／SPY／NQ1!／^SOX）",
+      ladCan ? "波段梯子：波段訊號底部 反彈→止跌→回升→翻多、頂部 轉弱確認→翻空，每段亮起的第一天標在 K 線上（美股大盤指數類）" : dtf !== "D" ? LAD_TF_TXT : "波段梯子只標美股大盤指數類"],
+    ["ol", "選擇權價位", olOn, pickOl, "", "選擇權面板目前的試算（標的＝主圖）：履約價、損益兩平畫成水平線"],
+  ];
+  const layN = layers.filter((x) => x[2] && !x[4]).length;
   const loadSw = useCallback(() => {
     setSws((o) => (o && o.data ? o : { busy: true }));
     calls.swing("/api/ta-swing", { op: "series" }).then((j) => {
@@ -3325,32 +3377,29 @@ export default function TaPage() {
             </div>
             <div className="ta-seg" role="group" aria-label="顯示">
               <span className="ta-seglab">顯示</span>
-              {SIDES.map(([k, nm]) => (
-                <button key={k} type="button" aria-pressed={side === k} className={"ta-tab" + (side === k ? " on" : "")} onClick={() => pickSide(k)} data-side={k}>{nm}</button>
+              {SIDES.map(([k, nm, , full]) => (
+                <button key={k} type="button" aria-pressed={side === k} className={"ta-tab" + (side === k ? " on" : "")} onClick={() => pickSide(k)} data-side={k} aria-label={full}>{nm}</button>
               ))}
             </div>
-            <div className="ta-seg" role="group" aria-label="圖上線條">
-              <button type="button" aria-pressed={mkOn} className={"ta-tab" + (mkOn ? " on" : "")} onClick={pickMk} data-mk title="缺口、島狀反轉、撐壓線">標記</button>
-              <button type="button" aria-pressed={tf === "D" && ksOn} className={"ta-tab" + (tf === "D" && ksOn ? " on" : "")} onClick={pickKs} data-ks disabled={tf !== "D"} title={tf === "D" ? KS_BTN : KS_ONLY_D}>止漲止跌</button>
-              <button type="button" aria-pressed={kkOn} className={"ta-tab" + (kkOn ? " on" : "")} onClick={pickKk} data-kk>關鍵K</button>
+            <span className="ta-vsep" aria-hidden="true" />
+            {/* 12-03 demo ta_圖層選單_demo.html：五顆圖上開關收進〔圖層▾〕（各自的 localStorage key、行為不變），數字＝目前真的畫得出來又開著的層數 */}
+            <TbMenu k="lay" open={mnOpen} setOpen={setMnOpen} label="圖層" n={layN} has={layN > 0} aria="圖層">
+              {layers.map(([k, nm, on, pick, why, title, sub]) => <MnRow key={k} on={on} why={why} onPick={pick} nm={nm} sub={sub} title={title} data={{ "data-lay": k }} />)}
+            </TbMenu>
+            <div className="ta-seg" role="group" aria-label="劇本與推演">
               <ScBtns sc={scOn} tf={tf} onPick={pickSc} />
               <span className="ta-vsep" aria-hidden="true" />
               <button type="button" aria-pressed={crOn} className={"ta-tab" + (crOn ? " on" : "")} onClick={pickCr} data-cr>抵扣價推演</button>
             </div>
-            {/* 12-03 第二期：能共用時間軸的疊在同一張 K 線上（副圖在量下方；梯子、選擇權價位畫在價格區）；自成一組，1440 寬工具列兩行排得下 */}
-            <div className="ta-seg" role="group" aria-label="疊在 K 線上">
-              <span className="ta-seglab" aria-hidden="true">疊圖</span>
-              <button type="button" aria-pressed={subOn && !!subEff} className={"ta-tab" + (subOn && subEff ? " on" : "")} onClick={pickSub} data-sub disabled={!subEff}
-                title={subEff ? "副圖：成交量下方加一塊，跟 K 線同一條時間軸" : !subTf ? SUB_TF_TXT : "副圖只適用加權指數、台指期與美股大盤指數類"}>副圖</button>
-              <select className="ta-q ta-subsel" value={subEff || subK} onChange={(e) => pickSubK(e.target.value)} aria-label="副圖要看哪一種" disabled={!subEff} data-subk="">
-                <option value="sw" disabled={!usMk}>波段分數（美股）</option>
-                <option value="tt" disabled={!ttMk}>樣板占比</option>
-              </select>
-              <button type="button" aria-pressed={ladOn && ladCan} className={"ta-tab" + (ladOn && ladCan ? " on" : "")} onClick={pickLad} data-lad disabled={!ladCan}
-                title={ladCan ? "波段梯子：波段訊號底部 反彈→止跌→回升→翻多、頂部 轉弱確認→翻空，每段亮起的第一天標在 K 線上（美股大盤指數類）" : dtf !== "D" ? LAD_TF_TXT : "波段梯子只標美股大盤指數類"}>波段梯子</button>
-              <button type="button" aria-pressed={olOn} className={"ta-tab" + (olOn ? " on" : "")} onClick={pickOl} data-ol title="選擇權面板目前的試算（標的＝主圖）：履約價、損益兩平畫成水平線">選擇權價位</button>
-              {ovWhy ? <span className="ta-ovwhy" data-ovwhy="">{ovWhy}</span> : null}
-            </div>
+            <span className="ta-br" aria-hidden="true" />
+            {/* 第 2 行：副圖（一次一種，單選）｜面板｜立刻更新；副圖整顆用不了的原因寫鈕旁 */}
+            <TbMenu k="sub" open={mnOpen} setOpen={setMnOpen} label={"副圖" + (subCur === "sw" ? "：波段分數" : subCur === "tt" ? "：樣板占比" : "")} aria="副圖"
+              role="radiogroup" dis={!subEff} has={subCur !== "off"} title={subEff ? "副圖：成交量下方加一塊，跟 K 線同一條時間軸" : !subTf ? SUB_TF_TXT : "副圖只適用加權指數、台指期與美股大盤指數類"}>
+              {[["off", "不開", ""], ["sw", "波段分數", usMk ? "" : "只美股指數"], ["tt", "樣板占比", ttMk ? "" : "這檔沒有"]].map(([k, nm, why]) => (
+                <MnRow key={k} type="radio" name="ta-subk" on={subCur === k} why={why} onPick={() => pickSubK(k)} nm={nm} data={{ "data-subk": k }} />))}
+            </TbMenu>
+            {ovWhy ? <span className="ta-ovwhy" data-ovwhy="">{ovWhy}</span> : null}
+            <span className="ta-vsep" aria-hidden="true" />
             <div className="ta-seg ta-vseg">
               <span className="ta-seglab" aria-hidden="true">面板</span>
               <button type="button" aria-pressed={view === "idx"} className={"ta-tab" + (view === "idx" ? " on" : "")}

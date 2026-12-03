@@ -128,7 +128,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     .replace('"../../lib/ta-overlay"', JSON.stringify(path.join(ROOT, "lib", "ta-overlay.js").replace(/\\/g, "/")))
     .replace('"./WaveView"', JSON.stringify(path.join(ROOT, "app", "ta", "WaveView.jsx").replace(/\\/g, "/")))
     .replace('"./ShortView"', JSON.stringify(path.join(ROOT, "app", "ta", "ShortView.jsx").replace(/\\/g, "/")))
-    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readMarks, readPo, ScBtns, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readCr, CritPanel, CritSum, crInfo, crStat, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, KeyKList, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readKk, readKs, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS, rfViews, SUB_H, ksInfo, kfInfo, ksNear, SrLevels };\n";
+    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readMarks, readPo, ScBtns, TbMenu, MnRow, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readCr, CritPanel, CritSum, crInfo, crStat, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, KeyKList, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readKk, readKs, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS, rfViews, SUB_H, ksInfo, kfInfo, ksNear, SrLevels };\n";
   const Mod = require("module");
   const libSrc = transformSync(fs.readFileSync(path.join(ROOT, "lib", "ta-trade.js"), "utf8"), opts).code;
   const lib = new Mod(path.join(ROOT, "lib", "ta-trade.js")); lib.paths = Mod._nodeModulePaths(ROOT); lib._compile(libSrc, lib.id);
@@ -401,7 +401,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.strictEqual(P.readMarks(), true, "localStorage 不能用＝開");
     delete globalThis.localStorage;
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
-    assert.ok(raw.includes("data-mk title=") && raw.includes(">標記</button>") && raw.includes("mkOn={mkOn} kkOn={kkOn}"), "工具列一顆「標記」接到圖");
+    assert.ok(raw.includes('["mk", "標記", mkOn, pickMk, "", "缺口、島狀反轉、撐壓線", "缺口・島・撐壓"]') && raw.includes("mkOn={mkOn} kkOn={kkOn}"), "〔圖層▾〕一列「標記」接到圖");
     assert.ok(!raw.includes(">撐壓線</button>") && !raw.includes("data-mk={k}") && !/yoda_ta_(gap|isl|vol)\b/.test(raw), "撐壓線鈕併進標記、三顆分開的鈕與舊 key 都拿掉");
   });
   await t("關鍵K（11-23）：大量 K＝之前 120 根前五大量；第一次收盤站上最高「破①↑」、跌破最低「破①↓」各只一次；框＋hover；開關記 localStorage；面板進場選項（沒量不可用）", async () => {
@@ -449,7 +449,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     globalThis.localStorage = { getItem: () => { throw new Error("blocked"); } };
     assert.strictEqual(P.readKk(), true);
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
-    assert.ok(raw.includes(">關鍵K</button>") && raw.includes("aria-pressed={kkOn}") && raw.includes("kkOn={kkOn}") && raw.includes("kk={kk}"), "工具列按鈕接到圖");
+    assert.ok(raw.includes('["kk", "關鍵K", kkOn, pickKk, ""]') && raw.includes("kkOn={kkOn}") && raw.includes("kk={kk}"), "工具列按鈕接到圖");
   });
   await t("止漲訊號（12-02 v2；12-03 鈕改「止漲止跌」、改綠色系）：一顆開關預設關（yoda_ta_kstop 存 1 才開）、只在日K；只有確認寫綠字＋綠虛線到 ▲，等待中淡綠點／被推翻灰點（同一根往上疊）；說明有「回測都沒有有效」", async () => {
     const st = {};
@@ -459,9 +459,9 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     globalThis.localStorage = { getItem: () => { throw new Error("blocked"); } };
     assert.strictEqual(P.readKs(), false);
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
-    assert.ok(raw.includes(">止漲止跌</button>") && !raw.includes(">止漲訊號</button>") && raw.includes("aria-pressed={tf === \"D\" && ksOn}") && raw.includes("ksOn={ksOn}") && raw.includes("ks={ks}"), "工具列按鈕接到圖");
-    assert.ok(raw.includes('disabled={tf !== "D"} title={tf === "D" ? KS_BTN : KS_ONLY_D}') && raw.includes('const KS_ONLY_D = "止漲止跌只在日K顯示（回測只做日K）";')
-      && raw.includes('if (!(ksOn && d.tf === "D")) return null;'), "只在日K：非日K 不算、鈕變灰＋提示");
+    assert.ok(raw.includes('["ks", "止漲止跌", ksOn, pickKs, tf === "D" ? "" : "只在日K"') && !raw.includes("止漲訊號\", ksOn") && raw.includes("ksOn={ksOn}") && raw.includes("ks={ks}"), "工具列按鈕接到圖");
+    assert.ok(raw.includes('tf === "D" ? "" : "只在日K", tf === "D" ? KS_BTN : KS_ONLY_D]') && raw.includes('const KS_ONLY_D = "止漲止跌只在日K顯示（回測只做日K）";')
+      && raw.includes('if (!(ksOn && d.tf === "D")) return null;'), "只在日K：非日K 不算、〔圖層▾〕那列變灰＋原因");
     const d = mkD(), full = P.fullSeries(d), N = full.bars.length, a = N - 40;
     const ks = [{ i: a + 5, t: full.bars[a + 5].t, type: "long_black", label: "長黑", hi: 1, lo: 1, high: true, stage: "confirm", si: a + 8 },
       { i: a + 5, t: full.bars[a + 5].t, type: "engulf", label: "吞噬", hi: 1, lo: 1, high: true, stage: "release", si: a + 6 },
@@ -1150,15 +1150,39 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.strictEqual(ls.active, null);
     assert.strictEqual(P.oldBuiltin(null), null); assert.strictEqual(P.oldBuiltin("x"), null);
   });
-  await t("工具列（12-03）：標記、止漲訊號、關鍵K 後面直接接劇本（五階段兩顆刪了）；組名「訊號」改「顯示」，三顆鈕與 yoda_ta_side 不動", async () => {
+  await t("工具列（12-03 圖層選單）：第 1 行 週期｜均線｜顯示｜〔圖層▾〕｜劇本｜抵扣價推演、第 2 行〔副圖▾〕｜面板｜立刻更新；顯示鈕字「多／空」、全名留 aria-label 與 yoda_ta_side 不動", async () => {
     const src = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
-    assert.ok(/data-mk[^>]*>標記<\/button>\s*<button[^>]*data-ks[^>]*>止漲止跌<\/button>\s*<button[^>]*data-kk>關鍵K<\/button>\s*<ScBtns sc=\{scOn\} tf=\{tf\} onPick=\{pickSc\} \/>/.test(src), "關鍵K 後面緊接劇本");
+    const tb = src.slice(src.indexOf('<div className="ta-tabs" data-view={view}>'), src.indexOf("{rfBtn}"));
+    const at = (x) => { const i = tb.indexOf(x); assert.ok(i >= 0, "工具列找不到 " + x); return i; };
+    const order = ["<TfTabs ", 'aria-label="均線組"', 'aria-label="顯示"', '<TbMenu k="lay"', "<ScBtns sc={scOn} tf={tf} onPick={pickSc} />", "data-cr>抵扣價推演</button>", '<span className="ta-br"', '<TbMenu k="sub"', 'className="ta-seg ta-vseg"'];
+    order.reduce((p, x) => { const i = at(x); assert.ok(i > p, x + " 順序不對"); return i; }, -1);
+    assert.ok(!/data-(mk|ks|kk|lad|ol)[ >][^\n]*<\/button>/.test(tb) && !tb.includes("<select") && !tb.includes("疊圖"), "五顆分開的鈕、副圖下拉 select、「疊圖」組名都拿掉");
+    for (const k of ["mk", "kk", "ks", "lad", "ol"]) assert.ok(src.includes('["' + k + '", '), "〔圖層▾〕有 " + k);
+    assert.ok(src.includes('const MARKS_KEY = "yoda_ta_marks"') && src.includes('const KS_KEY = "yoda_ta_kstop"') && src.includes('const KK_KEY = "yoda_ta_kk"') && src.includes('LAD_KEY = "yoda_ta_lad", OL_KEY = "yoda_ta_ol"'), "各層 localStorage key 不變");
+    assert.ok(src.includes('const SIDES = [["all", "全部", 0, "全部"], ["long", "多", 1, "只看多方"], ["short", "空", -1, "只看空方"]];') && src.includes('const SIDE_KEY = "yoda_ta_side";') && src.includes("data-side={k} aria-label={full}>{nm}</button>"), "鈕字多／空、aria-label 全名、localStorage 不動");
     assert.ok(/aria-label="顯示">\s*<span className="ta-seglab">顯示<\/span>\s*\{SIDES\.map/.test(src) && !src.includes('<span className="ta-seglab">訊號</span>'), "組名小字「顯示」");
-    assert.ok(src.includes('const SIDES = [["all", "全部", 0], ["long", "只看多方", 1], ["short", "只看空方", -1]];') && src.includes('const SIDE_KEY = "yoda_ta_side";'), "三顆鈕字、localStorage 不動");
+  });
+  await t("〔圖層▾〕〔副圖▾〕（12-03）：數字＝畫得出來又開著的層數；用不了的列灰掉、原因寫在列上；收著 hidden、開著 aria-expanded", async () => {
+    const R = (o, rows) => renderToString(React.createElement(P.TbMenu, { k: "lay", open: "", setOpen: () => {}, label: "圖層", aria: "圖層", ...o },
+      rows.map(([k, on, why]) => React.createElement(P.MnRow, { key: k, on, why, onPick: () => {}, nm: k, data: { "data-lay": k } })))).replace(/<!-- -->/g, "");
+    const rows = [["mk", true, ""], ["ks", true, "只在日K"], ["ol", false, ""]];
+    const shut = R({ n: 1, has: true }, rows), open = R({ n: 1, has: true, open: "lay" }, rows);
+    assert.ok(shut.includes('aria-expanded="false"') && /class="ta-mnp"[^>]*hidden=""/.test(shut), "收著：aria-expanded=false、選單 hidden");
+    assert.ok(open.includes('aria-expanded="true"') && !/class="ta-mnp"[^>]*hidden/.test(open) && open.includes('aria-controls="ta-mn-lay"') && open.includes('id="ta-mn-lay"'), "開著：aria-expanded=true、選單看得到");
+    assert.ok(open.includes('<span class="n" aria-hidden="true">1</span>') && open.includes('aria-label="圖層，開著 1 層"'), "數字＝1");
+    assert.ok(/<label class="off"><input type="checkbox" disabled="" data-lay="ks"\/><span>ks<\/span><small data-why="">只在日K<\/small><\/label>/.test(open), "用不了：灰、不勾、原因寫列上：" + open);
+    assert.ok(/<label><input type="checkbox" data-lay="mk" checked=""\/>/.test(open) && /<label><input type="checkbox" data-lay="ol"\/>/.test(open), "能用的照開關狀態勾、沒有空 class：" + open);
+    const dis = renderToString(React.createElement(P.TbMenu, { k: "sub", open: "sub", setOpen: () => {}, label: "副圖", aria: "副圖", dis: true, role: "radiogroup" }, null));
+    assert.ok(dis.includes("disabled") && dis.includes('aria-expanded="false"') && /hidden=""/.test(dis) && !dis.includes('class="n"'), "整顆用不了：鈕灰、開著的狀態也收起、副圖沒有數字");
+    const src = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
+    assert.ok(src.includes("const layN = layers.filter((x) => x[2] && !x[4]).length;"), "數字只算能畫的");
+    assert.ok(src.includes('["ks", "止漲止跌", ksOn, pickKs, tf === "D" ? "" : "只在日K"') && src.includes('["lad", "波段梯子", ladOn, pickLad, ladCan ? "" : dtf !== "D" ? "只在日K" : "只標美股指數（QQQ／SPY／NQ1!／^SOX）"'), "止漲止跌／梯子的灰掉原因");
+    assert.ok(src.includes('if (k === "off") { setSubOn(false); lsSet(SUB_KEY, "0"); return; }'), "副圖選「不開」＝關、種類記著");
+    assert.ok(src.includes('if (e.key !== "Escape" || !on) return;') && src.includes("e.nativeEvent.stopImmediatePropagation(); setOpen(\"\");") && src.includes('document.addEventListener("pointerdown", out); document.addEventListener("focusin", out);') && src.includes('el.querySelector(".ta-mnp input:not(:disabled)")'), "Esc 收起回按鈕（不連帶關 CSS 全螢幕）、點外面／焦點離開收起、打開時焦點到第一個能勾的");
   });
   await t("劇本（11-24）：工具列兩顆鈕在關鍵K 後面（12-03 五階段刪了）、用分隔；一次只開一顆、再按收起；週K 停用（說明在 title／aria）；不記 localStorage", async () => {
     const src = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
-    assert.ok(/data-kk>關鍵K<\/button>\s*<ScBtns sc=\{scOn\} tf=\{tf\} onPick=\{pickSc\} \/>/.test(src), "鈕緊接在關鍵K 後面");
+    assert.ok(/<\/TbMenu>\s*<div className="ta-seg" role="group" aria-label="劇本與推演">\s*<ScBtns sc=\{scOn\} tf=\{tf\} onPick=\{pickSc\} \/>/.test(src), "鈕緊接在〔圖層▾〕後面");
     const html = (o) => renderToString(React.createElement("div", null, React.createElement(P.ScBtns, { sc: null, tf: "4H", onPick: () => {}, ...o }))).replace(/<!-- -->/g, "");
     const h0 = html({});
     assert.ok(/<span class="ta-vsep" aria-hidden="true"><\/span><span class="ta-seglab" aria-hidden="true">劇本<\/span><button[^>]*aria-label="空轉多劇本" data-sc="up"[^>]*>空轉多<\/button><button[^>]*aria-label="多轉空劇本" data-sc="dn"[^>]*>多轉空<\/button>/.test(h0), "分隔＋組名「劇本」＋兩顆鈕（11-24 縮短，aria-label 全名）：" + h0);
@@ -1447,7 +1471,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(!i1.includes("sub-l") && !i1.includes("lad-t") && /viewBox="0 0 1000 526"/.test(i1), "1H：沒有副圖、沒有梯子");
     const f = ca(d, { ovFoot: ["副圖・波段訊號分數：讀取中…"] });
     assert.ok(f.includes('data-ovnote="">副圖・波段訊號分數：讀取中…<'), "讀取中／錯誤寫在圖下小字");
-    assert.ok(raw.includes('<option value="sw" disabled={!usMk}>波段分數（美股）</option>') && raw.includes('<option value="tt" disabled={!ttMk}>樣板占比</option>') && raw.includes("data-sub disabled={!subEff}") && raw.includes("data-lad disabled={!ladCan}") && raw.includes(">波段梯子</button>"), "工具列：副圖鈕＋選單（這檔／這個週期用不了就灰掉）、波段梯子鈕只日K＋美股指數（審查 12-03 改名，跟面板「波段訊號」分開）");
+    assert.ok(raw.includes('[["off", "不開", ""], ["sw", "波段分數", usMk ? "" : "只美股指數"], ["tt", "樣板占比", ttMk ? "" : "這檔沒有"]]') && raw.includes('role="radiogroup" dis={!subEff}') && raw.includes('["lad", "波段梯子", ladOn, pickLad, ladCan ? ""'), "工具列：〔副圖▾〕單選（這檔／這個週期用不了就灰掉）、〔圖層▾〕波段梯子只日K＋美股指數（審查 12-03 改名，跟面板「波段訊號」分開）");
     // 審查 12-03：灰鈕不寫圖下說明、原因寫鈕旁小字；選的種類不適用就改畫可用的；開副圖寬度上限不放寬
     assert.ok(raw.includes('const subEff = subTf ? (subAv.includes(subK) ? subK : subAv[0] || null) : null, ladCan = dtf === "D" && !!usMk;') && raw.includes('data-ovwhy=""') && !raw.includes("foot.push(SUB_TF_TXT)") && !raw.includes("foot.push(LAD_TF_TXT)"), "灰鈕原因寫鈕旁、不進圖下；種類自動改可用的");
     assert.ok(raw.includes('"作空試算的結構還算不出來（見面板上的錯誤）"') && raw.includes("主圖不支援這個指數，看不到價位線"), "選擇權價位例外提示依來源分開");
@@ -1708,7 +1732,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(kk.ev.some((e) => e.j === 100 && e.dir === 1 && e.k === 130) && tv.includes("突破 <span class=\"mut\">" + d.history.t[130] + "</span>"), "第 100 根突破日＝kk.ev 的第 130 根（同圖上破①↑）");
     assert.ok(raw.includes('["vol", "③ 關鍵K", KeyKList]'), "BLOCKS key 沿用 vol（yoda_ta_blk 舊值照用）");
     assert.ok(!/function topVolume|TopVolume|top=\{top\}/.test(raw), "畫面內前五大量程式拿掉");
-    assert.ok(raw.includes('data-mk title="缺口、島狀反轉、撐壓線">標記</button>'), "標記說明改三樣");
+    assert.ok(raw.includes('"缺口、島狀反轉、撐壓線", "缺口・島・撐壓"]'), "標記說明改三樣");
     const lg = renderToString(React.createElement(P.Legend, { d: { ...d, chart: { ...d.chart, legend: [{ key: "top_volume", label: "前五大量", desc: "x" }, { key: "gap", label: "缺口", desc: "y" }] } } }));
     assert.ok(!lg.includes("</span>前五大量</dt>") && !lg.includes(">x</dd>") && lg.includes(">y</dd>"), "圖例濾掉引擎的 top_volume（右側標籤說明改寫「量＝最近 120 根量最大 5 根 K 的高低」）");
     // 2. 強弱名單
@@ -1726,7 +1750,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     delete globalThis.localStorage;
     assert.ok(raw.includes("const s = optSym(yk0);") && raw.includes("if (s && s !== opt.sym) runOpt(s, \"\");"), "原試算：主圖在清單內才帶入");
     assert.ok(raw.includes('onClick={() => { if (view !== "opt") optFromChart(optSub); pickView(') && raw.includes("onClick={() => { if (k !== optSub) optFromChart(k); pickOptSub(k); }}"), "只在打開面板／切子分頁那一刻帶入（面板開著主圖換檔不跟）");
-    assert.ok(raw.includes('aria-pressed={olOn}') && raw.includes(">選擇權價位</button>"), "〔選擇權價位〕疊圖鈕保留");
+    assert.ok(raw.includes('["ol", "選擇權價位", olOn, pickOl, ""'), "〔選擇權價位〕收進〔圖層▾〕");
     // 4b. 止漲訊號頂部島
     const kb = Array.from({ length: 30 }, (_, i) => ({ t: "2026-01-" + String(i + 1).padStart(2, "0"), o: 100 + i, h: 101 + i, l: 99 + i, c: 100.5 + i }));
     const KS = require.cache[ksLib.id].exports;
