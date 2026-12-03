@@ -1737,6 +1737,15 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(!/function topIslands/.test(fs.readFileSync(path.join(ROOT, "lib", "ta-kstop.js"), "utf8")) && raw.includes("islands: islAll }"), "重複的島偵測拿掉、頁面傳引擎 islands");
   });
 
+  await t("窄螢幕審查修正（12-03）：手機上強弱名單子分頁＋台股／美股、選擇權子分頁加高；③ 關鍵K 價位整張表同一位數（補零）", async () => {
+    const css = fs.readFileSync(path.join(ROOT, "app", "ta", "ta.css"), "utf8"), raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
+    const mob = css.slice(css.indexOf("@media (max-width:760px),(max-device-width:760px){")).split(/\r?\n\}/)[0];
+    assert.ok(/\.ta-blktab\{min-height:64px\}/.test(mob) && /\.ta-rstt-bar \.ta-tab,\.ta-opt-sub \.ta-tab\{min-height:56px;padding:6px 14px\}/.test(mob), "手機 @media 裡子分頁鈕要 min-height:56px");
+    assert.ok(/label: "最高", num: true, render: \(x\) => px\(x\.high\)/.test(raw) && /label: "最低", num: true, render: \(x\) => px\(x\.low\)/.test(raw) && /minimumFractionDigits: nd, maximumFractionDigits: nd/.test(raw), "③ 價位用補零的 px");
+    const kk = { n: 3, t: ["2026-11-01", "2026-11-02", "2026-11-03"], H: [46565.7, 45972.26, 1], L: [46000, 45000.5, 1], C: [1, 1, 1], V: [1, 1, 1], cur: [{ j: 0, rank: 1 }, { j: 1, rank: 2 }] };
+    const h = renderToString(React.createElement(P.KeyKList, { view: { a: 0, b: 3, from: "a", to: "b", kk } }));
+    for (const v of ["46,565.70", "45,972.26", "46,000.00", "45,000.50"]) assert.ok(h.includes(">" + v + "<"), v + " 沒照同一位數：" + h);
+  });
   console.log(fails ? "FAILED " + fails : "all passed");
   process.exit(fails ? 1 : 0);
 })();

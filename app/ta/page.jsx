@@ -1894,12 +1894,15 @@ function KeyKList({ view }) {
     return { rank, j, date: String(kk.t[j]), high: hi, low: lo, mult: volMult(kk.V, j),
       up: first(j, (c) => c > hi), dn: first(j, (c) => c < lo), rel: C0 > hi ? "在上方" : C0 < lo ? "在下方" : "區間內" };
   });
+  // 價位照圖上標籤（fpx）的位數，整張表補零到同一位數（46565.70 不寫成 46565.7）
+  const nd = Math.max(0, ...rows.flatMap((x) => [x.high, x.low]).map((v) => (fpx(v).split(".")[1] || "").length));
+  const px = (v) => (v == null || !Number.isFinite(Number(v)) ? "—" : Number(v).toLocaleString("en-US", { minimumFractionDigits: nd, maximumFractionDigits: nd }));
   const brk = (t, cls, w) => (t ? <span className={cls}>{w} <span className="mut">{t}</span></span> : <span className="mut">還沒有</span>);
   const cols = [
     { label: "#", render: (x) => mark(x.rank), sort: (x) => x.rank },
     { label: "時間", render: (x) => x.date, sort: (x) => x.date },
-    { label: "最高", num: true, render: (x) => fnum(x.high), sort: (x) => nz(x.high) },
-    { label: "最低", num: true, render: (x) => fnum(x.low), sort: (x) => nz(x.low) },
+    { label: "最高", num: true, render: (x) => px(x.high), sort: (x) => nz(x.high) },
+    { label: "最低", num: true, render: (x) => px(x.low), sort: (x) => nz(x.low) },
     { label: "量倍數", num: true, title: "這根量 ÷ 之前 20 根均量", render: (x) => (x.mult == null ? "—" : f1(x.mult) + "x"), sort: (x) => nz(x.mult) },
     { label: "之後突破（收盤高於最高）", render: (x) => brk(x.up, "up", "突破"), sort: (x) => x.up || "" },
     { label: "之後跌破（收盤低於最低）", render: (x) => brk(x.dn, "dn", "跌破"), sort: (x) => x.dn || "" },

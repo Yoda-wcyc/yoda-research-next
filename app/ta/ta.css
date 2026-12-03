@@ -340,6 +340,7 @@ svg.ta-k .unf{fill:#ffcf70;font-size:11px;font-weight:700;paint-order:stroke;str
   .ta-sp>.ta-kreg,.ta-sp>.ta-bw{overflow:visible;padding:0;border-top:0}
   .ta-sp .ta-bpane{margin-top:16px;border-top:1px solid var(--border)}
   .ta-blktab{min-height:64px}
+  .ta-rstt-bar .ta-tab,.ta-opt-sub .ta-tab{min-height:56px;padding:6px 14px}   /* 強弱名單子分頁＋台股／美股、選擇權子分頁：手機手指點得到 */
   .ta-nav{height:84px}   /* 版面 1200 縮到手機寬，導覽列與把手放大才好用手指拖 */
   .ta-navh{width:44px} .ta-navh.l{left:-22px} .ta-navh.r{right:-22px}
   .ta-navh::after{left:18px;width:8px;top:16px;bottom:16px}
