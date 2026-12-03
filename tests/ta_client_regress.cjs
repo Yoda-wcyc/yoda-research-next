@@ -484,6 +484,8 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok((h.match(/class="ks-ln"/g) || []).length === 1 && (h.match(/class="ks-a"/g) || []).length === 1, "只有確認那筆拉線＋▲");
     const off = renderToString(React.createElement(P.KChart, { d, full, smas: [], a, b: N, gaps: [], islands: [], top: [], rolls: [] }));
     assert.ok(!off.includes("ks-t") && !off.includes("ks-ln"), "關掉＝不畫");
+    assert.ok(h.includes("止漲訊號：") && h.includes(">紅＝確認<") && h.includes(">灰＝被推翻<") && h.includes(">黃＝等待中<") && !off.includes("止漲訊號：") && !off.includes("data-kslg"),
+      "開著（ks 有值＝開關開＋日K）圖上線名列多一行顏色說明；關掉／非日K（ks＝null）沒有");
     assert.ok(raw.includes("八種型態都沒有「有效」；只能當「該開始注意」，不是賣訊號"), "說明有回測結論");
   });
   await t("止漲訊號紅字再瘦身（12-02 v3）：確認距上一個紅字 ≤10 根改紅點（鏈式、錨＝上一個紅字；剛好 10 根＝紅點、11 根＝紅字）；紅點不拉線、滑過有說明", async () => {

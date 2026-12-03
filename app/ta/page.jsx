@@ -558,6 +558,21 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, top, rolls, bru
     placed.push([kx, T + 1, kx + 18 + tw(s), T + 15]);
     kx += 26 + tw(s);
   });
+  // 止漲訊號顏色說明（12-03）：ks 只在開關開＋日K 才有值；接在線名後面，同一列放不下換第二列
+  if (ks) {
+    const lg = [["紅＝確認", KS_COL.confirm], ["灰＝被推翻", KS_COL.release], ["黃＝等待中", KS_COL.pending]], s0 = "止漲訊號：";
+    let ky = T + 13;
+    if (kx + tw(s0) + lg.reduce((z, [s]) => z + 20 + tw(s), 0) > xr) { kx = L + 6; ky += 16; }
+    const x0 = kx;
+    kels.push(<text key="kslg" className="ckey" data-kslg="" x={kx} y={ky} style={{ fill: "#9aa4b2" }}>{s0}</text>);
+    kx += tw(s0);
+    lg.forEach(([s, col], k) => {
+      kels.push(<circle key={"kslc" + k} cx={kx + 4} cy={ky - 4} r="3" fill={col} stroke="#0b0f15" strokeWidth="1" />);
+      kels.push(<text key={"kslt" + k} className="ckey" x={kx + 10} y={ky} style={{ fill: col }}>{s}</text>);
+      kx += 20 + tw(s);
+    });
+    placed.push([x0, ky - 12, kx, ky + 2]);
+  }
   // 缺口框（整段歷史，只畫跟區間有交集的）：未補／部分回補＝剩下的區間畫到右緣（部分回補的原缺口淡淡畫到回補那根）；已補＝缺口那根畫到回補那根。
   // 缺口旁的字（一律「缺」，島狀反轉的兩個寫「島」）：區間超過 250 根就不寫（同進出場 ✕ 的規則，十年日K 五百多個缺口字會糊成一片），框照畫
   // K 棒佔的框（影線左右各 1px、實體）：缺口字找位置用；超過 250 根不寫字就不算
