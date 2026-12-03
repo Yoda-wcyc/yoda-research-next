@@ -1787,6 +1787,10 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const kk = { n: 3, t: ["2026-11-01", "2026-11-02", "2026-11-03"], H: [46565.7, 45972.26, 1], L: [46000, 45000.5, 1], C: [1, 1, 1], V: [1, 1, 1], cur: [{ j: 0, rank: 1 }, { j: 1, rank: 2 }], ev: [] };
     const h = renderToString(React.createElement(P.KeyKList, { view: { a: 0, b: 3, from: "a", to: "b", kk } }));
     for (const v of ["46,565.70", "45,972.26", "46,000.00", "45,000.50"]) assert.ok(h.includes(">" + v + "<"), v + " 沒照同一位數：" + h);
+    // 全部整數（台指期）不補 .00
+    const ki = { ...kk, H: [23456, 23400, 1], L: [23000, 22950, 1] };
+    const hi = renderToString(React.createElement(P.KeyKList, { view: { a: 0, b: 3, from: "a", to: "b", kk: ki } }));
+    for (const v of ["23,456", "23,400", "23,000", "22,950"]) assert.ok(hi.includes(">" + v + "<") && !hi.includes(v + ".00"), v + " 整數不該補零：" + hi);
   });
   console.log(fails ? "FAILED " + fails : "all passed");
   process.exit(fails ? 1 : 0);

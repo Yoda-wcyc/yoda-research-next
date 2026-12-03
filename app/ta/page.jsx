@@ -350,7 +350,7 @@ const gapName = (x) => (x.dir === "up" ? "向上缺口" : "向下缺口") + (isI
 const GAP_NOTES = ["缺口守住，洗盤後可能發動", "缺口壓住，反彈後可能續跌"];
 const gapNotes = (x) => [].concat((x && x.notes) || []).filter((s) => GAP_NOTES.includes(s));
 
-// 關鍵K（11-23）：已定案 K 的 keyKEvents（ev）＋目前（最後定案那根之後）的前五大量（cur，還沒突破／跌破的也框）；j／k＝history 絕對位置
+// 關鍵K（11-23）：已定案 K 的 keyKEvents（ev）＋目前（最後定案那根之後）的前五大量（cur＝圖上白框＝③ 5 列，方案 A 12-03）；j／k＝history 絕對位置
 function keyKAll(full, nf) {
   const n = Math.min(nf, full.bars.length), col = (f) => full.bars.slice(0, n).map((x) => (x[f] == null ? NaN : Number(x[f])));
   const H = col("h"), L = col("l"), C = col("c"), V = col("v");
@@ -434,6 +434,7 @@ function kfInfo(e, bars, tf, nf) {
       ["確認門檻", "訊號日最高 " + hi], ["推翻門檻", "組合最低 " + lo], ["三段式", st], ["位置", "前一" + u + "在低檔（連跌 ≥5 " + u + "，或離 60 " + u + "最高 ≥ 6 倍 ATR）"], ["注意", KF_NOTE]] };
 }
 // 小點 [x, y, info] 裡離 (px, py) 最近那顆的 info（手機感應圈互疊時用）
+let ksLastP = null;   // 最近一次 pointerdown [clientX, clientY, timeStamp]（KChart near() 用）
 function ksNear(list, px, py) {
   let best = null, bd = Infinity;
   for (const [x, y, info] of list) { const d = (x - px) ** 2 + (y - py) ** 2; if (d < bd) { bd = d; best = info; } }
@@ -1013,10 +1014,12 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
   if (ks) {
     const brsU = [], brsD = [], dots = [], dxy = [];
     // 手機（12-03）：小點多一圈 r9 感應圈（.ks-hit，只在 pointer:coarse 顯示），圈會互疊 → 點到感應圈改取離手指最近的點，不是最上層那顆
+    // Chromium 觸控會把合成的 mousedown／click 座標吸到感應圈中心（touch adjustment），pointerdown 是手指真正位置 → 600ms 內有就用它
     const near = (ev, info) => { const m = ev.target && ev.target.classList && ev.target.classList.contains("ks-hit") && ev.target.ownerSVGElement && ev.target.ownerSVGElement.getScreenCTM();
-      if (!m) return info; const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(m.inverse()); return ksNear(dxy, p.x, p.y) || info; };
+      if (!m) return info; const lp = ksLastP && ev.timeStamp - ksLastP[2] < 600 ? ksLastP : [ev.clientX, ev.clientY];
+      const p = new DOMPoint(lp[0], lp[1]).matrixTransform(m.inverse()); return ksNear(dxy, p.x, p.y) || info; };
     const hOf = (e, info) => ({ "data-tip": "ks", "data-i": e.i, "data-type": e.type, "data-stage": e.stage, "data-dn": e.dn ? "1" : undefined, onMouseEnter: (ev) => onTip && onTip("ks", near(ev, info), ev, false), onMouseLeave: () => onTip && onTip(null),
-      onClick: (ev) => { ev.stopPropagation(); onTip && onTip("ks", near(ev, info), ev, true); } });
+      onPointerDown: (ev) => { ksLastP = [ev.clientX, ev.clientY, ev.timeStamp]; }, onClick: (ev) => { ev.stopPropagation(); onTip && onTip("ks", near(ev, info), ev, true); } });
     for (const e of ks) {
       if (e.i < a || e.i >= b) continue;
       const dn = !!e.dn, CO = dn ? KF_COL : KS_COL, li = e.i - a, x = X(li), col = CO[e.stage], inf = (dn ? kfInfo : ksInfo)(e, full.bars, d.tf, d.bars_completed), h = hOf(e, inf);
@@ -1095,20 +1098,21 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
     if (bk.h == null || bk.l == null) continue;
     const h = { "data-tip": "lad", "data-lad": e.key, "data-d": e.d, onMouseEnter: (ev) => onTip && onTip("lad", e.info, ev, false), onMouseLeave: () => onTip && onTip(null),
       onClick: (ev) => { ev.stopPropagation(); onTip && onTip("lad", e.info, ev, true); } };
-    if (!showLab) {
+    // 字：先找原本那側，沒空位再找另一側；兩側都沒空位（例如 K 貼底又有關鍵K 名次字）→ 跟關掉文字時一樣只畫紅點，不硬壓別的字
+    const w = tw(e.lab) * 0.92 + 4, bx = ([u, v]) => [u - w / 2, v - 12, u + w / 2, v + 3], cands = [];
+    if (showLab) for (const ab of [up, !up]) for (let r = 0; r < 8; r++) for (const dx of [0, 0.8, -0.8]) {
+      const yy = ab ? Y(bk.h) - 6 - 13 * r : Y(bk.l) + 16 + 13 * r;
+      if (yy - 12 >= T && yy + 3 <= T + PH) cands.push([Math.min(xr - w / 2, Math.max(L + w / 2, x + dx * w)), yy]);
+    }
+    const hit = cands.find((c) => !busyAt(bx(c)));
+    if (!hit) {
       const y = up ? Y(bk.h) - 9 : Y(bk.l) + 9;
       ladEls.push(<g key={"lad" + e.key + e.i} className="lad-d" {...h}><circle cx={x} cy={y} r="6" fill="transparent" /><circle cx={x} cy={y} r="3" fill={LAD_COL} stroke="#0b0f15" strokeWidth="1" /></g>);
       continue;
     }
-    const w = tw(e.lab) * 0.92 + 4, bx = ([u, v]) => [u - w / 2, v - 12, u + w / 2, v + 3], cands = [];
-    for (let r = 0; r < 8; r++) for (const dx of [0, 0.8, -0.8]) {
-      const yy = up ? Y(bk.h) - 6 - 13 * r : Y(bk.l) + 16 + 13 * r;
-      if (yy - 12 >= T && yy + 3 <= T + PH) cands.push([Math.min(xr - w / 2, Math.max(L + w / 2, x + dx * w)), yy]);
-    }
-    if (!cands.length) cands.push([x, up ? T + 13 : T + PH - 3]);
-    const [lx, ly] = cands.find((c) => !busyAt(bx(c))) || cands.reduce((u, c) => (hitArea(bx(c)) < hitArea(bx(u)) ? c : u), cands[0]);
+    const [lx, ly] = hit, ab = ly < Y(bk.h);
     placed.push(bx([lx, ly]));
-    const ay = up ? Y(bk.h) - 2 : Y(bk.l) + 2, py = up ? ly + 3 : ly - 11;
+    const ay = ab ? Y(bk.h) - 2 : Y(bk.l) + 2, py = ab ? ly + 3 : ly - 11;
     if (Math.abs(py - ay) > 14 || Math.abs(lx - x) > 8) ladEls.unshift(<line key={"ladl" + e.key + e.i} className="lad-lead" x1={lx} y1={py} x2={x} y2={ay} stroke={LAD_COL} strokeWidth="1" strokeOpacity=".6" pointerEvents="none" />);
     ladEls.push(<text key={"lad" + e.key + e.i} className="lad-t" x={lx} y={ly} textAnchor="middle" style={{ fill: LAD_COL }} {...h}>{e.lab}</text>);
   }
