@@ -3166,7 +3166,7 @@ export default function TaPage() {
   // 〔圖層▾〕五層：[key, 名稱, 開著, 切換, 用不了的原因, title, 小字]
   const layers = [
     ["mk", "標記", mkOn, pickMk, "", "缺口、島狀反轉、撐壓線", "缺口・島・撐壓"],
-    ["kk", "關鍵K", kkOn, pickKk, ""],
+    ["kk", "關鍵K", kkOn, pickKk, dv && noVolume(dv) ? "這檔沒有成交量" : ""],   // 沒量＝KChart 的 kkAll 是 null，畫不出來，不算進數字
     ["ks", "止漲止跌", ksOn, pickKs, tf === "D" ? "" : "只在日K", tf === "D" ? KS_BTN : KS_ONLY_D],
     ["lad", "波段梯子", ladOn, pickLad, ladCan ? "" : dtf !== "D" ? "只在日K" : "只標美股指數（QQQ／SPY／NQ1!／^SOX）",
       ladCan ? "波段梯子：波段訊號底部 反彈→止跌→回升→翻多、頂部 轉弱確認→翻空，每段亮起的第一天標在 K 線上（美股大盤指數類）" : dtf !== "D" ? LAD_TF_TXT : "波段梯子只標美股大盤指數類"],

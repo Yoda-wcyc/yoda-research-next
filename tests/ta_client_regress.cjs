@@ -449,7 +449,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     globalThis.localStorage = { getItem: () => { throw new Error("blocked"); } };
     assert.strictEqual(P.readKk(), true);
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
-    assert.ok(raw.includes('["kk", "關鍵K", kkOn, pickKk, ""]') && raw.includes("kkOn={kkOn}") && raw.includes("kk={kk}"), "工具列按鈕接到圖");
+    assert.ok(raw.includes('["kk", "關鍵K", kkOn, pickKk, ') && raw.includes("kkOn={kkOn}") && raw.includes("kk={kk}"), "工具列按鈕接到圖");
   });
   await t("止漲訊號（12-02 v2；12-03 鈕改「止漲止跌」、改綠色系）：一顆開關預設關（yoda_ta_kstop 存 1 才開）、只在日K；只有確認寫綠字＋綠虛線到 ▲，等待中淡綠點／被推翻灰點（同一根往上疊）；說明有「回測都沒有有效」", async () => {
     const st = {};
@@ -1177,6 +1177,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const src = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
     assert.ok(src.includes("const layN = layers.filter((x) => x[2] && !x[4]).length;"), "數字只算能畫的");
     assert.ok(src.includes('["ks", "止漲止跌", ksOn, pickKs, tf === "D" ? "" : "只在日K"') && src.includes('["lad", "波段梯子", ladOn, pickLad, ladCan ? "" : dtf !== "D" ? "只在日K" : "只標美股指數（QQQ／SPY／NQ1!／^SOX）"'), "止漲止跌／梯子的灰掉原因");
+    assert.ok(src.includes('["kk", "關鍵K", kkOn, pickKk, dv && noVolume(dv) ? "這檔沒有成交量" : ""]') && src.includes("const kkAll = useMemo(() => (noVolume(d) ? null :"), "沒成交量（^TWII 1H）關鍵K 畫不出來 → 那列灰掉＋原因、不算進數字");
     assert.ok(src.includes('if (k === "off") { setSubOn(false); lsSet(SUB_KEY, "0"); return; }'), "副圖選「不開」＝關、種類記著");
     assert.ok(src.includes('if (e.key !== "Escape" || !on) return;') && src.includes("e.nativeEvent.stopImmediatePropagation(); setOpen(\"\");") && src.includes('document.addEventListener("pointerdown", out); document.addEventListener("focusin", out);') && src.includes('el.querySelector(".ta-mnp input:not(:disabled)")'), "Esc 收起回按鈕（不連帶關 CSS 全螢幕）、點外面／焦點離開收起、打開時焦點到第一個能勾的");
   });
