@@ -407,7 +407,7 @@ t("偏多／偏空的力道證據句引三項（幅度、每根、量）各附�
   for (const [c, an] of Object.entries({ ...AN, ...AN5 })) {
     const fx = FX[c] || FX5[c], r = renderAnalysis(an, { cats: CAT_DEF }), u = UNIT[fx.mkt];
     for (const s of r.bear.concat(r.bull)) {
-      const mm = s.match(/^(多方|空方)力道(遞增|遞減|轉強|轉弱)：最近一段(完整的)?(.*?) ?→ (偏多|偏空)$/);
+      const mm = s.match(/^(多方|空方)力道(遞增|遞減|轉強|轉弱)：最近(完整的)?一段(.*?) ?→ (偏多|偏空)$/);
       if (!mm) continue;
       n++;
       const f = an.force[mm[1] === "多方" ? "up" : "dn"], g = f.legs[f.legs.length - 1], g0 = f.legs[f.legs.length - 2];
