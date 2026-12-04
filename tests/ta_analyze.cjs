@@ -8,7 +8,7 @@ const { transformSync } = require(path.join(ROOT, "node_modules", "next", "dist"
 const Mod = require("module");
 const m = new Mod(path.join(ROOT, "lib", "ta-analyze.js")); m.filename = m.id;
 m._compile(transformSync(fs.readFileSync(m.id, "utf8"), { jsc: { parser: { syntax: "ecmascript" }, target: "es2020" }, module: { type: "commonjs" } }).code, m.id);
-const { analyze, renderAnalysis, pickLevels, CAT_DEF, CAT_KEYS, CATS, SHOW_MAX, fmtPx, fmtRange } = m.exports;
+const { analyze, renderAnalysis, pickLevels, CAT_DEF, CAT_KEYS, CATS, SHOW_MAX, fmtPx, fmtRange, vrText } = m.exports;
 let fails = 0;
 function t(name, fn) { try { fn(); console.log("ok  ", name); } catch (e) { fails++; console.log("FAIL", name, "→", e && e.message); } }
 const FX = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "ta_analyze_bars.json"), "utf8")).cases;
@@ -118,7 +118,7 @@ t("◆ 量價確認那根真的符合：放量（1H／4H 同時段或前 20 根�
     const B = bars(c);
     for (const l of an.levels) if (l.conf) {
       n++;
-      const b = B[l.conf.i], rg = b.h - b.l, i = l.conf.i, a = an.vol.vr[i] >= 1.5, z = an.vol.vr20[i] >= 1.5;
+      const b = B[l.conf.i], rg = b.h - b.l, i = l.conf.i, a = !an.vol.fb[i] && an.vol.vr[i] >= 1.5, z = an.vol.vr20[i] >= 1.5;   // 退回前 20 根那根（fb）只算前 20 根
       assert.ok(near(l.conf.vr, an.vol.vr[i]) && near(l.conf.vr20, an.vol.vr20[i]), c + " ◆ 記下兩個量比");
       if (an.tf === "1H" || an.tf === "4H") assert.strictEqual(l.conf.hit, a && z ? "both" : a ? "slot" : z ? "bar20" : null, c + " hit");
       else assert.ok(a && l.conf.hit === "bar20", c + " 日K／週K 只看前 20 根");
@@ -127,6 +127,11 @@ t("◆ 量價確認那根真的符合：放量（1H／4H 同時段或前 20 根�
     }
   }
   assert.ok(n > 0, "樣本裡至少有一列量價確認");
+  // 12-04 對帳：◆ 落在湊不到同時段、退回前 20 根的那根（fb）→ 只算前 20 根（記 bar20，不是 both）；NQ 4H 只留前 80 根，同時段歷史不夠
+  const c4 = "NQ11_4H", a4 = run(c4, {}), b4 = analyze(bars(c4).slice(0, 80), { tf: "4H", k0: 0, ma: "sma", ma_n: [5, 10, 20], mkt: FX[c4].mkt });
+  const fbc = b4.levels.filter((l) => l.conf && b4.vol.fb[l.conf.i]);
+  assert.ok(a4.ok && fbc.length && fbc.every((l) => l.conf.hit === "bar20" && l.conf.fb && l.conf.vr === l.conf.vr20), "fb 那根的 ◆ 記 bar20：" + fbc.map((l) => l.conf.hit).join(","));
+  assert.ok(/量跟前 20 根比 [\d.]+ 倍（這根湊不到同時段），算爆量/.test(vrText(fbc[0].conf, "4H")), vrText(fbc[0].conf, "4H"));
 });
 
 t("類別勾選：只列至少有一個勾選類別的列、每邊最多 6 列；全不勾＝沒有；均線只在勾了才出現", () => {
