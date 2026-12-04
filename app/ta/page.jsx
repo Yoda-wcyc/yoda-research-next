@@ -730,7 +730,7 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
       strokeDasharray={R1 ? "7 5" : undefined} clipPath={clip} data-kind={R1 ? "res" : "sup"} data-lo={l.lo} data-hi={l.hi} data-cats={l.cats.join()} />);
     const info = { title: (R1 ? "壓力 " : "支撐 ") + rg + (l.star ? " ★ 最關鍵" : ""), sub: "【" + catName(l) + "】" + (l.testing ? "正在測" : ""), cls: "sr",
       rows: [["類別", catName(l)], ["出處", srcText(l, sr.tf, sr.t)], ["測過", l.N ? l.N + " 次" : "—"],
-        ["量價確認", l.conf ? anDt(l.conf.t, sr.tf, sr.t) + " 量 " + l.conf.vr.toFixed(2) + " 倍、" + (R1 ? "上影 " : "下影 ") + Math.round(l.conf.sh * 100) + "%" : "沒有"], ["可信度分數", String(l.score)]] };
+        ["量價確認", l.conf ? anDt(l.conf.t, sr.tf, sr.t) + " 量 " + l.conf.vr.toFixed(2) + " 倍、" + (l.conf.kind === "R" ? "上影 " : "下影 ") + Math.round(l.conf.sh * 100) + "%" : "沒有"], ["可信度分數", String(l.score)]] };
     const tip = { "data-tip": "sr", onMouseEnter: (e) => onTip && onTip("sr", info, e, false), onMouseLeave: () => onTip && onTip(null), onClick: (e) => { e.stopPropagation(); onTip && onTip("sr", info, e, true); } };
     lab.push({ y: (yt + yb) / 2, t: (R1 ? "壓 " : "撐 ") + rg + " " + catShort(l) + (l.conf ? "◆" : "") + (l.star ? "★" : ""), col: "#ffffff", nt: "", tip, sr: 1 });
   });

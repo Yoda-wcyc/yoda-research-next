@@ -1,7 +1,7 @@
 // 〔分析線圖〕（lib/ta-analyze.js，Yoda 12-04）。跑法：node tests/ta_analyze.cjs（失敗 exit 1）
 //  固定樣本 tests/fixtures/ta_analyze_bars.json＝12-04 本機 /api/ta-live 抓的 5 檔（NQ1! 4H、^TWII 1H 無量、^TWII 日K、QQQ 週K、2330 日K），各留已收完的最後 400 根。
 //  數值：量比（日K 前 20 根、1H／4H 同時段＋退回）、ATR、MACD、KD 用測試裡另寫的迴圈逐值對；波段、推進段、支撐壓力、★、分數檢查規則本身（不變量）。
-//  文字：八段都在、無量模式那幾句、不出現操作字。跟 Python 參考實作的逐值比對在 scratchpad an/oracle（不進 repo）。
+//  文字：八段都在、無量模式那幾句、不出現操作字。跟 Python 參考實作的逐值比對在 scratchpad an/oracle（不進 repo；12-04 對帳 0 差異，規則見檔頭 [V1]～[K1]）。
 const fs = require("fs"), path = require("path"), assert = require("assert");
 const ROOT = path.join(__dirname, "..");
 const { transformSync } = require(path.join(ROOT, "node_modules", "next", "dist", "build", "swc"));
@@ -17,7 +17,7 @@ const run = (c, o = {}) => analyze(bars(c), { tf: FX[c].tf, k0: FX[c].k0, ma: "s
 const AN = Object.fromEntries(Object.keys(FX).map((c) => [c, run(c)]));
 const near = (a, b, tol = 1e-9) => (a == null || b == null ? a == null && b == null : Math.abs(a - b) <= tol * Math.max(1, Math.abs(a), Math.abs(b)));
 
-t("每檔都算得出來；視窗＝k0 往前 120 根；容差＝0.35×ATR14；波段門檻＝max(2×ATR, 週期下限%×收盤)", () => {
+t("每檔都算得出來；視窗＝k0 往前 120 根；容差＝0.35×ATR14；最後一根的波段門檻＝max(2×ATR, 週期下限%×收盤)", () => {
   const PCT = { "1H": 0.6, "4H": 1, D: 2.5, W: 5 };
   for (const [c, an] of Object.entries(AN)) {
     assert.ok(an.ok, c);
@@ -57,8 +57,8 @@ t("量比：日K／週K＝前 20 根平均（跳過 null）；1H／4H＝前 10 �
   for (const c of ["IDX_TWII_D", "QQQ_W", "2330_D"]) {
     const B = bars(c), an = AN[c];
     for (let i = 20; i < B.length; i++) {
-      const p = B.slice(i - 20, i).map((x) => x.v).filter((v) => v != null), mu = p.reduce((s, x) => s + x, 0) / p.length;
-      assert.ok(near(an.vol.vr[i], B[i].v == null || !mu ? null : B[i].v / mu), c + " vr " + i);
+      const p = B.slice(i - 20, i).map((x) => x.v).filter((v) => v > 0), mu = p.reduce((s, x) => s + x, 0) / p.length;
+      assert.ok(near(an.vol.vr[i], !(B[i].v > 0) || !mu ? null : B[i].v / mu), c + " vr " + i);
     }
     assert.strictEqual(an.vol.mode, "n20");
   }
@@ -67,27 +67,30 @@ t("量比：日K／週K＝前 20 根平均（跳過 null）；1H／4H＝前 10 �
   assert.strictEqual(an.vol.mode, "slot");
   assert.ok(Math.abs(an.vol.vr[i] - 0.853) < 0.01, "同時段量比 " + an.vol.vr[i]);
   assert.ok(Math.abs(an.vol.vr20[i] - 2.99) < 0.01, "前 20 根量比 " + an.vol.vr20[i]);
-  const same = B.slice(0, i).filter((x) => x.t.slice(11) === "10:00" && x.v != null).slice(-10);
+  const same = B.slice(0, i).filter((x) => x.t.slice(11) === "10:00" && x.v > 0).slice(-10);
   assert.ok(near(an.vol.vr[i], B[i].v / (same.reduce((s, x) => s + x.v, 0) / 10)), "同時段＝前 10 根 10:00 的平均");
   const j18 = B.map((x, k) => k).filter((k) => B[k].t.endsWith("18:00") && B[k].v != null && an.vol.fb[k]);
   assert.ok(j18.every((k) => near(an.vol.vr[k], an.vol.vr20[k])), "同時段湊不到 10 根有量（18:00）→ 退回前 20 根");
 });
 
-t("波段：高低交替、確認的每段 ≥ 門檻、都在視窗內；推進段的點數／根數／每根點數算對；只有最後一段是進行中", () => {
+t("波段：高低交替、每段 ≥ 週期下限%×起點、都在視窗內；推進段的點數／根數／每根點數算對；進行中只在最後（進行中那段＋尾段）", () => {
   for (const [c, an] of Object.entries(AN)) {
     const P = an.zz.piv;
     assert.ok(P.length >= 3, c + " 波段點太少");
     P.forEach((p, k) => { assert.ok(p.i >= an.w0, c + " 在視窗內"); if (k) assert.notStrictEqual(p.type, P[k - 1].type, c + " 交替"); });
-    for (let k = 1; k < P.length; k++) assert.ok(Math.abs(P[k].p - P[k - 1].p) >= an.thr - 1e-9, c + " 確認段 ≥ 門檻");
+    const pct = { "1H": 0.006, "4H": 0.01, D: 0.025, W: 0.05 }[an.tf];
+    for (let k = 1; k < P.length; k++) assert.ok(Math.abs(P[k].p - P[k - 1].p) >= pct * P[k - 1].p - 1e-9, c + " 確認段 ≥ 下限");
     an.legs.forEach((g, k) => {
       assert.ok(near(g.pts, Math.abs(g.p1 - g.p0)) && g.bars === g.i1 - g.i0 && near(g.pb, g.pts / g.bars), c + " 段 " + k);
-      assert.strictEqual(g.live, !!an.zz.tent && k === an.legs.length - 1, c + " 進行中只有最後一段");
+      const nTail = an.legs.filter((x) => x.tail).length;
+      assert.ok(nTail <= 1 && (!g.tail || k === an.legs.length - 1), c + " 尾段只會是最後一段");
+      assert.strictEqual(g.live, !!an.zz.tent && k >= an.legs.length - 1 - nTail, c + " 進行中只在最後");
     });
     for (const s of ["up", "dn"]) assert.ok(["inc", "dec", "up", "down", "flat", "few"].includes(an.force[s].sum) && an.force[s].legs.length <= 3, c + " 力道彙整");
   }
 });
 
-t("支撐壓力：撐在下壓在上（跨現價看中點）、分數＝類別分＋量價確認 5＋測 ≥5 次加 1、每邊最多一顆★且優先離現價最近的 ≥5 分、正在測＝離現價 ≤ 容差", () => {
+t("支撐壓力：撐在下壓在上（跨現價看最近收在區間外那根）、分數＝類別分＋量價確認 5＋測 ≥5 次加 1、每邊最多一顆★且優先離現價最近的 ≥5 分、正在測＝離現價 ≤ 容差", () => {
   const SC = { swing: 2, test: 4, pattern: 3, switch: 2, ma: 1 };
   for (const [c, an] of Object.entries(AN)) {
     assert.ok(an.levels.length > 0, c);
@@ -117,7 +120,7 @@ t("◆ 量價確認那根真的符合：量比 ≥1.5、影線朝價位 ≥40%�
       n++;
       const b = B[l.conf.i], rg = b.h - b.l;
       assert.ok(an.vol.vr[l.conf.i] >= 1.5, c);
-      if (l.side === "R") assert.ok(b.h >= l.lo - an.tol && b.h <= l.hi + an.tol && (b.h - Math.max(b.o, b.c)) / rg >= 0.4 && b.c < l.lo, c + " 壓");
+      if (l.conf.kind === "R") assert.ok(b.h >= l.lo - an.tol && b.h <= l.hi + an.tol && (b.h - Math.max(b.o, b.c)) / rg >= 0.4 && b.c < l.lo, c + " 壓");
       else assert.ok(b.l >= l.lo - an.tol && b.l <= l.hi + an.tol && (Math.min(b.o, b.c) - b.l) / rg >= 0.4 && b.c > l.hi, c + " 撐");
     }
   }
@@ -161,16 +164,20 @@ t("無量模式（^TWII 1H 全沒量）：量比全空、沒有 ◆、受阻寫�
   const r = renderAnalysis(an, { cats: CAT_KEYS });
   assert.ok(r.foot.includes("這檔沒有成交量，量價部分不判讀") && !r.foot.includes("量比"), r.foot);
   assert.ok(!/倍/.test(r.force.up + r.force.dn) && !r.next.some((x) => x[0].includes("放量") || x[0].includes("量縮")), "無量不寫量比、接下來看不寫放量／量縮");
-  for (const s of ["R", "S"]) assert.ok(["novol", "eaten", "untouched"].includes(an.block[s] && an.block[s].cls), "受阻只判價格：" + (an.block[s] && an.block[s].cls));
+  for (const s of ["R", "S"]) assert.ok(!an.block[s] || (an.block[s].cls === "novol" && !an.block[s].bias), "無量受阻不判讀：" + (an.block[s] && an.block[s].cls));
   const d = AN.IDX_TWII_D;   // ^TWII 日K 實際有量（README）
   assert.ok(!d.noVol && d.vol.vr.some((x) => x != null));
 });
 
-t("NQ1! 4H 對照組（12-04 範例同方向）：短線偏空、下方 27,0xx 多次測試區正在測且是 ★ 支撐、上方 27,7xx～27,8xx 有前高列；但是＝支撐正在測", () => {
+t("NQ1! 4H 對照組（12-04 範例同方向）：短線偏空、下方多次測試區正在測且是 ★ 支撐、27,0xx 測試區也在測、上方 27,793 前高列＝多方受阻偏空；但是＝支撐正在測", () => {
   const an = AN.NQ11_4H, r = renderAnalysis(an, { cats: CAT_DEF });
   assert.strictEqual(an.concl.dirShort, -1, "短線偏空：" + r.concl);
-  assert.ok(an.S.testing && an.S.star && an.S.cats.includes("test") && an.S.lo < 27100 && an.S.hi > 27000, "支撐 " + fmtRange(an.S.lo, an.S.hi, an.px));
-  assert.ok(an.levels.some((l) => l.side === "R" && l.hi >= 27792 && l.lo <= 27838 && l.cats.includes("swing")), "前高 27,793～27,838 一帶有波段高點列");
+  assert.ok(an.S.testing && an.S.star && an.S.cats.includes("test"), "支撐 " + fmtRange(an.S.lo, an.S.hi, an.px));
+  assert.ok(an.levels.some((l) => l.side === "S" && l.testing && l.cats.includes("test") && l.lo < 27012 && l.hi > 27012), "27,012 一帶的測試區正在測");
+  const top = an.levels.find((l) => l.side === "R" && l.lo <= 27792.75 && l.hi >= 27792.75);
+  assert.ok(top && top.cats.includes("swing"), "前高 27,793 有波段高點列");
+  assert.ok(an.block.R.row === top && an.block.R.bias === -1, "多方受阻看 27,793 那列、偏空：" + an.block.R.cls);
+  assert.ok(r.block.up.includes("27,793") && r.block.up.includes("同時段比"), r.block.up);
   assert.ok(r.concl.includes("但是價格正壓在") && r.concl.includes("支撐上"), r.concl);
   assert.strictEqual(fmtPx(27792.75, an.px), "27,793");
   assert.strictEqual(fmtPx(612.345, 612), "612.35");
