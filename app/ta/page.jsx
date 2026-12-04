@@ -10,6 +10,7 @@ import { scenarios, deductionPoints } from "../../lib/ta-scenario";
 import { crit, dedAt, lookback, stateTxt, pathTxt, crText, crScen, lerpPts, crStart } from "../../lib/ta-critical";
 import { kstopSignals, kfallSignals, ksGroup } from "../../lib/ta-kstop";
 import { US_IDX, ttMkOf, isoDay, align, runStarts, barAt } from "../../lib/ta-overlay";
+import { analyze, pickLevels, renderAnalysis, catName, catShort, srcText, fmtRange, dt as anDt, CATS, CAT_DEF, CAT_KEYS } from "../../lib/ta-analyze";
 
 // 會員技術分析（獨立網站版·2026-11-08 Yoda 定）
 //
@@ -32,7 +33,12 @@ import { US_IDX, ttMkOf, isoDay, align, runStarts, barAt } from "../../lib/ta-ov
 //           （多紅空綠，跟訊號篩選連動；hover 列兩邊進場時間；過 8 小時或點過那次就停，新訊號再閃；減少動態＝不閃、改外框）
 //   關鍵K（11-23）：工具列「關鍵K」鈕（記 localStorage yoda_ta_kk，預設開）；大量 K＝每根之前 120 根量最大 5 根（「當時可得」，跟面板進場選項
 //           「突破／跌破關鍵 K」同一份 lib/ta-trade.js keyKEvents，不跟可見區間走）；K 棒白框＋名次只框目前 5 根（12-03＝③ 那 5 列），收盤第一次站上最高標「破①↑」（紅）、跌破最低「破①↓」（綠；號碼＝來源 K 現在的名次，過去的來源 K 不框、字改「破↑／破↓」不帶號碼）
-//   標記開關（12-02）：工具列一顆「標記」同時開關缺口（含島字）、島狀反轉、撐壓線（原本的「撐壓線」鈕併進來；12-03 畫面內前五大量金框拿掉，大量 K 只留關鍵K）；預設開（localStorage yoda_ta_marks）；只管圖上標記，關鍵K 另一顆
+//   標記開關（12-02）：工具列一顆「標記」同時開關缺口（含島字）、島狀反轉（12-04 起撐壓線移到〔支撐壓力〕圖層；12-03 畫面內前五大量金框拿掉，大量 K 只留關鍵K）；預設開（localStorage yoda_ta_marks）；只管圖上標記，關鍵K 另一顆
+//   〔分析線圖〕＋〔支撐壓力〕圖層（12-04 Yoda「把這個分析功能做到 /ta，名稱〔分析線圖〕，支撐壓力要讓我選擇要顯示哪一類別」；方法＝Skill\指令-分析.md）：
+//           lib/ta-analyze.js 只用已收完的 K 算量比、波段、推進段力道、支撐壓力（波段高低點／多次測試區／型態／支撐壓力互換／均線＋量價確認◆、最關鍵★）、受阻、位階、結論；
+//           面板〔分析線圖〕照 指令-分析 第八節統整；〔圖層▾〕「支撐壓力」（yoda_ta_sr2，預設開）＋五個類別勾選（yoda_ta_srcat，預設前四個），
+//           圖上的線、面板的關鍵價位、圖下「支撐／壓力」表用同一份勾選。取代引擎 signals.sr_levels 那兩條撐壓線（引擎照算照傳，頁面不再畫）。
+//           退回：〔圖層▾〕勾掉「支撐壓力」＝圖上不畫；要回到引擎撐壓線＝revert 這次的 commit。
 //   止漲止跌（12-02 止漲；12-03 加止跌、改色）：工具列「止漲止跌」一顆（localStorage yoda_ta_kstop，預設關；只在日K，其他週期鈕變灰）；止漲九型只標高檔（K 上方，綠色系），
 //           止跌九型（止漲的價格翻轉鏡像）只標低檔（K 下方，紅色系）；確認寫字、等待中／被推翻只畫小點（lib/ta-kstop.js，跟 kstop.py／kfall.py 全歷史對帳 0 差異）；台股未定那根標「Yahoo 盤中值，尚未定案」（引擎 14:30 才定案）
 //   四步（空方／多方）11-24 永久刪（舊 localStorage yoda_ta_s4／yoda_ta_l4 載入時刪；守門見 tests/ta_client_regress.cjs）
@@ -310,20 +316,7 @@ const TR_STOP = "#ff4d4d", TR_ENT = "#9ad0ff";
 const SC_COL = { entry: "#c4b5fd", stop: "#e879f9", ex1: "#a78bfa", ex2: "#a78bfa" };   // 劇本價位線（紫色系，深色底看得清楚；跟策略的 TR_STOP／TR_ENT 分開）
 const LINE_STYLE = { stop: [TR_STOP, "5 3"], open_entry: [TR_ENT, ""], open_stop: [TR_STOP, "5 3"] };
 const MARKS = "①②③④⑤";
-const SR_BEYOND = "10% 內無，取範圍外最強";
 function mark(rank) { return rank >= 1 && rank <= MARKS.length ? MARKS[rank - 1] : String(rank || "?"); }
-function srcAbbr(sources) {
-  const out = [];
-  for (const s0 of sources || []) {
-    const s = String(s0);
-    let a;
-    if (s.startsWith("大量K")) a = "量";
-    else if (s.startsWith("缺口")) a = "缺";
-    else { const m = s.match(/觸及\s*(\d+)/); a = m ? "觸" + m[1] : s.slice(0, 2); }
-    if (!out.includes(a)) out.push(a);
-  }
-  return out.join("·");
-}
 
 // 整段歷史（history 每欄一個陣列）→ 圖用的 K；沒有 history 就只有引擎的 chart.bars。k0＝chart.bars[0] 在整段裡的位置
 function fullSeries(d) {
@@ -443,15 +436,14 @@ function ksNear(list, px, py) {
   return best;
 }
 
-function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, mkOn = true, kk = null, sc = null, dd = null, cr = null, ks = null, ext = 0, w = KW, sub = null, lad = null, ol = null }) {
+function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, mkOn = true, sr = null, kk = null, sc = null, dd = null, cr = null, ks = null, ext = 0, w = KW, sub = null, lad = null, ol = null }) {
   const ch = d.chart || {};
   const bars = full.bars.slice(a, b), n = bars.length;
   if (n < 2) return <div className="ta-nochart">沒有 K 線資料</div>;
   const market = volMkt(d);
   const intra = d.tf === "1H" || d.tf === "4H";
   const oi = (i) => (i == null ? null : i - a);   // 缺口、島的 i 都是整段 history 的絕對位置
-  const sr = g(d, "signals", "sr_levels") || {};
-  const srl = !mkOn ? [] : [...(sr.support || []).slice(0, 1).map((x) => [x, "sup"]), ...(sr.resistance || []).slice(0, 1).map((x) => [x, "res"])];
+  const srl = sr ? sr.rows : [];   // 〔支撐壓力〕圖層（12-04，lib/ta-analyze pickLevels，已照勾選的類別挑好）
   const trd = d.trade || {};
   const tlines = (trd.lines || []).filter((ln) => (ln.i1 == null || ln.i1 >= a) && (ln.i0 == null || ln.i0 < b));
   const marks = (trd.markers || []).filter((m) => m.i != null && m.i >= a && m.i < b);
@@ -471,7 +463,7 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
   const crT = cr ? crText(cr.r, cr.u, fpx) : null;   // b 無條件進位、c 無條件捨去（顯示的價）
   const crV = cr ? [["b", crT.bv, CR_U], ["a", cr.r.close, CR_A], ["c", crT.cv, CR_D]].filter((z) => z[1] != null) : [];
   const crS = cr && cr.on ? cr.s || cr.r : null, crP = crS ? crS.path : [];   // 播放：20 根推演整段先畫好，用 clipPath 剪到播放位置（rAF 改剪裁寬度，不重畫）
-  for (const y of [...srl.map(([x]) => x.price), ...tlines.map((ln) => ln.y), ...scL.map((r) => r.p), ...crV.map((z) => z[1]), ...crP.flatMap((q) => q.ma), ...(ol || []).map((z) => z.p)]) {
+  for (const y of [...srl.flatMap((l) => [l.lo, l.hi]), ...tlines.map((ln) => ln.y), ...scL.map((r) => r.p), ...crV.map((z) => z[1]), ...crP.flatMap((q) => q.ma), ...(ol || []).map((z) => z.p)]) {
     if (y != null && y >= lo - reach && y <= hi + reach) { lo = Math.min(lo, y); hi = Math.max(hi, y); }
   }
   const pad = (hi - lo) * 0.05 || hi * 0.01 || 1;
@@ -729,15 +721,18 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
       <text className="dd-t" x={lx} y={ly} textAnchor={an}>{s}</text>
     </g>);
   }
-  // 支撐（白實線）／壓力（白虛線）
+  // 支撐（白實線）／壓力（白虛線）；區間畫淡色帶、線在靠現價那一緣；標籤＝撐／壓＋價位＋類別短名（◆量價確認、★最關鍵），滑過看類別全名、出處、測過幾次、量價確認那根
   const lab = [];   // {y, t, col, nt}
-  srl.forEach(([x, side]) => {
-    if (x.price == null) return;
-    const y = Y(x.price);
-    els.push(<line key={"sr" + side} className={"sr-line " + side} x1={L} x2={xr} y1={y} y2={y} stroke="#ffffff" strokeWidth="1.8"
-      strokeDasharray={side === "res" ? "7 5" : undefined} clipPath={clip} data-kind={side} data-price={x.price} />);
-    lab.push({ y, t: (side === "sup" ? "撐 " : "壓 ") + fnum(x.price) + (srcAbbr(x.sources) ? " " + srcAbbr(x.sources) : "") + (x.testing ? " 測" : ""),
-      col: "#ffffff", nt: x.pick_scope === "beyond" ? SR_BEYOND : "" });
+  srl.forEach((l, k) => {
+    const R1 = l.side === "R", ye = Y(R1 ? l.lo : l.hi), yt = Y(l.hi), yb = Y(l.lo), rg = fmtRange(l.lo, l.hi, sr.px);
+    if (l.hi > l.lo) els.push(<rect key={"srb" + k} className="sr-band" x={L} width={pw} y={yt} height={Math.max(1, yb - yt)} fill="#ffffff" fillOpacity=".07" clipPath={clip} pointerEvents="none" />);
+    els.push(<line key={"sr" + k} className={"sr-line " + (R1 ? "res" : "sup")} x1={L} x2={xr} y1={ye} y2={ye} stroke="#ffffff" strokeWidth={l.star ? 2.2 : 1.6}
+      strokeDasharray={R1 ? "7 5" : undefined} clipPath={clip} data-kind={R1 ? "res" : "sup"} data-lo={l.lo} data-hi={l.hi} data-cats={l.cats.join()} />);
+    const info = { title: (R1 ? "壓力 " : "支撐 ") + rg + (l.star ? " ★ 最關鍵" : ""), sub: "【" + catName(l) + "】" + (l.testing ? "正在測" : ""), cls: "sr",
+      rows: [["類別", catName(l)], ["出處", srcText(l, sr.tf, sr.t)], ["測過", l.N ? l.N + " 次" : "—"],
+        ["量價確認", l.conf ? anDt(l.conf.t, sr.tf, sr.t) + " 量 " + l.conf.vr.toFixed(2) + " 倍、" + (R1 ? "上影 " : "下影 ") + Math.round(l.conf.sh * 100) + "%" : "沒有"], ["可信度分數", String(l.score)]] };
+    const tip = { "data-tip": "sr", onMouseEnter: (e) => onTip && onTip("sr", info, e, false), onMouseLeave: () => onTip && onTip(null), onClick: (e) => { e.stopPropagation(); onTip && onTip("sr", info, e, true); } };
+    lab.push({ y: (yt + yb) / 2, t: (R1 ? "壓 " : "撐 ") + rg + " " + catShort(l) + (l.conf ? "◆" : "") + (l.star ? "★" : ""), col: "#ffffff", nt: "", tip, sr: 1 });
   });
   // 選擇權價位（12-03）：選擇權面板的試算（標的＝主圖）→ 履約價（淡藍虛線）／損益兩平（橘點線）整段橫跨，標籤在右軸跟撐壓一起避讓，滑過看試算內容
   (ol || []).forEach((z, k) => {
@@ -792,7 +787,7 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
     const cands = [[L + 8, y - 6], [L + 8, y + 16], [xr - 8 - w, y - 6], [xr - 8 - w, y + 16], [L + 8, Math.min(y, ya) - 6], [L + 8, Math.max(y, ya) + 16]];   // 先左邊、b 線上方／c 線下方，撞到圖左上線名等就換；最後跨到 a 線外側
     if (k === "c") cands.unshift(cands.splice(1, 1)[0]);
     // 別條 a／b／c 線不從字中間穿過（字實際框約 [y−14, y+4]；例 b 只比 a 低 11px）；撐壓白線盡量也不穿過
-    const crY = crV.filter(([k2, v2]) => k2 !== k && crIn(v2)).map(([, v2]) => Y(v2)), srY = srl.filter(([x]) => x.price != null && crIn(x.price)).map(([x]) => Y(x.price));
+    const crY = crV.filter(([k2, v2]) => k2 !== k && crIn(v2)).map(([, v2]) => Y(v2)), srY = srl.flatMap((l) => [l.lo, l.hi]).filter(crIn).map(Y);
     const cut = (ys) => ([, y0]) => ys.some((u) => u > y0 - 15 && u < y0 + 5), cutCr = cut(crY), cutSr = cut(srY);
     const ok = ([x0, y0]) => y0 - 12 >= T && y0 <= T + PH && !busyAt([x0, y0 - 12, x0 + w, y0 + 2]) && !cutCr([x0, y0]);
     const [lx, ly] = cands.find((c) => ok(c) && !cutSr(c)) || cands.find(ok) || cands.find((c) => !cutCr(c)) || cands[0];
@@ -1163,7 +1158,7 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
     els.push(<line key={"lk" + k} x1={xr} x2={xr + 7} y1={z.y} y2={ty} stroke={z.col} strokeWidth="1" strokeOpacity=".6" />);
     if (z.box || z.big) els.push(<rect key={"lb" + k} className={z.big ? "cr-tag" : "cr-box"} x={xr + 7} y={ty - 9} width={tw(z.t) * (z.cr ? 1 : 0.92) + 8} height={18} rx="3"
       fill={z.big ? z.col : "#0b0f15"} stroke={z.col} strokeDasharray={z.big ? undefined : "3 2"} />);
-    els.push(<text key={"lt" + k} className={"srl" + (z.cr ? " cr-tt" : "") + (z.tip ? " mk-lab" : "")} {...z.tip} x={xr + 11} y={ty + 4} style={{ fill: z.big ? "#0b0f15" : z.col }} data-cr={z.cr}>{z.t}</text>);
+    els.push(<text key={"lt" + k} className={"srl" + (z.cr ? " cr-tt" : "") + (z.tip ? " mk-lab" : "") + (z.sr ? " sr-t" : "")} {...z.tip} x={xr + 11} y={ty + 4} style={{ fill: z.big ? "#0b0f15" : z.col }} data-cr={z.cr}>{z.t}</text>);
     let sx = xr + 7 + tw(z.t) + 8 + 4;   // 跟 a 幾乎同價的 b／c：同一高度接在 a 標籤右邊
     for (const q of z.side || []) {
       els.push(<rect key={"lb" + k + q.cr} className="cr-tag" x={sx} y={ty - 9} width={tw(q.t) + 8} height={18} rx="3" fill={q.col} stroke={q.col} />);
@@ -1291,9 +1286,9 @@ function TbMenu({ k, open, setOpen, label, n = null, aria, dis = false, has = fa
   );
 }
 // 選單一列：why＝這檔／這個週期用不了的原因（灰掉、寫在列上）
-function MnRow({ type = "checkbox", name, on, why = "", onPick, nm, sub = "", title, data }) {
+function MnRow({ type = "checkbox", name, on, why = "", onPick, nm, sub = "", title, data, cls = "" }) {
   return (
-    <label className={why ? "off" : undefined} title={title}>
+    <label className={[why ? "off" : "", cls].filter(Boolean).join(" ") || undefined} title={title}>
       <input type={type} name={name} checked={on && !why} disabled={!!why} onChange={onPick} {...data} />
       <span>{nm}{sub ? <small>（{sub}）</small> : null}</span>{why ? <small data-why="">{why}</small> : null}
     </label>
@@ -1523,7 +1518,7 @@ function RangeNav({ bars, a, b, onChange }) {
 // 圖＋導覽列＋圖下三個分頁：區間狀態放這裡（② 缺口的表跟著區間變；③ 關鍵K 固定最近 120 根）；父層用 key＝代號|週期，換代號或週期就重新掛載＝回到預設區間
 const KChartM = memo(KChart);
 const NO_ARR = [];
-function ChartArea({ d, p = DEF_P, mkOn = true, ksOn = false, kkOn = true, sc = null, crOn = false, fsBtn = null, fs = false, blk = true, sub = null, lad = null, ol = null, ovFoot = null }) {
+function ChartArea({ d, p = DEF_P, mkOn = true, sr = null, ksOn = false, kkOn = true, sc = null, crOn = false, fsBtn = null, fs = false, blk = true, sub = null, lad = null, ol = null, ovFoot = null }) {
   const ch = d.chart || {};
   const full = useMemo(() => fullSeries(d), [d.history, ch.bars, d.bars_completed]);   // eslint-disable-line react-hooks/exhaustive-deps
   const N = full.bars.length;
@@ -1835,7 +1830,7 @@ function ChartArea({ d, p = DEF_P, mkOn = true, ksOn = false, kkOn = true, sc = 
   const kIsl = useMemo(() => (curC ? islAll.filter((x) => x.i1 < nf) : islAll), [curC, islAll, nf]);
   const kSc = useMemo(() => (curC ? { at: nf, dir: scr.dir, name: curC.name, plan: po ? [] : curC.plan } : null), [curC, nf, scr, po]);
   const kCr = useMemo(() => (crR ? { at: nf, r: crR.r, u: crU, sk: sim.k, on: !!scn, s: scn, mv: !!scn && crMv, g: crG } : null), [crR, nf, crU, sim.k, scn, crMv, crG]);
-  const info = !tip ? null : tip.kind === "sc" || tip.kind === "dd" || tip.kind === "cr" || tip.kind === "ks" || tip.kind === "sub" || tip.kind === "lad" || tip.kind === "ol" ? tip.t : trd.ctx && trd.p ? (tip.kind === "entry" ? explainEntry(trd, trd.p, tip.t) : explainExit(trd, trd.p, tip.t)) : null;
+  const info = !tip ? null : tip.kind === "sc" || tip.kind === "dd" || tip.kind === "cr" || tip.kind === "ks" || tip.kind === "sub" || tip.kind === "lad" || tip.kind === "ol" || tip.kind === "sr" ? tip.t : trd.ctx && trd.p ? (tip.kind === "entry" ? explainEntry(trd, trd.p, tip.t) : explainExit(trd, trd.p, tip.t)) : null;
   return (
     <>
       <ScTabs scr={scr} k={scK} onPick={setScK} po={po} onPo={pickPo} fsBtn={fsBtn} />
@@ -1843,7 +1838,7 @@ function ChartArea({ d, p = DEF_P, mkOn = true, ksOn = false, kkOn = true, sc = 
       <div ref={kref} className={"ta-kwrap" + (fine ? " fine" : "") + (crR ? " cr-on" : "")} onPointerDown={kDown} onPointerMove={kMove} onPointerUp={kUp} onPointerCancel={kUp}
         onClickCapture={(e) => { if (ate.current) { ate.current = false; e.stopPropagation(); } }} onDoubleClick={fine ? reset : undefined}>
         <KChartM d={d} full={fullX} smas={smas} yr={yr} a={a} b={b} onTip={onTip} gaps={kGaps} islands={kIsl}
-          rolls={rollsAll} brush={brush} mkOn={mkOn} kk={kk} sc={kSc} dd={dd}
+          rolls={rollsAll} brush={brush} mkOn={mkOn} sr={sr} kk={kk} sc={kSc} dd={dd}
           cr={kCr} ks={ks} ext={ext} w={kw} sub={subD} lad={ladM} ol={ol} />
         {scn ? <canvas className="ta-crcv" data-crcv="" aria-hidden="true" /> : null}
         {fine && (a !== def0 || b !== NX) ? <button type="button" className="ta-kreset" onPointerDown={(e) => e.stopPropagation()} onClick={reset}>重設</button> : null}
@@ -1858,7 +1853,7 @@ function ChartArea({ d, p = DEF_P, mkOn = true, ksOn = false, kkOn = true, sc = 
       {scr && !po ? <ScPlan scr={scr} cur={cur} no={scr.nos && scr.nos[scK]} /> : null}
       {blk ? <BlockTabs d={d} view={view} /> : null}
       {info ? (
-        <div ref={box} className={"ta-tipbox " + (tip.kind === "sc" || tip.kind === "dd" || tip.kind === "cr" || tip.kind === "ks" || tip.kind === "sub" || tip.kind === "lad" || tip.kind === "ol" ? info.cls : tip.t.side === 1 ? "long" : "short")} role="tooltip" style={{ left: 0, top: 0, visibility: "hidden" }}>
+        <div ref={box} className={"ta-tipbox " + (tip.kind === "sc" || tip.kind === "dd" || tip.kind === "cr" || tip.kind === "ks" || tip.kind === "sub" || tip.kind === "lad" || tip.kind === "ol" || tip.kind === "sr" ? info.cls : tip.t.side === 1 ? "long" : "short")} role="tooltip" style={{ left: 0, top: 0, visibility: "hidden" }}>
           <div className="tt">{info.title}{tip.kind === "entry" && trd.open && trd.open.entry_i === tip.t.entry_i ? <span className="hold">持倉中</span>
             : (tip.kind === "ks" || tip.kind === "lad") && info.status ? <span className="hold">{info.status}</span> : null}</div>
           {info.sub ? <div className="ts">{info.sub}</div> : null}
@@ -2006,25 +2001,63 @@ function Gaps({ view }) {
 
 const MA_NM = { short: "短（SMA5／10／20）：交易規則改用這組", mid: "中（SMA8／13／34）：交易規則改用這組", long: "長（SMA20／60／120）：交易規則改用這組" };
 
-function SrLevels({ d }) {
-  const sr = g(d, "signals", "sr_levels") || {};
-  const rows = [...(sr.resistance || []).slice(0, 1), ...(sr.support || []).slice(0, 1)], px = pxFmt(rows.map((x) => x.price));
+// 圖下「支撐／壓力」表（12-04 改讀 lib/ta-analyze 的分類價位；只列〔圖層▾〕勾選的類別，每邊最多 6 條；跟圖上線、面板關鍵價位同一份）
+function SrLevels({ an, rows }) {
+  if (!an || !an.ok) return null;
+  const px = pxFmt(rows.flatMap((x) => [x.lo, x.hi])), rg = (x) => (px(x.lo) === px(x.hi) ? px(x.lo) : px(x.lo) + " ～ " + px(x.hi));
   const cols = [
-    { label: "種類", render: (x) => <b className={x.kind === "resistance" ? "dn" : "up"}>{x.kind === "resistance" ? "壓力" : "支撐"}</b>, sort: (x) => x.kind },
-    { label: "價位", num: true, render: (x) => <b>{px(x.price)}</b>, sort: (x) => nz(x.price) },
-    { label: "距現價", num: true, render: (x) => fpct(x.dist_pct), sort: (x) => nz(x.dist_pct) },
-    { label: "強度", num: true, title: "大量 K 量倍數（上限 5）＋每個缺口 2＋觸及根數", render: (x) => fnum(x.strength, 1), sort: (x) => nz(x.strength) },
-    { label: "觸及", num: true, render: (x) => ((x.touch_dates || []).length ? <span title={(x.touch_dates || []).join("、")}>{x.touches} 根</span> : "0"), sort: (x) => nz(x.touches) },
-    { label: "最後觸及", render: (x) => x.last_touch_date || "—", sort: (x) => x.last_touch_date || "" },
-    { label: "來源", cls: "wrap", render: (x) => (x.sources || []).join("｜") || "—", sort: (x) => (x.sources || []).join("") },
-    { label: "註", cls: "wrap warn", render: (x) => [x.testing ? "正在測試" : "", x.pick_scope === "beyond" ? SR_BEYOND : ""].filter(Boolean).join("、"), sort: (x) => (x.pick_scope === "beyond" ? 1 : 0) + (x.testing ? 2 : 0) },
+    { label: "種類", render: (x) => <b className={x.side === "R" ? "dn" : "up"}>{x.side === "R" ? "壓力" : "支撐"}</b>, sort: (x) => x.side },
+    { label: "價位", num: true, render: (x) => <b>{rg(x)}</b>, sort: (x) => x.hi },
+    { label: "類別", cls: "wrap", render: (x) => catName(x), sort: (x) => x.cats.length + (x.conf ? 1 : 0) },
+    { label: "距現價", num: true, render: (x) => (x.dist ? fpct(x.side === "R" ? x.distPct : -x.distPct) : "0%"), sort: (x) => (x.side === "R" ? x.distPct : -x.distPct) },
+    { label: "出處", cls: "wrap", render: (x) => srcText(x, an.tf, an.t), sort: (x) => x.last },
+    { label: "註", cls: "wrap warn", render: (x) => [x.star ? "★ 最關鍵" : "", x.conf ? "◆ 量價確認" : "", x.testing ? "正在測" : ""].filter(Boolean).join("、"), sort: (x) => (x.star ? 4 : 0) + (x.conf ? 2 : 0) + (x.testing ? 1 : 0) },
   ];
-  const miss = [!(sr.resistance || []).length ? "上方沒有壓力候選" : "", !(sr.support || []).length ? "下方沒有支撐候選" : ""].filter(Boolean);
+  const miss = [!rows.some((x) => x.side === "R") ? "上方沒有勾選類別的壓力" : "", !rows.some((x) => x.side === "S") ? "下方沒有勾選類別的支撐" : ""].filter(Boolean);
   return (
     <div className="ta-block" data-blk="sr">
-      <div className="ta-cap">支撐／壓力 <span className="mut">各只一條：先在今收 ±10% 內挑強度最高的，該側 10% 內沒線才取範圍外最強；容差 {fnum(sr.tol)}（ATR14 {fnum(sr.atr14)}）</span></div>
-      {rows.length ? <div className="ta-hs"><SortTable className="ta-dt" cols={cols} rows={rows} rowKey={(x) => x.kind} /></div> : null}
+      <div className="ta-cap">支撐／壓力 <span className="mut">依規則分五類，只列〔圖層▾〕勾選的類別、每邊最多 6 條；容差 {fnum(an.tol)}（ATR14 {fnum(an.atr)}）；★ 最關鍵、◆ 量價確認</span></div>
+      {rows.length ? <div className="ta-hs"><SortTable className="ta-dt" cols={cols} rows={rows} rowKey={(x) => x.side + x.lo + "|" + x.hi} /></div> : null}
       {miss.length ? <div className="ta-empty">{miss.join("、")}</div> : null}
+    </div>
+  );
+}
+
+// 〔分析線圖〕面板（12-04）：指令-分析 第八節統整格式；字全部由 lib/ta-analyze renderAnalysis 產生，這裡只排版
+function AnView({ an, cats }) {
+  const r = useMemo(() => (an ? renderAnalysis(an, { cats }) : null), [an, cats]);
+  if (!an) return <div className="ta-ph">還沒有 K 線資料</div>;
+  if (!r.ok) return <div className="ta-empty">{r.why}</div>;
+  const sec = (k, h, body) => <div className="an-sec" data-an={k}><h3>{h}</h3>{body}</div>;   // 不用 <section>：站內全域 section 有上下大留白
+  const li = (a, emp) => (a.length ? <ul>{a.map((x, i) => <li key={i}>{x}</li>)}</ul> : <p className="mut">{emp}</p>);
+  return (
+    <div className="ta-an">
+      <p className="an-concl" data-an="concl"><b>結論</b>{r.concl}</p>
+      <div className="an-grid">
+        <div>
+          {sec("force", "力道變化", <><ul><li>{r.force.up}</li><li>{r.force.dn}</li></ul><p>{r.force.sum}</p></>)}
+          {sec("block", "受阻判讀", <ul><li>{r.block.up}</li><li>{r.block.dn}</li></ul>)}
+          {sec("pos", "位階", <ul><li>{r.pos.dist}</li><li>{r.pos.macd}</li><li>{r.pos.kd}</li>{r.pos.div ? <li>{r.pos.div}</li> : null}<li>{r.pos.sum}</li></ul>)}
+          {sec("bear", "偏空", li(r.bear, "目前沒有明顯偏空的量價證據"))}
+          {sec("bull", "偏多", li(r.bull, "目前沒有明顯偏多的量價證據"))}
+        </div>
+        <div>
+          {sec("levels", "關鍵價位", (
+            <table className="an-lv"><tbody>
+              {r.levels.map((x, i) => x.side === "now" ? <tr key={i} className="now"><td colSpan={4}>── 現價 {x.px} ──</td></tr> : (
+                <tr key={i} className={x.side === "R" ? "res" : "sup"}>
+                  <td><b className={x.side === "R" ? "dn" : "up"}>{x.side === "R" ? "壓" : "撐"}</b></td>
+                  <td className="mono">{x.px}</td>
+                  <td>【{x.cat}】{x.star ? <span className="an-star" title="最關鍵">★</span> : null}{x.testing ? <span className="mut"> 正在測</span> : null}</td>
+                  <td className="mut">{x.src}</td>
+                </tr>))}
+            </tbody></table>))}
+          {sec("next", "接下來看", (
+            <table className="an-next"><thead><tr><th>量價情況</th><th>代表什麼</th></tr></thead>
+              <tbody>{r.next.map((x, i) => <tr key={i}><td>{x[0]}</td><td>{x[1]}</td></tr>)}</tbody></table>))}
+        </div>
+      </div>
+      <p className="an-foot mut" data-an="foot">{r.foot}</p>
     </div>
   );
 }
@@ -2214,10 +2247,22 @@ const SIDE_KEY = "yoda_ta_side";
 // 開關式（11-24）：點亮著的那顆＝none（全關，三顆都不亮）；全關時點哪顆就切到那顆
 function nextSide(cur, k) { return k === cur ? "none" : k; }
 function readSide() { const v = lsGet(SIDE_KEY); return v === "none" || SIDES.some(([k]) => k === v) ? v : "all"; }
-// 標記開關（12-02 Yoda「所有的標記做成一顆開關就好」）：一顆管缺口（含島字）、島狀反轉、撐壓線（12-03 前五大量 K 拿掉；關掉撐壓線＝線和右側標籤都不畫、不撐大座標）；
+// 標記開關（12-02 Yoda「所有的標記做成一顆開關就好」）：一顆管缺口（含島字）、島狀反轉（12-04 撐壓線移到〔支撐壓力〕圖層；12-03 前五大量 K 拿掉）；
 // 只有 "0" 算關。還沒存過 yoda_ta_marks 就沿用舊撐壓線鈕的 yoda_ta_sr（原本關掉撐壓線的人不會突然看到全部標記）
 const MARKS_KEY = "yoda_ta_marks", SR_KEY = "yoda_ta_sr";
 function readMarks() { const v = lsGet(MARKS_KEY); return (v === null ? lsGet(SR_KEY) : v) !== "0"; }
+// 〔支撐壓力〕圖層（12-04）：整層開關只有 "0" 算關；類別存字串陣列（lib/ta-analyze CATS 的 key），讀不到／壞掉＝預設前四類（均線不勾，圖上已有均線）
+const SR2_KEY = "yoda_ta_sr2", SRCAT_KEY = "yoda_ta_srcat";
+function readSr2() { return lsGet(SR2_KEY) !== "0"; }
+function readSrCat() { try { const a = JSON.parse(lsGet(SRCAT_KEY)); return Array.isArray(a) ? CAT_KEYS.filter((k) => a.includes(k)) : CAT_DEF.slice(); } catch (e) { return CAT_DEF.slice(); } }
+// 分析只用已收完的 K；畫面範圍＝引擎預設圖視窗起點 k0 再往前 120 根（拖曳區間不重算，圖層、面板、表才會一致）
+function anOf(d, p) {
+  if (!d) return null;
+  try {
+    const full = fullSeries(d), nf = d.bars_completed != null ? Math.min(d.bars_completed, full.bars.length) : full.bars.length;
+    return analyze(full.bars.slice(0, nf), { tf: d.tf, k0: full.k0, ma: p.ma, ma_n: p.ma_n, noVol: noVolume(d), mkt: volMkt(d), partial: nf < full.bars.length });
+  } catch (e) { console.error("[ta] 分析線圖計算失敗", e); return null; }
+}
 // 止漲止跌開關（12-02 Yoda「一類標記一顆開關」；12-03 止跌併進同一顆、key 不變）：預設關，只有 "1" 算開
 const KS_KEY = "yoda_ta_kstop";
 function readKs() { return lsGet(KS_KEY) === "1"; }
@@ -2379,7 +2424,7 @@ function RulePanel({ draft, set, errors, status, saved, active, nm, setNm, rn, s
 // ───────── 指數位階分頁（2026-11-11）：最新美股報告「02 指數位階」整章原樣（/api/ta-idx）─────────
 // 章內腳本靠 document.currentScript／inline onclick，只能跑在自己的文件裡 → iframe srcdoc（同源：父頁直接量高度、換深淺）
 const VIEW_KEY = "yoda_ta_view";
-function readView() { const v = lsGet(VIEW_KEY); return v === "idx" || v === "wave" || v === "rs" || v === "tt" || v === "opt" || v === "swing" ? v : "chart"; }
+function readView() { const v = lsGet(VIEW_KEY); return v === "idx" || v === "wave" || v === "rs" || v === "tt" || v === "opt" || v === "swing" || v === "an" ? v : "chart"; }
 // 強弱名單（12-03 Yoda：〔區間強弱〕〔趨勢樣板〕併成一顆面板）：子分頁＝view 值 rs／tt（refresh、15 分鐘重抓、yoda_ta_view 舊值都不用改）；最後看的子分頁另記，面板關掉再開回到它
 const RSTT_KEY = "yoda_ta_rstt";
 const RSTT_SUBS = [["rs", "區間強弱"], ["tt", "趨勢樣板"]];
@@ -2792,7 +2837,7 @@ const STALE_MS = 15 * 60 * 1000;
 // 〔立刻更新〕與 15 分鐘自動重抓要跑的分頁：K 線永遠在（12-03），面板開著再加面板
 // 手機單欄（整頁捲）＝ta.css 那條 @media 同一個條件
 const narrow = () => { try { return window.matchMedia("(max-width:760px),(max-device-width:760px)").matches; } catch (er) { return false; } };
-const rfViews = (v) => (v === "chart" ? ["chart"] : ["chart", v]);
+const rfViews = (v) => (v === "chart" || v === "an" ? ["chart"] : ["chart", v]);   // 〔分析線圖〕只用 K 線資料，跟著 K 線重算
 // 毫秒 → 台灣時間「HH:MM」（不是今天就加「MM-DD」）
 function hm(ms) {
   if (!(ms > 0)) return "";
@@ -2888,6 +2933,10 @@ export default function TaPage() {
   const pickSide = (k) => { const v = nextSide(side, k); setSide(v); lsSet(SIDE_KEY, v); };
   const [mkOn, setMkOn] = useState(readMarks);
   const pickMk = () => { setMkOn(!mkOn); lsSet(MARKS_KEY, mkOn ? "0" : "1"); };
+  const [srOn, setSrOn] = useState(readSr2);
+  const pickSr = () => { setSrOn(!srOn); lsSet(SR2_KEY, srOn ? "0" : "1"); };
+  const [srCat, setSrCat] = useState(readSrCat);
+  const pickSrCat = (k) => { const v = srCat.includes(k) ? srCat.filter((x) => x !== k) : CAT_KEYS.filter((x) => x === k || srCat.includes(x)); setSrCat(v); lsSet(SRCAT_KEY, JSON.stringify(v)); };
   const [ksOn, setKsOn] = useState(readKs);
   const pickKs = () => { setKsOn(!ksOn); lsSet(KS_KEY, ksOn ? "0" : "1"); };
   const [kkOn, setKkOn] = useState(readKk);
@@ -2926,7 +2975,10 @@ export default function TaPage() {
     return () => { document.body.style.overflow = ov; document.removeEventListener("keydown", esc); };
   }, [fs]);
   const dvs = useMemo(() => sideTrade(dv, side), [dv, side]);
-  const bkey = useMemo(() => [dvs, maSet], [dvs, maSet]);   // Boundary 重試鍵：資料、交易參數、均線組、訊號篩選任一換了就重試
+  const bkey = useMemo(() => [dvs, maSet], [dvs, maSet]);
+  const an = useMemo(() => anOf(dv, applied), [dv, applied]);   // 〔分析線圖〕＋〔支撐壓力〕（12-04）
+  const srRows = useMemo(() => pickLevels(an, srCat), [an, srCat]);
+  const srX = useMemo(() => (srOn && an && an.ok ? { rows: srRows, tf: an.tf, t: an.t, px: an.px } : null), [srOn, an, srRows]);   // Boundary 重試鍵：資料、交易參數、均線組、訊號篩選任一換了就重試
   const actB = BUILTINS.find((x) => BI + x.name === active);
   const actS = actB || saved.find((x) => x.name === active);
   const rstatus = actS ? (actB ? "內建・" : "") + actS.name + (sameP(actS.p, applied) ? "" : "（未存的修改）") : sameP(applied, DEF_P) ? "預設（站方現行規則）" : "自訂（未存）";
@@ -3165,14 +3217,15 @@ export default function TaPage() {
   const subCur = subOn && subEff ? subEff : "off";
   // 〔圖層▾〕五層：[key, 名稱, 開著, 切換, 用不了的原因, title, 小字]
   const layers = [
-    ["mk", "標記", mkOn, pickMk, "", "缺口、島狀反轉、撐壓線", "缺口・島・撐壓"],
+    ["mk", "標記", mkOn, pickMk, "", "缺口、島狀反轉", "缺口・島"],
+    ["sr2", "支撐壓力", srOn, pickSr, an && !an.ok ? "K 線太少" : "", "依規則整理的支撐壓力，分五類，下面勾要看哪幾類", "", srRows.length > 0],   // 第 8 欄＝畫得出來（沒勾類別或這檔挑不出價位就不算進數字）
     ["kk", "關鍵K", kkOn, pickKk, dv && noVolume(dv) ? "這檔沒有成交量" : ""],   // 沒量＝KChart 的 kkAll 是 null，畫不出來，不算進數字
     ["ks", "止漲止跌", ksOn, pickKs, tf === "D" ? "" : "只在日K", tf === "D" ? KS_BTN : KS_ONLY_D],
     ["lad", "波段梯子", ladOn, pickLad, ladCan ? "" : dtf !== "D" ? "只在日K" : "只標美股指數（QQQ／SPY／NQ1!／^SOX）",
       ladCan ? "波段梯子：波段訊號底部 反彈→止跌→回升→翻多、頂部 轉弱確認→翻空，每段亮起的第一天標在 K 線上（美股大盤指數類）" : dtf !== "D" ? LAD_TF_TXT : "波段梯子只標美股大盤指數類"],
     ["ol", "選擇權價位", olOn, pickOl, "", "選擇權面板目前的試算（標的＝主圖）：履約價、損益兩平畫成水平線"],
   ];
-  const layN = layers.filter((x) => x[2] && !x[4]).length;
+  const layN = layers.filter((x) => x[2] && !x[4] && x[7] !== false).length;
   const loadSw = useCallback(() => {
     setSws((o) => (o && o.data ? o : { busy: true }));
     calls.swing("/api/ta-swing", { op: "series" }).then((j) => {
@@ -3384,7 +3437,8 @@ export default function TaPage() {
             <span className="ta-vsep" aria-hidden="true" />
             {/* 12-03 demo ta_圖層選單_demo.html：五顆圖上開關收進〔圖層▾〕（各自的 localStorage key、行為不變），數字＝目前真的畫得出來又開著的層數 */}
             <TbMenu k="lay" open={mnOpen} setOpen={setMnOpen} label="圖層" n={layN} has={layN > 0} aria="圖層">
-              {layers.map(([k, nm, on, pick, why, title, sub]) => <MnRow key={k} on={on} why={why} onPick={pick} nm={nm} sub={sub} title={title} data={{ "data-lay": k }} />)}
+              {layers.map(([k, nm, on, pick, why, title, sub]) => [<MnRow key={k} on={on} why={why} onPick={pick} nm={nm} sub={sub} title={title} data={{ "data-lay": k }} />,
+                ...(k === "sr2" ? CATS.map(([ck, cn]) => <MnRow key={ck} cls="ta-mnsub" on={srCat.includes(ck)} onPick={() => pickSrCat(ck)} nm={cn} data={{ "data-srcat": ck }} />) : [])])}
             </TbMenu>
             <div className="ta-seg" role="group" aria-label="劇本與推演">
               <ScBtns sc={scOn} tf={tf} onPick={pickSc} />
@@ -3402,6 +3456,8 @@ export default function TaPage() {
             <span className="ta-vsep" aria-hidden="true" />
             <div className="ta-seg ta-vseg">
               <span className="ta-seglab" aria-hidden="true">面板</span>
+              <button type="button" aria-pressed={view === "an"} className={"ta-tab" + (view === "an" ? " on" : "")}
+                onClick={() => pickView(view === "an" ? "chart" : "an")} data-an="">分析線圖</button>
               <button type="button" aria-pressed={view === "idx"} className={"ta-tab" + (view === "idx" ? " on" : "")}
                 onClick={() => pickView(view === "idx" ? "chart" : "idx")}>指數位階</button>
               <button type="button" aria-pressed={view === "wave"} className={"ta-tab" + (view === "wave" ? " on" : "")}
@@ -3451,17 +3507,22 @@ export default function TaPage() {
                   </div>
                 ) : null}
                 <BadBanner d={d} />
-                <Boundary reset={bkey}><ChartArea key={(symInfo.yahoo || sym) + "|" + d.tf} d={d} p={applied} mkOn={mkOn} kkOn={kkOn} ksOn={ksOn} blk={view === "chart"} sc={SC_TFS.includes(d.tf) ? scOn : null} crOn={crOn}
+                <Boundary reset={bkey}><ChartArea key={(symInfo.yahoo || sym) + "|" + d.tf} d={d} p={applied} mkOn={mkOn} sr={srX} kkOn={kkOn} ksOn={ksOn} blk={view === "chart"} sc={SC_TFS.includes(d.tf) ? scOn : null} crOn={crOn}
                   sub={ov.sub} lad={ov.lad} ol={ov.ol} ovFoot={ov.foot} fsBtn={fsBtn} fs={!!fs} /></Boundary>
                 <Boundary reset={bkey}><Legend d={d} p={applied} /></Boundary>
                 {(d.notes || []).length ? <div className="ta-notes">資料註記：{d.notes.join("；")}</div> : null}
-                <Boundary reset={bkey}><SrLevels d={d} /></Boundary>
+                <Boundary reset={bkey}><SrLevels an={an} rows={srRows} /></Boundary>
               </div>
               </Boundary>
             ) : null}
             </div>
             <div className="ta-bw">
             {/* 12-03：六顆分頁鈕＝圖下面板（K 線不卸載、不重抓）；位置在 K 線區塊外面，換商品／週期面板不重載 */}
+            {view === "an" ? (
+              <div className="ta-bpane" ref={bpRef} data-view={view}>
+                <Boundary reset={an}><AnView an={an} cats={srCat} /></Boundary>
+              </div>
+            ) : null}
             {view === "idx" ? (
               <div className="ta-bpane" ref={bpRef} data-view={view}>
                 <Boundary reset={idx}>

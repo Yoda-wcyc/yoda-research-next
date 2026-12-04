@@ -126,9 +126,10 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     .replace('"../../lib/ta-critical"', JSON.stringify(path.join(ROOT, "lib", "ta-critical.js").replace(/\\/g, "/")))
     .replace('"../../lib/ta-kstop"', JSON.stringify(path.join(ROOT, "lib", "ta-kstop.js").replace(/\\/g, "/")))
     .replace('"../../lib/ta-overlay"', JSON.stringify(path.join(ROOT, "lib", "ta-overlay.js").replace(/\\/g, "/")))
+    .replace('"../../lib/ta-analyze"', JSON.stringify(path.join(ROOT, "lib", "ta-analyze.js").replace(/\\/g, "/")))
     .replace('"./WaveView"', JSON.stringify(path.join(ROOT, "app", "ta", "WaveView.jsx").replace(/\\/g, "/")))
     .replace('"./ShortView"', JSON.stringify(path.join(ROOT, "app", "ta", "ShortView.jsx").replace(/\\/g, "/")))
-    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readMarks, readPo, ScBtns, TbMenu, MnRow, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readCr, CritPanel, CritSum, crInfo, crStat, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, KeyKList, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readKk, readKs, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS, rfViews, SUB_H, ksInfo, kfInfo, ksNear, SrLevels };\n";
+    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readMarks, readPo, ScBtns, TbMenu, MnRow, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readCr, CritPanel, CritSum, crInfo, crStat, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, KeyKList, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readKk, readKs, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS, rfViews, SUB_H, ksInfo, kfInfo, ksNear, SrLevels, AnView, readSr2, readSrCat, anOf };\n";
   const Mod = require("module");
   const libSrc = transformSync(fs.readFileSync(path.join(ROOT, "lib", "ta-trade.js"), "utf8"), opts).code;
   const lib = new Mod(path.join(ROOT, "lib", "ta-trade.js")); lib.paths = Mod._nodeModulePaths(ROOT); lib._compile(libSrc, lib.id);
@@ -145,6 +146,8 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
   require.cache[ksLib.id] = ksLib; ksLib.loaded = true;
   const ovLib = new Mod(path.join(ROOT, "lib", "ta-overlay.js")); ovLib._compile(transformSync(fs.readFileSync(ovLib.id, "utf8"), opts).code, ovLib.id);   // 同一張 K 線第二期（12-03；測試在 tests/ta_overlay.cjs）
   require.cache[ovLib.id] = ovLib; ovLib.loaded = true;
+  const anLib = new Mod(path.join(ROOT, "lib", "ta-analyze.js")); anLib._compile(transformSync(fs.readFileSync(anLib.id, "utf8"), opts).code, anLib.id);   // 〔分析線圖〕（12-04；算法測試在 tests/ta_analyze.cjs）
+  require.cache[anLib.id] = anLib; anLib.loaded = true;
   const wvMod = new Mod(path.join(ROOT, "app", "ta", "WaveView.jsx")); wvMod.filename = wvMod.id; wvMod.paths = Mod._nodeModulePaths(ROOT);   // 波浪分頁（11-24）
   wvMod._compile(transformSync(fs.readFileSync(wvMod.id, "utf8"), opts).code, wvMod.id); require.cache[wvMod.id] = wvMod; wvMod.loaded = true;
   const shLib = new Mod(path.join(ROOT, "lib", "ta-short.js")); shLib._compile(transformSync(fs.readFileSync(shLib.id, "utf8"), opts).code, shLib.id); require.cache[shLib.id] = shLib; shLib.loaded = true;   // 作空試算子分頁（11-26；測試在 tests/ta_short.cjs）
@@ -372,24 +375,30 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     }
     assert.deepStrictEqual(bad, [], bad.slice(0, 4).join("；"));
   });
-  await t("標記開關（12-02 一顆；12-03 拿掉前五大量）：關掉 → 缺口（含島字）、島狀反轉、撐壓線三種都從 svg 消失，關鍵K 照畫；打開三種都在、畫面內前五大量（金框＋名次）開關都不畫；撐壓不再撐大座標；yoda_ta_marks 只有 \"0\" 算關、沒存過沿用舊 yoda_ta_sr、不能用＝開", async () => {
+  await t("標記開關（12-02 一顆；12-03 拿掉前五大量；12-04 撐壓線移到〔支撐壓力〕圖層）：關掉 → 缺口（含島字）、島狀反轉都從 svg 消失、撐壓線不受影響，關鍵K 照畫；打開三種都在、畫面內前五大量（金框＋名次）開關都不畫；撐壓不再撐大座標；yoda_ta_marks 只有 \"0\" 算關、沒存過沿用舊 yoda_ta_sr、不能用＝開", async () => {
     const d = mkD(), full = P.fullSeries(d), n = full.bars.length, c = full.bars[30].c, hi = Math.max(...full.bars.map((x) => x.h));
-    d.signals = { sr_levels: { support: [{ price: full.bars[n - 1].l }], resistance: [{ price: hi * 1.02 }] } };
+    d.signals = { sr_levels: { support: [{ price: full.bars[n - 1].l }], resistance: [{ price: hi * 1.02 }] } };   // 引擎撐壓（12-04 起頁面不畫）
+    const lvR = { lo: hi * 1.02, hi: hi * 1.025, side: "R", cats: ["test"], N: 4, conf: null, score: 4, dist: 1, distPct: 1, testing: false, star: true, src: [{ k: "test", t: full.bars[5].t, N: 4 }], last: 5 };
+    const lvS = { lo: full.bars[n - 1].l, hi: full.bars[n - 1].l, side: "S", cats: ["swing"], N: 0, conf: { i: 3, t: full.bars[3].t, vr: 2.1, sh: 0.5 }, score: 7, dist: 1, distPct: 1, testing: false, star: false, src: [{ k: "low", t: full.bars[3].t }], last: 3 };
+    const srX = { rows: [lvR, lvS], tf: d.tf, t: full.bars[n - 1].t, px: full.bars[n - 1].c };
     const gp = { i: 30, dir: "up", bottom: c * 0.99, top: c, fill: "none", open_bottom: c * 0.99, open_top: c };
     const ig = { ...gp, i: 25, dir: "down", island: true };
     const isl = { i0: 20, i1: 22, high: full.bars[21].h, low: full.bars[21].l, kind: "top" };
     const kk = P.keyKAll(full, n);
-    const kc = (o) => renderToString(React.createElement(P.KChart, { d, full, smas: [], a: 0, b: n, gaps: [gp, ig], islands: [isl], rolls: [], kk, ...o })).replace(/<!-- -->/g, "");
+    const kc = (o) => renderToString(React.createElement(P.KChart, { d, full, smas: [], a: 0, b: n, gaps: [gp, ig], islands: [isl], rolls: [], kk, sr: srX, ...o })).replace(/<!-- -->/g, "");
     const has = { gap: (h) => /class="gapbox"/.test(h) && /class="gl [^"]*"[^>]*>缺</.test(h), islGap: (h) => /class="gl [^"]*"[^>]*>島</.test(h),
       isl: (h) => /class="isl"/.test(h) && /class="isl-t"/.test(h),
       sr: (h) => /class="sr-line/.test(h) && h.includes(">撐 ") && h.includes(">壓 ") };
-    const on = kc({}), off = kc({ mkOn: false });
-    for (const k in has) { assert.ok(has[k](on), "開：" + k + " 在"); assert.ok(!has[k](off), "關：" + k + " 應消失"); }
+    const on = kc({}), off = kc({ mkOn: false }), noSr = kc({ sr: null });
+    for (const k in has) { assert.ok(has[k](on), "開：" + k + " 在"); if (k !== "sr") assert.ok(!has[k](off), "關：" + k + " 應消失"); }
+    assert.ok(has.sr(off) && !has.sr(noSr), "撐壓線只看〔支撐壓力〕圖層（sr），不看標記開關");
+    assert.ok(/class="sr-band"/.test(on) && on.includes("測試×4★") && on.includes("高低點◆") && /class="srl mk-lab sr-t"/.test(on) && /data-tip="sr"/.test(on), "區間淡色帶、標籤帶類別短名＋◆★、標籤可滑過看浮框");
+    assert.ok(!/觸\d/.test(on), "引擎 sr_levels 不再畫");
     for (const h of [on, off]) assert.ok(!/class="mk"|class="bd top|class="vb top|data-rank=/.test(h), "畫面內前五大量（金框、金色量柱、①～⑤）不再畫（12-03）");
     const kkMarks = (h) => (h.match(/class="kk[^"]*"/g) || []).length;
     assert.ok(kkMarks(on) > 0 && kkMarks(off) === kkMarks(on), "關鍵K 不受標記開關影響（" + kkMarks(on) + "／" + kkMarks(off) + "）");
     const axMax = (h) => Math.max(...[...h.matchAll(/class="ax"[^>]*text-anchor="end">([\d.,]+)</g)].map((m) => Number(m[1].replace(/,/g, ""))));
-    assert.ok(axMax(off) < axMax(on), "關掉後撐壓不再撐大價格軸");
+    assert.ok(axMax(noSr) < axMax(on), "關掉〔支撐壓力〕後撐壓不再撐大價格軸");
     const st = {};
     globalThis.localStorage = { getItem: (k) => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: (k) => { delete st[k]; } };
     assert.strictEqual(P.readMarks(), true, "沒存過＝開");
@@ -401,7 +410,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.strictEqual(P.readMarks(), true, "localStorage 不能用＝開");
     delete globalThis.localStorage;
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
-    assert.ok(raw.includes('["mk", "標記", mkOn, pickMk, "", "缺口、島狀反轉、撐壓線", "缺口・島・撐壓"]') && raw.includes("mkOn={mkOn} kkOn={kkOn}"), "〔圖層▾〕一列「標記」接到圖");
+    assert.ok(raw.includes('["mk", "標記", mkOn, pickMk, "", "缺口、島狀反轉", "缺口・島"]') && raw.includes("mkOn={mkOn} sr={srX} kkOn={kkOn}"), "〔圖層▾〕一列「標記」（只剩缺口・島）接到圖、支撐壓力另一層");
     assert.ok(!raw.includes(">撐壓線</button>") && !raw.includes("data-mk={k}") && !/yoda_ta_(gap|isl|vol)\b/.test(raw), "撐壓線鈕併進標記、三顆分開的鈕與舊 key 都拿掉");
   });
   await t("關鍵K（11-23）：大量 K＝之前 120 根前五大量；第一次收盤站上最高「破①↑」、跌破最低「破①↓」各只一次；框＋hover；開關記 localStorage；面板進場選項（沒量不可用）", async () => {
@@ -1175,7 +1184,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const dis = renderToString(React.createElement(P.TbMenu, { k: "sub", open: "sub", setOpen: () => {}, label: "副圖", aria: "副圖", dis: true, role: "radiogroup" }, null));
     assert.ok(dis.includes("disabled") && dis.includes('aria-expanded="false"') && /hidden=""/.test(dis) && !dis.includes('class="n"'), "整顆用不了：鈕灰、開著的狀態也收起、副圖沒有數字");
     const src = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
-    assert.ok(src.includes("const layN = layers.filter((x) => x[2] && !x[4]).length;"), "數字只算能畫的");
+    assert.ok(src.includes("const layN = layers.filter((x) => x[2] && !x[4] && x[7] !== false).length;"), "數字只算能畫的（第 8 欄 false＝開著但畫不出東西，例：支撐壓力類別全沒勾）");
     assert.ok(src.includes('["ks", "止漲止跌", ksOn, pickKs, tf === "D" ? "" : "只在日K"') && src.includes('["lad", "波段梯子", ladOn, pickLad, ladCan ? "" : dtf !== "D" ? "只在日K" : "只標美股指數（QQQ／SPY／NQ1!／^SOX）"'), "止漲止跌／梯子的灰掉原因");
     assert.ok(src.includes('["kk", "關鍵K", kkOn, pickKk, dv && noVolume(dv) ? "這檔沒有成交量" : ""]') && src.includes("const kkAll = useMemo(() => (noVolume(d) ? null :"), "沒成交量（^TWII 1H）關鍵K 畫不出來 → 那列灰掉＋原因、不算進數字");
     assert.ok(src.includes('if (k === "off") { setSubOn(false); lsSet(SUB_KEY, "0"); return; }'), "副圖選「不開」＝關、種類記著");
@@ -1429,16 +1438,16 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
     assert.ok(!raw.includes('hidden={view !== "chart"}') && raw.includes('<div className={"ta-pane" + (view !== "chart" && !fs ? " ta-sp" : "")} ref={paneRef}>'), "K 線那頁不再藏起來");
     assert.strictEqual((raw.match(/pickView\("chart"\)/g) || []).length, 0, "沒有任何地方強制切回 chart");
-    assert.strictEqual((raw.match(/onClick=\{\(\) => pickView\(view === "(\w+)" \? "chart" : "\1"\)\}/g) || []).length, 3, "指數位階／波浪／波段訊號再按一次＝回 ①②③");
+    assert.strictEqual((raw.match(/onClick=\{\(\) => pickView\(view === "(\w+)" \? "chart" : "\1"\)\}/g) || []).length, 4, "分析線圖／指數位階／波浪／波段訊號再按一次＝回 ①②③");
     assert.ok(raw.includes('onClick={() => pickView(rsttOn ? "chart" : readRstt())} data-rstt="">強弱名單</button>') && raw.includes('pickView(view === "opt" ? "chart" : "opt"); }}>選擇權</button>'), "強弱名單、選擇權再按一次也回 ①②③（12-03 五顆面板鈕）");
     const pane = raw.slice(raw.indexOf('<div className={"ta-pane" + (view !== "chart" && !fs ? " ta-sp" : "")} ref={paneRef}>'), raw.indexOf('<div className="ta-foot">')).replace(/\r\n/g, "\n");   // autocrlf 簽出是 CRLF
-    assert.strictEqual((pane.match(/<div className="ta-bpane" ref=\{bpRef\} data-view=\{view\}>/g) || []).length, 5, "五個面板都在 K 線那頁裡（12-03 區間強弱＋趨勢樣板併成強弱名單）");
+    assert.strictEqual((pane.match(/<div className="ta-bpane" ref=\{bpRef\} data-view=\{view\}>/g) || []).length, 6, "六個面板都在 K 線那頁裡（12-03 區間強弱＋趨勢樣板併成強弱名單；12-04 加分析線圖）");
     assert.ok(pane.indexOf('<div className="ta-one"') < pane.indexOf("</Boundary>\n            ) : null}") && pane.indexOf("</Boundary>\n            ) : null}") < pane.indexOf('className="ta-bpane"'), "面板在 {d ? ... : null} 之後（K 線區塊外，換商品／週期不重掛）");
     assert.ok(raw.includes('blk={view === "chart"}') && raw.includes("{blk ? <BlockTabs d={d} view={view} /> : null}"), "開面板時 ①②③ 讓位");
     assert.ok(!raw.slice(raw.indexOf("{/* 全螢幕中圖沒畫出來"), raw.indexOf('<div className={"ta-pane" + (view !== "chart" && !fs ? " ta-sp" : "")} ref={paneRef}>')).includes("view ==="), "右欄不再有整頁換掉的分頁");
     // localStorage 舊值相容
     const st = {}; globalThis.localStorage = { getItem: (k) => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: (k) => { delete st[k]; } };
-    for (const v of ["chart", "idx", "wave", "rs", "tt", "opt", "swing"]) { st.yoda_ta_view = v; assert.strictEqual(P.readView(), v); }
+    for (const v of ["chart", "idx", "wave", "rs", "tt", "opt", "swing", "an"]) { st.yoda_ta_view = v; assert.strictEqual(P.readView(), v); }
     const css = fs.readFileSync(path.join(ROOT, "app", "ta", "ta.css"), "utf8");
     assert.ok(/\.ta-bpane\{[^}]*border-top:1px solid var\(--border\)/.test(css), "面板跟 K 線區之間一條分隔線");
     // 12-03 審查：桌機開面板＝兩格（K 線區 62%、面板自己捲），不再自動捲到 35%；關面板 K 線回頂；手機照舊單欄
@@ -1733,7 +1742,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(kk.ev.some((e) => e.j === 100 && e.dir === 1 && e.k === 130) && tv.includes("突破 <span class=\"mut\">" + d.history.t[130] + "</span>"), "第 100 根突破日＝kk.ev 的第 130 根（同圖上破①↑）");
     assert.ok(raw.includes('["vol", "③ 關鍵K", KeyKList]'), "BLOCKS key 沿用 vol（yoda_ta_blk 舊值照用）");
     assert.ok(!/function topVolume|TopVolume|top=\{top\}/.test(raw), "畫面內前五大量程式拿掉");
-    assert.ok(raw.includes('"缺口、島狀反轉、撐壓線", "缺口・島・撐壓"]'), "標記說明改三樣");
+    assert.ok(raw.includes('"缺口、島狀反轉", "缺口・島"]'), "標記說明（12-04 撐壓線移到〔支撐壓力〕圖層，只剩兩樣）");
     const lg = renderToString(React.createElement(P.Legend, { d: { ...d, chart: { ...d.chart, legend: [{ key: "top_volume", label: "前五大量", desc: "x" }, { key: "gap", label: "缺口", desc: "y" }] } } }));
     assert.ok(!lg.includes("</span>前五大量</dt>") && !lg.includes(">x</dd>") && lg.includes(">y</dd>"), "圖例濾掉引擎的 top_volume（右側標籤說明改寫「量＝最近 120 根量最大 5 根 K 的高低」）");
     // 2. 強弱名單
@@ -1883,11 +1892,44 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
       assert.ok([...h.matchAll(/<g class="ks-d"[^>]*>(.*?)<\/g>/g)].every((m) => !m[1].includes("<line")), "引線不放進小點的 g（感應圈結構不變）");
     }
     // 4. 支撐／壓力價位：千分位、同一位數；全整數不補 .00
-    const sr = (r, s) => renderToString(React.createElement(P.SrLevels, { d: { signals: { sr_levels: { resistance: [{ kind: "resistance", price: r }], support: [{ kind: "support", price: s }], tol: 1, atr14: 2 } } } }));
+    const lv = (side, lo, hi) => ({ side, lo, hi, cats: ["swing"], N: 0, conf: null, score: 2, dist: 1, distPct: 1, testing: false, star: false, src: [{ k: side === "R" ? "high" : "low", t: "2026-12-01" }], last: 1 });
+    const sr = (r, s) => renderToString(React.createElement(P.SrLevels, { an: { ok: true, tf: "D", t: "2026-12-03", tol: 1, atr: 2 }, rows: [lv("R", r, r), lv("S", s, s)] }));
     const h1 = sr(45563.44, 44000);
     assert.ok(h1.includes("<b>45,563.44</b>") && h1.includes("<b>44,000.00</b>"), "千分位＋同一位數：" + h1);
     const h2 = sr(23456, 22950);
     assert.ok(h2.includes("<b>23,456</b>") && h2.includes("<b>22,950</b>") && !h2.includes(".00"), "整數不補 .00：" + h2);
+  });
+  await t("〔分析線圖〕面板＋〔支撐壓力〕圖層（12-04 Yoda）：面板鈕在「面板」組第一顆、再按回 ①②③；圖層一列支撐壓力＋五個類別縮排勾選（預設前四個）；圖下表讀分類價位加【類別】欄；只用 K 線、立刻更新只跑 K 線", async () => {
+    const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
+    assert.ok(/<span className="ta-seglab" aria-hidden="true">面板<\/span>\s*<button type="button" aria-pressed=\{view === "an"\}[^>]*\s*onClick=\{\(\) => pickView\(view === "an" \? "chart" : "an"\)\} data-an="">分析線圖<\/button>/.test(raw), "〔分析線圖〕在面板組第一顆");
+    assert.ok(raw.includes('<Boundary reset={an}><AnView an={an} cats={srCat} /></Boundary>'), "面板內容＝AnView，用同一份類別勾選");
+    assert.deepStrictEqual(P.rfViews("an"), ["chart"], "〔立刻更新〕只重抓 K 線，分析跟著重算");
+    assert.ok(!P.VIEWS.includes("an"), "不打 API，不進 calls／更新時間");
+    assert.ok(raw.includes('["sr2", "支撐壓力", srOn, pickSr, an && !an.ok ? "K 線太少" : ""') && raw.includes('CATS.map(([ck, cn]) => <MnRow key={ck} cls="ta-mnsub" on={srCat.includes(ck)} onPick={() => pickSrCat(ck)} nm={cn} data={{ "data-srcat": ck }} />)'), "圖層：支撐壓力一列＋五個類別勾選");
+    assert.ok(raw.includes('const SR2_KEY = "yoda_ta_sr2", SRCAT_KEY = "yoda_ta_srcat";') && raw.includes("<SrLevels an={an} rows={srRows} />") && raw.includes("sr={srX}"), "localStorage key、圖下表、圖層接同一份 srRows");
+    const st = {}; globalThis.localStorage = { getItem: (k) => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: (k) => { delete st[k]; } };
+    assert.strictEqual(P.readSr2(), true, "沒存過＝開");
+    st.yoda_ta_sr2 = "0"; assert.strictEqual(P.readSr2(), false);
+    assert.deepStrictEqual(P.readSrCat(), ["swing", "test", "pattern", "switch"], "預設前四類、均線不勾");
+    st.yoda_ta_srcat = '["ma","junk","swing"]'; assert.deepStrictEqual(P.readSrCat(), ["swing", "ma"], "只認五個 key、照固定順序");
+    st.yoda_ta_srcat = "{bad"; assert.deepStrictEqual(P.readSrCat(), ["swing", "test", "pattern", "switch"], "壞掉＝預設");
+    st.yoda_ta_srcat = "[]"; assert.deepStrictEqual(P.readSrCat(), [], "全不勾照存");
+    delete globalThis.localStorage;
+    // 類別列縮排、不灰
+    const mn = renderToString(React.createElement(P.MnRow, { on: true, onPick: () => {}, nm: "均線", cls: "ta-mnsub", data: { "data-srcat": "ma" } }));
+    assert.ok(mn.startsWith('<label class="ta-mnsub"><input type="checkbox" data-srcat="ma" checked=""/>'), mn);
+    // 實際資料跑一次：面板八段、表加類別欄
+    const d = mkD({ n: 160 }), an = P.anOf(d, { ma: "sma", ma_n: [5, 10, 20] });
+    assert.ok(an && an.ok, "anOf 算得出來");
+    const h = renderToString(React.createElement(P.AnView, { an, cats: ["swing", "test", "pattern", "switch", "ma"] })).replace(/<!-- -->/g, "");
+    for (const k of ["concl", "force", "block", "pos", "levels", "bear", "bull", "next", "foot"]) assert.ok(h.includes('data-an="' + k + '"'), "面板段落 " + k);
+    assert.ok(h.includes("── 現價 ") && h.includes("這是依規則自動整理，不是投資建議"), "現價一列＋註腳");
+    const tb = renderToString(React.createElement(P.SrLevels, { an, rows: an.levels.slice(0, 3) })).replace(/<!-- -->/g, "");
+    assert.ok(tb.includes(">類別<") && tb.includes(">出處<") && tb.includes("只列〔圖層▾〕勾選的類別"), "圖下表有類別、出處欄");
+    assert.strictEqual(P.anOf(mkD({ n: 30 }), { ma: "sma", ma_n: [5, 10, 20] }).ok, false, "K 線太少不丟例外");
+    const css = fs.readFileSync(path.join(ROOT, "app", "ta", "ta.css"), "utf8");
+    assert.ok(css.includes(".ta-mnp label.ta-mnsub{padding-left:30px") && css.includes(".ta-an .an-grid{display:grid;grid-template-columns:1fr 1fr"), "類別縮排、面板兩欄");
+    assert.ok(!/@media[^{]*\{[^}]*\.ta-an/.test(css), "不加依螢幕寬度換版的樣式");
   });
   console.log(fails ? "FAILED " + fails : "all passed");
   process.exit(fails ? 1 : 0);
