@@ -10,7 +10,7 @@ import { scenarios, deductionPoints } from "../../lib/ta-scenario";
 import { crit, dedAt, lookback, stateTxt, pathTxt, crText, crScen, lerpPts, crStart } from "../../lib/ta-critical";
 import { kstopSignals, kfallSignals, ksGroup } from "../../lib/ta-kstop";
 import { US_IDX, ttMkOf, isoDay, align, runStarts, barAt } from "../../lib/ta-overlay";
-import { analyze, pickLevels, renderAnalysis, catName, catShort, catOther, srcText, testWord, fmtRange, dt as anDt, CATS, CAT_DEF, CAT_KEYS } from "../../lib/ta-analyze";
+import { analyze, pickLevels, renderAnalysis, catName, catShort, catOther, srcText, testWord, fmtRange, vrText, dt as anDt, CATS, CAT_DEF, CAT_KEYS } from "../../lib/ta-analyze";
 
 // 會員技術分析（獨立網站版·2026-11-08 Yoda 定）
 //
@@ -38,6 +38,8 @@ import { analyze, pickLevels, renderAnalysis, catName, catShort, catOther, srcTe
 //           lib/ta-analyze.js 只用已收完的 K 算量比、波段、推進段力道、支撐壓力（波段高低點／多次測試區／型態／支撐壓力互換／均線＋量價確認◆、最關鍵★）、受阻、位階、結論；
 //           面板〔分析線圖〕照 指令-分析 第八節統整；〔圖層▾〕「支撐壓力」（yoda_ta_sr2，預設開）＋五個類別勾選（yoda_ta_srcat，預設前四個），
 //           圖上的線、面板的關鍵價位、圖下「支撐／壓力」表用同一份勾選。取代引擎 signals.sr_levels 那兩條撐壓線（引擎照算照傳，頁面不再畫）。
+//           12-04「全部做」：圖上每邊只畫 3 條（chartLv：最近 3 列、★ 不在就換掉第 3 條），面板、表照 6 列；yoda_ta_sr2 沒存過就沿用舊的標記／撐壓線開關（readSr2）；
+//           面板註腳加「資料：…」（dataSrc，照引擎實際抓的來源）。
 //           退回：〔圖層▾〕勾掉「支撐壓力」＝圖上不畫；要回到引擎撐壓線＝revert 這次的 commit。
 //   止漲止跌（12-02 止漲；12-03 加止跌、改色）：工具列「止漲止跌」一顆（localStorage yoda_ta_kstop，預設關；只在日K，其他週期鈕變灰）；止漲九型只標高檔（K 上方，綠色系），
 //           止跌九型（止漲的價格翻轉鏡像）只標低檔（K 下方，紅色系）；確認寫字、等待中／被推翻只畫小點（lib/ta-kstop.js，跟 kstop.py／kfall.py 全歷史對帳 0 差異）；台股未定那根標「Yahoo 盤中值，尚未定案」（引擎 14:30 才定案）
@@ -731,7 +733,7 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
     const also = catOther(l, sr.cats);   // 沒勾的類別只放浮框
     const info = { title: (R1 ? "壓力 " : "支撐 ") + rg + (l.star ? " ★ 最關鍵" : ""), sub: "【" + catName(l, false, sr.cats) + "】" + testWord(l), cls: "sr",
       rows: [["類別", catName(l, false, sr.cats)], ...(also ? [["也是", also]] : []), ["出處", srcText(l, sr.tf, sr.t, sr.cats)], ["測過", l.N ? l.N + " 次" : "—"],
-        ["量價確認", l.conf ? anDt(l.conf.t, sr.tf, sr.t) + " 量 " + l.conf.vr.toFixed(2) + " 倍、" + (l.conf.kind === "R" ? "上影 " : "下影 ") + Math.round(l.conf.sh * 100) + "%" : "沒有"], ["可信度分數", String(l.score)]] };
+        ["量價確認", l.conf ? anDt(l.conf.t, sr.tf, sr.t) + " " + vrText(l.conf, sr.tf) + "、" + (l.conf.kind === "R" ? "上影 " : "下影 ") + Math.round(l.conf.sh * 100) + "%" : "沒有"], ["可信度分數", String(l.score)]] };
     const tip = { "data-tip": "sr", onMouseEnter: (e) => onTip && onTip("sr", info, e, false), onMouseLeave: () => onTip && onTip(null), onClick: (e) => { e.stopPropagation(); onTip && onTip("sr", info, e, true); } };
     lab.push({ y: (yt + yb) / 2, t: (R1 ? "壓 " : "撐 ") + rg + " " + catShort(l, sr.cats) + (l.conf ? "◆" : "") + (l.star ? "★" : ""), col: "#ffffff", nt: "", tip, sr: 1 });
   });
@@ -2025,8 +2027,8 @@ function SrLevels({ an, rows, cats }) {
 }
 
 // 〔分析線圖〕面板（12-04）：指令-分析 第八節統整格式；字全部由 lib/ta-analyze renderAnalysis 產生，這裡只排版
-function AnView({ an, cats }) {
-  const r = useMemo(() => (an ? renderAnalysis(an, { cats }) : null), [an, cats]);
+function AnView({ an, cats, src }) {
+  const r = useMemo(() => (an ? renderAnalysis(an, { cats, src }) : null), [an, cats, src]);
   if (!an) return <div className="ta-ph">還沒有 K 線資料</div>;
   if (!r.ok) return <div className="ta-empty">{r.why}</div>;
   const sec = (k, h, body) => <div className="an-sec" data-an={k}><h3>{h}</h3>{body}</div>;   // 不用 <section>：站內全域 section 有上下大留白
@@ -2255,7 +2257,27 @@ const MARKS_KEY = "yoda_ta_marks", SR_KEY = "yoda_ta_sr";
 function readMarks() { const v = lsGet(MARKS_KEY); return (v === null ? lsGet(SR_KEY) : v) !== "0"; }
 // 〔支撐壓力〕圖層（12-04）：整層開關只有 "0" 算關；類別存字串陣列（lib/ta-analyze CATS 的 key），讀不到／壞掉＝預設前四類（均線不勾，圖上已有均線）
 const SR2_KEY = "yoda_ta_sr2", SRCAT_KEY = "yoda_ta_srcat";
-function readSr2() { return lsGet(SR2_KEY) !== "0"; }
+// 12-04：yoda_ta_sr2 從沒存過 → 沿用舊開關（readMarks：yoda_ta_marks "0"，或連它都沒存過時舊撐壓線鈕 yoda_ta_sr "0" ＝關）；自己切過就只看新 key
+function readSr2() { const v = lsGet(SR2_KEY); return v === null ? readMarks() : v !== "0"; }
+// 圖上每邊最多 3 條：離現價最近的 3 列，★ 不在裡面就換掉第 3 條（rows＝pickLevels 挑好的，面板與表照用全部）
+const CHART_SR_MAX = 3;
+function chartLv(rows) {
+  const out = [];
+  for (const s of ["R", "S"]) {
+    const a = rows.filter((l) => l.side === s).sort((x, y) => x.dist - y.dist), top = a.slice(0, CHART_SR_MAX), st = a.find((l) => l.star);
+    if (st && !top.includes(st)) top[CHART_SR_MAX - 1] = st;
+    out.push(...top);
+  }
+  return out.sort((x, y) => y.hi - x.hi || y.lo - x.lo);
+}
+// 〔分析線圖〕註腳的資料來源（照引擎 ta-engine/ta_engine.py run()）：台指期／費半期走期交所日資料（symbol.source＝TAIFEX），
+// 盤中最後一根接期交所 MIS 即時價時 session 會寫「最後一根含即時價」；其他商品全部走 Yahoo chart API（symbol.yahoo）。看不出來就不寫
+function dataSrc(d) {
+  const s = g(d, "symbol");
+  if (!s || typeof s !== "object") return "";
+  if (s.source === "TAIFEX" || s.exchange === "TAIFEX") return "期交所" + (/即時價/.test(s.session || "") ? "，最後一根含期交所即時價" : "");
+  return s.yahoo ? "Yahoo Finance" : "";
+}
 function readSrCat() { try { const a = JSON.parse(lsGet(SRCAT_KEY)); return Array.isArray(a) ? CAT_KEYS.filter((k) => a.includes(k)) : CAT_DEF.slice(); } catch (e) { return CAT_DEF.slice(); } }
 // 分析只用已收完的 K；畫面範圍＝引擎預設圖視窗起點 k0 再往前 120 根（拖曳區間不重算，圖層、面板、表才會一致）
 function anOf(d, p) {
@@ -2980,7 +3002,8 @@ export default function TaPage() {
   const bkey = useMemo(() => [dvs, maSet], [dvs, maSet]);
   const an = useMemo(() => anOf(dv, applied), [dv, applied]);   // 〔分析線圖〕＋〔支撐壓力〕（12-04）
   const srRows = useMemo(() => pickLevels(an, srCat), [an, srCat]);
-  const srX = useMemo(() => (srOn && an && an.ok ? { rows: srRows, tf: an.tf, t: an.t, px: an.px, cats: srCat } : null), [srOn, an, srRows, srCat]);   // Boundary 重試鍵：資料、交易參數、均線組、訊號篩選任一換了就重試
+  const anSrc = useMemo(() => dataSrc(dv), [dv]);
+  const srX = useMemo(() => (srOn && an && an.ok ? { rows: chartLv(srRows), tf: an.tf, t: an.t, px: an.px, cats: srCat } : null), [srOn, an, srRows, srCat]);   // Boundary 重試鍵：資料、交易參數、均線組、訊號篩選任一換了就重試
   const actB = BUILTINS.find((x) => BI + x.name === active);
   const actS = actB || saved.find((x) => x.name === active);
   const rstatus = actS ? (actB ? "內建・" : "") + actS.name + (sameP(actS.p, applied) ? "" : "（未存的修改）") : sameP(applied, DEF_P) ? "預設（站方現行規則）" : "自訂（未存）";
@@ -3523,7 +3546,7 @@ export default function TaPage() {
             {/* 12-03：六顆分頁鈕＝圖下面板（K 線不卸載、不重抓）；位置在 K 線區塊外面，換商品／週期面板不重載 */}
             {view === "an" ? (
               <div className="ta-bpane" ref={bpRef} data-view={view}>
-                <Boundary reset={an}><AnView an={an} cats={srCat} /></Boundary>
+                <Boundary reset={an}><AnView an={an} cats={srCat} src={anSrc} /></Boundary>
               </div>
             ) : null}
             {view === "idx" ? (

@@ -129,7 +129,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     .replace('"../../lib/ta-analyze"', JSON.stringify(path.join(ROOT, "lib", "ta-analyze.js").replace(/\\/g, "/")))
     .replace('"./WaveView"', JSON.stringify(path.join(ROOT, "app", "ta", "WaveView.jsx").replace(/\\/g, "/")))
     .replace('"./ShortView"', JSON.stringify(path.join(ROOT, "app", "ta", "ShortView.jsx").replace(/\\/g, "/")))
-    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readMarks, readPo, ScBtns, TbMenu, MnRow, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readCr, CritPanel, CritSum, crInfo, crStat, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, KeyKList, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readKk, readKs, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS, rfViews, SUB_H, ksInfo, kfInfo, ksNear, SrLevels, AnView, readSr2, readSrCat, anOf };\n";
+    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readMarks, readPo, ScBtns, TbMenu, MnRow, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readCr, CritPanel, CritSum, crInfo, crStat, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, KeyKList, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readKk, readKs, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS, rfViews, SUB_H, ksInfo, kfInfo, ksNear, SrLevels, AnView, readSr2, readSrCat, anOf, chartLv, dataSrc };\n";
   const Mod = require("module");
   const libSrc = transformSync(fs.readFileSync(path.join(ROOT, "lib", "ta-trade.js"), "utf8"), opts).code;
   const lib = new Mod(path.join(ROOT, "lib", "ta-trade.js")); lib.paths = Mod._nodeModulePaths(ROOT); lib._compile(libSrc, lib.id);
@@ -1902,7 +1902,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
   await t("〔分析線圖〕面板＋〔支撐壓力〕圖層（12-04 Yoda）：面板鈕在「面板」組第一顆、再按回 ①②③；圖層一列支撐壓力＋五個類別縮排勾選（預設前四個）；圖下表讀分類價位加【類別】欄；只用 K 線、立刻更新只跑 K 線", async () => {
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
     assert.ok(/<span className="ta-seglab" aria-hidden="true">面板<\/span>\s*<button type="button" aria-pressed=\{view === "an"\}[^>]*\s*onClick=\{\(\) => pickView\(view === "an" \? "chart" : "an"\)\} data-an="">分析線圖<\/button>/.test(raw), "〔分析線圖〕在面板組第一顆");
-    assert.ok(raw.includes('<Boundary reset={an}><AnView an={an} cats={srCat} /></Boundary>'), "面板內容＝AnView，用同一份類別勾選");
+    assert.ok(raw.includes('<Boundary reset={an}><AnView an={an} cats={srCat} src={anSrc} /></Boundary>'), "面板內容＝AnView，用同一份類別勾選、註腳帶資料來源");
     assert.deepStrictEqual(P.rfViews("an"), ["chart"], "〔立刻更新〕只重抓 K 線，分析跟著重算");
     assert.ok(!P.VIEWS.includes("an"), "不打 API，不進 calls／更新時間");
     assert.ok(raw.includes('["sr2", "支撐壓力", srOn, pickSr, an && !an.ok ? "K 線太少" : ""') && raw.includes('CATS.map(([ck, cn]) => <MnRow key={ck} cls="ta-mnsub" on={srCat.includes(ck)} why={why || (!on ? "支撐壓力關著" : "")} onPick={() => pickSrCat(ck)} nm={cn} data={{ "data-srcat": ck, "aria-label": "支撐壓力：" + cn }} />)'), "圖層：支撐壓力一列＋五個類別勾選（支撐壓力關著／用不了時五類灰掉寫原因）");
@@ -1910,6 +1910,13 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const st = {}; globalThis.localStorage = { getItem: (k) => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: (k) => { delete st[k]; } };
     assert.strictEqual(P.readSr2(), true, "沒存過＝開");
     st.yoda_ta_sr2 = "0"; assert.strictEqual(P.readSr2(), false);
+    // 12-04：sr2 沒存過 → 沿用舊開關（標記 "0"、或連標記都沒存過時舊撐壓線 yoda_ta_sr "0"）；存過 sr2 就只看 sr2
+    delete st.yoda_ta_sr2; st.yoda_ta_marks = "0"; assert.strictEqual(P.readSr2(), false, "舊標記關 → 支撐壓力預設關");
+    st.yoda_ta_sr2 = "1"; assert.strictEqual(P.readSr2(), true, "自己切過就照新 key");
+    delete st.yoda_ta_sr2; delete st.yoda_ta_marks; st.yoda_ta_sr = "0"; assert.strictEqual(P.readSr2(), false, "標記沒存過、舊撐壓線關 → 關");
+    st.yoda_ta_marks = "1"; assert.strictEqual(P.readSr2(), true, "標記開著就不看更舊的撐壓線");
+    delete st.yoda_ta_marks; delete st.yoda_ta_sr;
+    assert.ok(raw.includes("const pickSr = () => { setSrOn(!srOn); lsSet(SR2_KEY, srOn ? \"0\" : \"1\"); };"), "切換一律寫新 key");
     assert.deepStrictEqual(P.readSrCat(), ["swing", "test", "pattern", "switch"], "預設前四類、均線不勾");
     st.yoda_ta_srcat = '["ma","junk","swing"]'; assert.deepStrictEqual(P.readSrCat(), ["swing", "ma"], "只認五個 key、照固定順序");
     st.yoda_ta_srcat = "{bad"; assert.deepStrictEqual(P.readSrCat(), ["swing", "test", "pattern", "switch"], "壞掉＝預設");
@@ -1928,10 +1935,45 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(h.includes("── 現價 ") && h.includes("這是依規則自動整理，不是投資建議"), "現價一列＋註腳");
     const tb = renderToString(React.createElement(P.SrLevels, { an, rows: an.levels.slice(0, 3) })).replace(/<!-- -->/g, "");
     assert.ok(tb.includes(">類別<") && tb.includes(">出處<") && tb.includes("只列〔圖層▾〕勾選的類別"), "圖下表有類別、出處欄");
+    const hs = renderToString(React.createElement(P.AnView, { an, cats: ["swing"], src: "期交所，最後一根含期交所即時價" })).replace(/<!-- -->/g, "");
+    assert.ok(hs.includes("不是投資建議；資料：期交所，最後一根含期交所即時價"), "註腳最後寫資料來源");
     assert.strictEqual(P.anOf(mkD({ n: 30 }), { ma: "sma", ma_n: [5, 10, 20] }).ok, false, "K 線太少不丟例外");
     const css = fs.readFileSync(path.join(ROOT, "app", "ta", "ta.css"), "utf8");
     assert.ok(css.includes(".ta-mnp label.ta-mnsub{padding-left:30px") && css.includes(".ta-an .an-grid{display:grid;grid-template-columns:1fr 1fr"), "類別縮排、面板兩欄");
     assert.ok(!/@media[^{]*\{[^}]*\.ta-an/.test(css), "不加依螢幕寬度換版的樣式");
+  });
+  await t("〔支撐壓力〕圖上每邊最多 3 條（12-04 全部做）：圖上 ⊆ 表＝面板（每邊 ≤6）、圖上每邊 ≤3、★ 在表裡就一定畫；面板註腳的資料來源照引擎回的商品（期交所／期交所即時價／Yahoo Finance／看不出來不寫）", async () => {
+    const A = anLib.exports, FX = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "ta_analyze_bars.json"), "utf8")).cases;
+    let nSwap = 0;
+    for (const [c, x] of Object.entries(FX)) {
+      const an = A.analyze(x.bars.map(([t, o, h, l, c2, v]) => ({ t, o, h, l, c: c2, v })), { tf: x.tf, k0: x.k0, ma: "sma", ma_n: [5, 10, 20], noVol: x.noVol, mkt: x.mkt });
+      for (const cats of [A.CAT_DEF, A.CAT_KEYS, ["swing"], ["ma"], []]) {
+        const rows = A.pickLevels(an, cats), ch = P.chartLv(rows), pan = A.renderAnalysis(an, { cats }).levels.filter((y) => y.side !== "now").map((y) => y.l);
+        assert.deepStrictEqual(pan, rows, c + " 面板關鍵價位＝圖下表（同一份 pickLevels）");
+        assert.ok(ch.every((l) => rows.includes(l)), c + " 圖上 ⊆ 表");
+        for (const s of ["R", "S"]) {
+          const rs = rows.filter((l) => l.side === s), cs = ch.filter((l) => l.side === s), st = rs.find((l) => l.star);
+          assert.ok(rs.length <= 6 && cs.length === Math.min(3, rs.length), c + " " + s + " 表 " + rs.length + "、圖 " + cs.length);
+          if (st) assert.ok(cs.includes(st), c + " " + s + " ★ 一定畫");
+          const near3 = rs.slice().sort((p, q) => p.dist - q.dist).slice(0, 3);
+          if (st && !near3.includes(st)) { nSwap++; assert.deepStrictEqual(cs.filter((l) => l !== st).sort((p, q) => p.dist - q.dist), near3.slice(0, 2), c + " ★ 換掉第 3 條"); }
+          else assert.deepStrictEqual(cs.slice().sort((p, q) => p.dist - q.dist), near3, c + " 最近 3 條");
+        }
+        for (let k = 1; k < ch.length; k++) assert.ok(ch[k].hi <= ch[k - 1].hi, c + " 由上到下");
+      }
+    }
+    const fake = (side, dist, star) => ({ side, dist, star, lo: side === "R" ? 100 + dist : 100 - dist, hi: side === "R" ? 100 + dist : 100 - dist });
+    const rs = [1, 2, 3, 4, 5].map((k) => fake("R", k, k === 5)), got = P.chartLv(rs);
+    assert.deepStrictEqual(got.map((l) => l.dist), [5, 2, 1], "★ 在第 5 近 → 換掉第 3 條：" + got.map((l) => l.dist));
+    const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
+    assert.ok(raw.includes("{ rows: chartLv(srRows), tf: an.tf") && raw.includes("<SrLevels an={an} rows={srRows} cats={srCat} />"), "圖層吃 chartLv(srRows)、表吃 srRows");
+    assert.strictEqual(P.dataSrc({ symbol: { market: "fut", exchange: "TAIFEX", source: "TAIFEX", yahoo: "TXF1!", session: "含夜盤（夜盤算到隔天）；最後一根含即時價 10:21" } }), "期交所，最後一根含期交所即時價");
+    assert.strictEqual(P.dataSrc({ symbol: { market: "fut", exchange: "TAIFEX", source: "TAIFEX", yahoo: "TXF1!", session: "含夜盤（夜盤算到隔天）" } }), "期交所");
+    assert.strictEqual(P.dataSrc({ symbol: { market: "fut", exchange: "CME", yahoo: "NQ=F" } }), "Yahoo Finance");
+    assert.strictEqual(P.dataSrc({ symbol: { market: "tw", type: "INDEX", yahoo: "^TWII" } }), "Yahoo Finance");
+    assert.strictEqual(P.dataSrc({ symbol: {} }), "", "看不出來源就不寫");
+    assert.strictEqual(P.dataSrc(null), "");
+    assert.ok(raw.includes("const anSrc = useMemo(() => dataSrc(dv), [dv]);"), "來源跟著目前資料");
   });
   console.log(fails ? "FAILED " + fails : "all passed");
   process.exit(fails ? 1 : 0);
