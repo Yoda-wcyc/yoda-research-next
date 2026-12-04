@@ -187,8 +187,15 @@ t("NQ1! 4H 對照組（12-04「全部做」後）：★ 支撐測試區正在測
   assert.strictEqual(m.exports.vrText(top.conf, "4H"), "量是同時段的 0.85 倍、跟前 20 根比 2.99 倍（跟前 20 根比算爆量）");
   assert.ok(an.zz.piv.some((p) => p.type === "H" && p.p === 27613.25 && p.t === "2026-12-01 14:00"), "12-01 27,613 是波段高點");
   assert.ok(an.pos.div && an.pos.div.dir === -1 && an.pos.div.a.t === "2026-12-01 14:00" && an.pos.div.b.t === "2026-12-03 10:00", "4H 頂背離：" + r.pos.div);
-  // 1.5×ATR 也把 27,793 確認成波段高點、最後一個波段點變成進行中的低點 → D-17 多方受阻改看最近壓力（不是 27,793 那列）；這個交互作用待 Yoda 決定
-  assert.ok(an.zz.tent && an.zz.tent.type === "L" && an.block.R.row !== top, "目前：多方受阻不看 27,793 那列");
+  // D-28：進行中的低點就在最後一根、不算轉折 → 看最後一個已確認的波段點（27,793 高點）所在的壓力列：被擋回（前 20 根 2.99 倍、上影 54%、收在 46%）
+  const b = an.block.R;
+  assert.ok(an.zz.tent && an.zz.tent.type === "L" && an.zz.tent.i === an.n - 1 && b.row === top && b.cls === "reject" && b.bias === -1, "多方受阻看 27,793 那列：" + b.cls);
+  assert.ok(b.at.t === "2026-12-03 10:00" && b.at.hit === "bar20" && Math.abs(b.at.up - 0.54) < 0.01 && Math.abs(b.at.pos - 0.46) < 0.01, JSON.stringify(b.at));
+  assert.ok(r.block.up.startsWith("多方受阻在 27,680～27,869") && r.block.up.includes("被擋回，偏空"), r.block.up);
+  // D-29：多方最近那段（12-03 06:00→10:00 一根 781 點）太短不比，彙整看前面三段
+  const fu = an.force.up;
+  assert.ok(fu.short && fu.short.t0 === "2026-12-03 06:00" && fu.short.bars === 1 && !fu.short.tail && fu.sum !== "up", "多方太短：" + fu.sum);
+  assert.ok(r.force.up.endsWith("一根就漲 781 點（量 0.85 倍）（太短，不列入比較）"), r.force.up);
   assert.strictEqual(fmtPx(27792.75, an.px), "27,793");
   assert.strictEqual(fmtPx(612.345, 612), "612.35");
 });
@@ -212,11 +219,15 @@ t("多次測試區要從進來那一邊離開（12-04）：在 80～120 來回�
   assert.ok(tz.some((l) => l.lo >= 118) && tz.some((l) => l.hi <= 82), "兩端有測試區：" + tz.map((l) => l.lo + "～" + l.hi + "×" + l.N));
 });
 
-t("尾段太短（根數 <3 或幅度 <1×ATR）：照列在力道那行最後、標「太短，不列入比較」，那一邊彙整用前面完整的三段", () => {
+t("每邊最近那一段太短（根數 <3 或幅度 <1×那段最後一根 ATR，尾段、走到進行中極值那段、已確認段都算；D-29）：照列在力道那行最後、標「太短，不列入比較」，那一邊彙整用前面完整的三段；更早的段不套", () => {
   let n = 0;
   for (const [c, an] of Object.entries(AN)) {
     const r = renderAnalysis(an, { cats: CAT_DEF });
-    for (const g of an.legs.filter((x) => x.tail)) assert.strictEqual(g.short, g.bars < 3 || g.pts < an.ind.ATR[g.i1], c + " short");
+    for (const d of [1, -1]) {
+      const own = an.legs.filter((g) => g.dir === d), lg = own[own.length - 1];
+      if (lg) assert.strictEqual(!!lg.short, lg.bars < 3 || lg.pts < an.ind.ATR[lg.i1], c + " 最近那段 short");
+      assert.ok(own.slice(0, -1).every((g) => !g.short), c + " 更早的段不套");
+    }
     for (const s of ["up", "dn"]) {
       const f = an.force[s], sh = an.legs.find((g) => g.dir === (s === "up" ? 1 : -1) && g.short), txt = s === "up" ? r.force.up : r.force.dn;
       assert.ok(f.short === (sh || null) && !f.legs.some((g) => g.short), c + " 彙整不含太短的尾段");
@@ -227,6 +238,7 @@ t("尾段太短（根數 <3 或幅度 <1×ATR）：照列在力道那行最後�
   }
   const d = AN["2330_D"];
   assert.ok(n >= 1 && d.force.dn.short && d.force.dn.short.bars === 1, "樣本裡至少一個太短的尾段（2330 日K 12-02→12-03 一根就跌）");
+  assert.ok(AN.NQ11_4H.force.dn.short && AN.NQ11_4H.force.dn.short.live && !AN.NQ11_4H.force.dn.short.tail, "走到進行中極值那段也套（NQ 4H 12-03 10:00→18:00 2 根）");
 });
 
 t("受阻（12-04 審查）：每次攻擊只取一根、兩次攻擊至少隔 3 根；假突破／突破有效那根前一根收在另一邊；被吃掉的回檔深度都 >0；文字沒有 −0、—、NaN", () => {
