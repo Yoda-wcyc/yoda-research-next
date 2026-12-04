@@ -807,13 +807,13 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
   const smFree = (bx) => smIn(bx) && !busyAt(smPad(bx));
   const smNoSr = (bx) => !smSrY.some((u) => u > bx[1] - 2 && u < bx[3] + 2);
   // 原位、往外一格、往內一格、往外兩格、往內兩格：找不撞字也不被撐壓線穿過（上下多留 2px）的；找不到 → 一般的字不畫。
-  // must（結構線字、掃流動性記號）一定畫：再加往外第三格、左右挪半個字寬，先找不撞字也不穿線的、再找不撞字的，都撞就挑重疊最少的
+  // must（結構線字、掃流動性記號）多試：再加往外第三格、左右挪半個字寬，先找不撞字也不穿線的、再找不撞字的；都撞就不畫字（線和滑過的感應區照留）
   const smPut = (z, must) => {
     const dys = [0, 12 * z.away, -12 * z.away, 24 * z.away, -24 * z.away].concat(must ? [36 * z.away, -36 * z.away] : []);
     const hw = (tw(z.s) * z.fs) / 24, cs = dys.flatMap((q) => (must ? [[q, 0], [q, -hw], [q, hw]] : [[q, 0]]));
     let c = cs.find(([q, x]) => smFree(smBox(z, q, x)) && smNoSr(smBox(z, q, x)));
     if (!c && must) c = cs.find(([q, x]) => smFree(smBox(z, q, x)));
-    if (!c) { if (!must) return; c = cs.filter(([q, x]) => smIn(smBox(z, q, x))).reduce((u, v) => (u && hitArea(smPad(smBox(z, ...u))) <= hitArea(smPad(smBox(z, ...v))) ? u : v), null) || [0, 0]; }
+    if (!c) return;
     const [dy, dx] = c;
     placed.push(smBox(z, dy, dx));
     smTxt.push(<text key={z.key} className={"smc-t" + (z.fs < 11 ? " sm" : "")} x={z.x + dx} y={z.y + dy} textAnchor={z.an} style={{ fill: z.col }} data-must={must ? "" : undefined} {...z.tip}>{z.s}</text>);
@@ -855,7 +855,8 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
             ["刺破", fpx(q.pen) + " 點" + (q.pen_atr != null ? "（" + q.pen_atr.toFixed(2) + " 倍平均波動）" : "")], ["量", q.vr != null ? q.vr.toFixed(2) + " 倍（前 20 根均量）" : "無量"],
             ["白話", (hiS ? "最高價越過前高，但收盤收回前高之下" : "最低價跌破前低，但收盤收回前低之上") + "：把那裡的掛單掃掉後又回來"]] };
         const tip = smTip(info);
-        els.push(<line key={"sms" + q.i + q.side} className="smc-sw" data-smc={hiS ? "sweep-h" : "sweep-l"} x1={x - step * 1.2} x2={x + step * 1.2} y1={Y(q.level)} y2={Y(q.level)} stroke={SM_AMB} strokeWidth="1.5" clipPath={clip} pointerEvents="none" />);
+        els.push(<line key={"sms" + q.i + q.side} className="smc-sw" data-smc={hiS ? "sweep-h" : "sweep-l"} x1={x - step * 1.2} x2={x + step * 1.2} y1={Y(q.level)} y2={Y(q.level)} stroke={SM_AMB} strokeWidth="1.5" clipPath={clip} pointerEvents="none" />,
+          <line key={"smsh" + q.i + q.side} className="smc-hit" x1={x - step * 1.2} x2={x + step * 1.2} y1={Y(q.level)} y2={Y(q.level)} stroke="transparent" strokeWidth="8" {...tip} />);
         if (smShow) smMust.push({ key: "smst" + q.i + q.side, s: hiS ? "掃▲" : "掃▼", x, y: hiS ? Y(bk.h) - 5 : Y(bk.l) + 14, an: "middle", fs: 11, away: hiS ? -1 : 1, col: SM_AMB, tip });
       }
     }
@@ -1263,6 +1264,11 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
     if (dd <= 20) continue;
     const f = (dd - 8) / dd;
     leads.push(<line key={"ld" + leads.length} className="mk-lead" x1={px} y1={py} x2={px + (mx - px) * f} y2={py + (my - py) * f} stroke={col} strokeWidth="1" />);
+  }
+  if (scX != null && smTxt.length + smMust.length + smLate.length) {   // 劇本的「今天 …」「示意 K →」沒登記在 placed：SMC 的字要避開它們
+    const ts = sc.at > a ? "今天 " + md(full.bars[sc.at - 1].t) : "";
+    if (ts) placed.push([scX - 7 - tw(ts), T + 12, scX - 3, T + 30]);
+    placed.push([scX + 4, T + 12, scX + 8 + tw("示意 K →"), T + 30]);
   }
   for (const z of smMust) smPut(z, true);   // SMC 的字等別的字（盤中未定、進出場、缺口…）都放好了才找空位：結構線字、掃流動性一定畫
   for (const z of smLate) smPut(z, false);   // 其他 SMC 字撞到就不畫
@@ -2427,22 +2433,31 @@ function smcOf(d) {
 }
 const smcT = (t, tf) => String(t || "").slice(tf === "D" || tf === "W" ? 0 : 5, tf === "D" || tf === "W" ? 10 : 16);
 // 劇本庫（lib/ta-smc-scen，跟 Python 對帳過、本體不改）的字是給圖下點位表用的：面板改成中文、不出現英文縮寫與進出場字眼
-const SMC_WORDS = [[/OTE 0\.62～0\.79/g, "0.62～0.79 回檔區"], [/OTE 0\.79/g, "0.79"], [/OTE/g, "0.62～0.79 回檔區"], [/（ATR(14)?）/g, ""], [/ATR/g, "平均波動"],
+const SMC_WORDS = [
+  // 面板不畫示意 K：算不出的原因改成不提示意的白話；失效價離成立價的門檻是 5 倍（跟離現價 6 倍是兩把尺），成立價是模擬的、不列
+  [/停損 ([\d,.]+) 離進場 [\d,.]+ 有 ([\d.]+) 倍的平均波動，太遠/g, "失效價 $1 離成立價有 $2 倍平均波動，超過 5 倍的上限"],
+  [/畫不出合理的示意走勢：最常是等不到進場（(.+)）$/, "$1，這一步一直沒出現"],
+  [/畫不出合理的示意走勢：最常是要走的步驟太多，示意段的根數放不下/, "條件要走的步驟太多，近期內排不出合理的走法"],
+  [/畫不出合理的示意走勢：最常是要走到條件，示意 K 得出現比平常大很多的一根/, "要出現比平常大很多的一根 K 才走得到"],
+  [/畫不出合理的示意走勢：最常是示意走勢在出場前先/, "照目前走勢推，碰到對面的流動性前會先"],
+  [/畫不出合理的示意走勢/, "照目前走勢推不出這條劇本"], [/示意段內/g, "近期內"], [/示意段走到一半，前提就/g, "走到一半前提就"],
+  [/\d{4}-(\d{2}-\d{2} \d{2}:\d{2})/g, "$1"],   // 日內時間跟面板其他地方一樣不寫年
+  [/OTE 0\.62～0\.79/g, "0.62～0.79 回檔區"], [/OTE 0\.79/g, "0.79"], [/OTE/g, "0.62～0.79 回檔區"], [/（ATR(14)?）/g, ""], [/ATR/g, "平均波動"],
   [/ ?OB(?= \d)/g, "訂單塊"], [/ ?OB ?/g, "訂單塊"], [/ ?HL(?= \d)/g, "較高的低點"], [/ ?HL ?/g, "較高的低點"], [/ ?LH(?= \d)/g, "較低的高點"], [/ ?LH ?/g, "較低的高點"],
   [/可當出場/g, ""], [/出場前/g, "碰到對面的流動性前"], [/離進場/g, "離成立價"], [/進場價/g, "成立價"], [/出場價/g, "對面的流動性"], [/進場/g, "成立"], [/出場/g, "對面的流動性"], [/停損/g, "失效價"]];
 const smcWord = (s) => SMC_WORDS.reduce((z, [re, to]) => z.replace(re, to), String(s == null ? "" : s));
-// 兩個方向的劇本結果 → 面板要列的字（純函式，tests/ta_smc_panel.cjs 直接餵假的結果測）
+// 兩個方向的劇本結果 → 面板要列的字（純函式，tests/ta_client_regress.cjs〔SMC〕那段直接餵假的結果測）
 function smcScFmt(tf, ups) {
   if (tf === "W") return { msg: "週K 波段太少，不出劇本。", dirs: [] };
   const dirs = ups.map((r) => ({ nm: r.dir === -1 ? "多轉空" : "空轉多", items: r.names.map((nm, i) => {
     const x = r.list[i];
     if (!x) return { name: smcWord(nm), why: smcWord(r.nos[i] || "這檔目前算不出這個劇本") };
     const pl = (k) => x.plan.find((p) => p.kind === k);
-    return { name: smcWord(nm), steps: (x.steps || []).map((s) => smcWord(s.name) + "：" + smcWord(s.cond) + (s.sim ? "" : "（" + smcT(s.t, tf) + " 已發生）")),
+    return { name: smcWord(nm), steps: (x.steps || []).map((s) => smcWord(s.name) + (s.sim ? "" : "（已發生，" + smcT(s.t, tf) + "）") + "：" + smcWord(s.cond)),
       when: smcWord(pl("entry").cond), fail: smcWord(pl("stop").cond), tgt: smcWord(pl("ex1").cond) };
   }) }));
   const nos = ups.flatMap((r) => r.list.map((x, i) => (x ? null : String(r.nos[i] || ""))));
-  if (nos.every((w) => w !== null)) return { msg: nos.every((w) => w.includes("太遠")) ? "現價離最近的結構價位都超過 6 倍平均波動，這檔目前不列劇本。" : "這檔目前算不出劇本，各條原因如下。", dirs };
+  if (nos.every((w) => w !== null)) return { msg: nos.every((w) => w.includes("離現價") && w.includes("太遠")) ? "現價離最近的結構價位都超過 6 倍平均波動，這檔目前不列劇本。" : "這檔目前算不出劇本，各條原因如下。", dirs };
   return { msg: "", dirs };
 }
 // 關鍵價位小表：還沒失效的訂單塊、最近三次掃流動性、溢價／折價分界（價位高 → 低）
@@ -2460,7 +2475,7 @@ function smcStateTxt(det, tf, n) {
   const e = det.breaks.ext[det.breaks.ext.length - 1], z = TF_ZH[tf] || tf;
   if (!e) return z + " 結構：最近 " + n + " 根還沒有外部突破，方向未定。";
   const up = e.dir === "up", ch = e.type === "CHoCH", nm = ch ? (up ? "結構轉多" : "結構轉空") : "結構延續";
-  const pr = det.state.prot ? "；目前" + (up ? "多方" : "空方") + "結構，收盤" + (up ? "跌破受保護低點 " : "站上受保護高點 ") + fpx(det.state.prot.p) + "＝結構" + (up ? "轉空" : "轉多") : "";
+  const pr = det.state.prot ? "；目前" + (up ? "多方" : "空方") + "結構，要收盤" + (up ? "跌破受保護低點 " : "站上受保護高點 ") + fpx(det.state.prot.p) + " 才是結構" + (up ? "轉空" : "轉多") : "";
   return z + " 結構：最近一次是" + nm + "（" + smcT(e.t, tf) + " " + (up ? "站上" : "跌破") + (ch ? "受保護" : "外部") + (up ? "高點 " : "低點 ") + fpx(e.level) + "）" + pr + "。";
 }
 function SmcView({ d, s, cats, onCat }) {

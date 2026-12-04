@@ -2057,6 +2057,30 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     // 縱軸不被撐大：開不開 SMC，縱軸刻度一樣
     const ax = (h) => (h.match(/class="ax"[^>]*>[^<]+</g) || []).join("|");
     assert.ok(ax(off).length > 0 && ax(all) === ax(off), "SMC 開著縱軸不變");
+    // SMC＋〔劇本〕空轉多／多轉空＋關鍵K 同時開：SMC 字不蓋到圖上其他字（含「今天 …」「示意 K →」）；找不到空位的 SMC 字不畫（12-04 審查）
+    const FS = { "smc-t sm": 10.5, "smc-t": 11, "kk-n": 11, "dd-t": 10.5, "ks-t": 11.5, "lad-t": 11.5, gl: 11, unf: 11, "roll-t": 10, ckey: 11 };
+    const tbox = (m) => {
+      const cls = (m[1].match(/class="([^"]*)"/) || [, ""])[1], x = +(m[1].match(/ x="([\d.-]+)"/) || [])[1], y = +(m[1].match(/ y="([\d.-]+)"/) || [])[1];
+      const an = (m[1].match(/text-anchor="(\w+)"/) || [, "start"])[1], s = m[2].replace(/<title>[\s\S]*?<\/title>/g, "").replace(/<[^>]+>/g, "").replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/&amp;/g, "&");
+      const fs0 = FS[cls] || FS[cls.split(" ")[0]] || 12, w = [...s].reduce((z, ch) => z + (ch.charCodeAt(0) > 255 ? 12 : 6.8), 0) * fs0 / 12, x0 = an === "middle" ? x - w / 2 : an === "end" ? x - w : x;
+      return { cls, s, b: [x0, y - fs0 * 0.8, x0 + w, y + fs0 * 0.15] };
+    };
+    let nSm = 0, nSc = 0;
+    for (const [nm, tf] of [["NQ_4h_n12", "1H"], ["NQ_4h_n10", "4H"], ["2330_1d_n10", "D"], ["QQQ_1d_n8", "D"], ["TWII_1d_n10", "D"]]) for (const scd of ["up", "dn"]) for (const cut of [0, 50, 80, 100, 110, 140]) {   // 這幾個切點改之前會撞：掃▲×破①↑、結構延續×今天、缺口區×示意 K →
+      const c = FXS.find((x) => x.name === nm), dd = mkD(c, cut, tf), s2 = P.smcOf(dd), ce = console.error; console.error = () => {};
+      let h; try { h = renderToString(React.createElement(P.ChartArea, { d: dd, sc: scd, kkOn: true, smc: { det: s2.det, cats: P.SMC_CATS.map((x) => x[0]), ext: s2.ext } })).replace(/<!-- -->/g, ""); } finally { console.error = ce; }
+      const svg = h.slice(h.indexOf('<svg class="ta-k"'), h.indexOf("</svg>", h.indexOf('<svg class="ta-k"')));
+      const ts = [...svg.matchAll(/<text([^>]*)>([\s\S]*?)<\/text>/g)].map(tbox).filter((z) => z.s.trim() && !/\b(ax|srl|srn)\b/.test(z.cls));
+      const sm = ts.filter((z) => z.cls.startsWith("smc-t"));
+      nSm += sm.length;
+      if (svg.includes('class="sc-simt"')) nSc++;
+      for (const u of sm) for (const v of ts) {
+        if (u === v) continue;
+        const q = u.b, r = v.b, ov = Math.min(q[2], r[2]) - Math.max(q[0], r[0]), oh = Math.min(q[3], r[3]) - Math.max(q[1], r[1]);
+        assert.ok(!(ov > 2 && oh > 2), nm + " " + tf + " " + scd + " @-" + cut + "：SMC 字「" + u.s + "」蓋到「" + v.s + "」(" + v.cls + ")");
+      }
+    }
+    assert.ok(nSm > 10 && nSc >= 20, "有畫出 SMC 字 " + nSm + "、劇本有畫 " + nSc + " 組");
     // 英文術語：SMC 相關程式裡帶中文的字串（浮框、面板、圖上字）不准出現英文縮寫；子項勾選標籤例外（中文後括號附一次）
     const ENG = /OTE|ICT|swing|CHoCH|BOS|EQH|EQL|ATR|\bOB\b|FVG|\bHH\b|\bHL\b|\bLH\b|\bLL\b|SMC/;
     const k0 = raw.indexOf("// 市場結構（SMC，12-04；畫法照 demo"), k1 = raw.indexOf("// K 棒（收 ≥ 開＝紅）", k0), k2 = raw.indexOf("// 市場結構的線（SMC）"), k3 = raw.indexOf("// 選擇權價位（12-03）", k2);
@@ -2067,7 +2091,14 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     for (const x of lits) assert.ok(!ENG.test(x), "帶中文的字串不准有英文術語：" + x);
     for (const x of lits) for (const w of ["翻多", "翻空", "停損", "買進", "賣出", "建議", "機率"]) assert.ok(!x.includes(w) || x.includes("不是投資建議"), "不出現「" + w + "」：" + x);
     // 劇本字的轉換
-    assert.strictEqual(P.smcWord("停損 26,000 離進場 26,500 有 6.2 倍的平均波動，太遠"), "失效價 26,000 離成立價 26,500 有 6.2 倍的平均波動，太遠");
+    assert.strictEqual(P.smcWord("停損 26,000 離進場 26,500 有 6.2 倍的平均波動，太遠"), "失效價 26,000 離成立價有 6.2 倍平均波動，超過 5 倍的上限");
+    // 面板不畫示意 K：算不出的原因不提「示意」、等不到成立改成「這一步一直沒出現」；日內時間不寫年
+    assert.strictEqual(P.smcWord("畫不出合理的示意走勢：最常是要走的步驟太多，示意段的根數放不下"), "條件要走的步驟太多，近期內排不出合理的走法");
+    assert.strictEqual(P.smcWord("畫不出合理的示意走勢：最常是要走到條件，示意 K 得出現比平常大很多的一根"), "要出現比平常大很多的一根 K 才走得到");
+    assert.strictEqual(P.smcWord("畫不出合理的示意走勢：最常是等不到進場（回到多方 OB 內收紅（收盤 > 開盤））"), "回到多方訂單塊內收紅（收盤 > 開盤），這一步一直沒出現");
+    assert.strictEqual(P.smcWord("畫不出合理的示意走勢：最常是示意走勢在出場前先收盤跌破停損"), "照目前走勢推，碰到對面的流動性前會先收盤跌破失效價");
+    assert.strictEqual(P.smcWord("畫不出合理的示意走勢：最常是示意段內走不到對面的流動性"), "照目前走勢推不出這條劇本：最常是近期內走不到對面的流動性");
+    assert.strictEqual(P.smcWord("下方最近的外部低點 25,027.5（2026-11-25 06:00）離現價"), "下方最近的外部低點 25,027.5（11-25 06:00）離現價");
     assert.strictEqual(P.smcWord("結構延續，回測 HL"), "結構延續，回測較高的低點");
     assert.strictEqual(P.smcWord("回到多方 OB 26,000～26,100 內收紅（收盤 > 開盤）"), "回到多方訂單塊 26,000～26,100 內收紅（收盤 > 開盤）");
     assert.strictEqual(P.smcWord("收盤跌到 50% 平衡價之下（有進到 OTE 0.62～0.79）"), "收盤跌到 50% 平衡價之下（有進到 0.62～0.79 回檔區）");
@@ -2089,6 +2120,8 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
       assert.ok(/data-smc-sec="state">(日 K|4 小時 K) 結構：(最近一次是結構(轉多|轉空|延續)（[^）]*(站上|跌破)(受保護|外部)(高點|低點) [\d,.]+）|最近 \d+ 根還沒有外部突破)/.test(h), tag + " 結構狀態一句：" + (h.match(/data-smc-sec="state">[^<]*/) || [""])[0]);
       assert.ok(/data-smc-sec="foot">週期：(日 K|4 小時 K)；資料到 [\d: -]+ 那根（只用已收完的 K）；這是依規則自動整理，不是投資建議。</.test(h), tag + " 註腳");
       const tx = text(h), sc = text(h.slice(at('data-smc-sec="sc"'), at('data-smc-sec="lv"')));
+      assert.ok(!sc.includes("示意"), tag + " 劇本不提示意：" + sc.slice(Math.max(0, sc.indexOf("示意") - 40), sc.indexOf("示意") + 20));
+      assert.ok(!/\d{4}-\d\d-\d\d \d\d:/.test(sc), tag + " 日內時間不寫年");
       for (const w of BAN) assert.ok(!sc.includes(w), tag + " 劇本不出現「" + w + "」：" + sc.slice(Math.max(0, sc.indexOf(w) - 40), sc.indexOf(w) + 20));
       for (const w of ["翻多", "翻空", "停損", "買進", "賣出"]) assert.ok(!tx.includes(w), tag + " 面板不出現「" + w + "」");
       assert.ok(!ENG.test(tx.replace("訂單塊（OB）", "").replace("缺口區（FVG）", "").replace(/>?SMC</g, "")), tag + " 面板沒有英文術語：" + (tx.match(ENG) || [])[0]);
@@ -2110,11 +2143,15 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.strictEqual(f1.msg, "現價離最近的結構價位都超過 6 倍平均波動，這檔目前不列劇本。");
     assert.ok(f1.dirs.length === 2 && f1.dirs[0].nm === "空轉多" && f1.dirs[1].nm === "多轉空" && f1.dirs[0].items[0].why === far, "各條原因照列");
     assert.strictEqual(P.smcScFmt("4H", [fk(1, [far, "最近 160 根還沒有任何外部突破，結構方向未定", far]), fk(-1, [far, far, far])]).msg, "這檔目前算不出劇本，各條原因如下。");
+    // 失效價離成立價太遠（5 倍那把尺）混在裡面＝不寫「都超過 6 倍」
+    const sf = "停損 24,976.5 離進場 26,300 有 5.4 倍的平均波動，太遠", f4 = P.smcScFmt("1H", [fk(1, [far, far, far]), fk(-1, [far, far, sf])]);
+    assert.strictEqual(f4.msg, "這檔目前算不出劇本，各條原因如下。");
+    assert.strictEqual(f4.dirs[1].items[2].why, "失效價 24,976.5 離成立價有 5.4 倍平均波動，超過 5 倍的上限");
     const okIt = { steps: [{ name: "結構延續", cond: "收盤站上外部高點 100（方向不變）", sim: true }, { name: "HL", cond: "結構延續前最近的外部低點", sim: false, t: "2026-12-01" }],
       plan: [{ kind: "entry", cond: "收盤站上回測那根的高點 99" }, { kind: "stop", cond: "進場後收盤跌破 HL 95" }, { kind: "ex1", cond: "最高價碰到上方流動性 110（外部高點）" }] };
     const f3 = P.smcScFmt("D", [fk(1, [far, far, null], [null, null, okIt]), fk(-1, [far, far, far])]);
     assert.strictEqual(f3.msg, "", "有一條算得出就不寫總句");
-    assert.deepStrictEqual(f3.dirs[0].items[2], { name: "丙", steps: ["結構延續：收盤站上外部高點 100（方向不變）", "較高的低點：結構延續前最近的外部低點（2026-12-01 已發生）"], when: "收盤站上回測那根的高點 99", fail: "成立後收盤跌破較高的低點 95", tgt: "最高價碰到上方流動性 110（外部高點）" });
+    assert.deepStrictEqual(f3.dirs[0].items[2], { name: "丙", steps: ["結構延續：收盤站上外部高點 100（方向不變）", "較高的低點（已發生，2026-12-01）：結構延續前最近的外部低點"], when: "收盤站上回測那根的高點 99", fail: "成立後收盤跌破較高的低點 95", tgt: "最高價碰到上方流動性 110（外部高點）" });
     // 距離上限：三個週期一律 6 倍平均波動
     const scSrc = fs.readFileSync(path.join(ROOT, "lib", "ta-smc-scen.js"), "utf8");
     assert.ok(scSrc.includes('const FARTF = { "1H": 6, "4H": 6, D: 6 }'), "距離上限 6 倍平均波動");
