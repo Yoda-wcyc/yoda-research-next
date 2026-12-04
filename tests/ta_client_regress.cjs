@@ -1905,8 +1905,8 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(raw.includes('<Boundary reset={an}><AnView an={an} cats={srCat} /></Boundary>'), "面板內容＝AnView，用同一份類別勾選");
     assert.deepStrictEqual(P.rfViews("an"), ["chart"], "〔立刻更新〕只重抓 K 線，分析跟著重算");
     assert.ok(!P.VIEWS.includes("an"), "不打 API，不進 calls／更新時間");
-    assert.ok(raw.includes('["sr2", "支撐壓力", srOn, pickSr, an && !an.ok ? "K 線太少" : ""') && raw.includes('CATS.map(([ck, cn]) => <MnRow key={ck} cls="ta-mnsub" on={srCat.includes(ck)} onPick={() => pickSrCat(ck)} nm={cn} data={{ "data-srcat": ck }} />)'), "圖層：支撐壓力一列＋五個類別勾選");
-    assert.ok(raw.includes('const SR2_KEY = "yoda_ta_sr2", SRCAT_KEY = "yoda_ta_srcat";') && raw.includes("<SrLevels an={an} rows={srRows} />") && raw.includes("sr={srX}"), "localStorage key、圖下表、圖層接同一份 srRows");
+    assert.ok(raw.includes('["sr2", "支撐壓力", srOn, pickSr, an && !an.ok ? "K 線太少" : ""') && raw.includes('CATS.map(([ck, cn]) => <MnRow key={ck} cls="ta-mnsub" on={srCat.includes(ck)} why={why || (!on ? "支撐壓力關著" : "")} onPick={() => pickSrCat(ck)} nm={cn} data={{ "data-srcat": ck, "aria-label": "支撐壓力：" + cn }} />)'), "圖層：支撐壓力一列＋五個類別勾選（支撐壓力關著／用不了時五類灰掉寫原因）");
+    assert.ok(raw.includes('const SR2_KEY = "yoda_ta_sr2", SRCAT_KEY = "yoda_ta_srcat";') && raw.includes("<SrLevels an={an} rows={srRows} cats={srCat} />") && raw.includes("sr={srX}"), "localStorage key、圖下表、圖層接同一份 srRows");
     const st = {}; globalThis.localStorage = { getItem: (k) => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: (k) => { delete st[k]; } };
     assert.strictEqual(P.readSr2(), true, "沒存過＝開");
     st.yoda_ta_sr2 = "0"; assert.strictEqual(P.readSr2(), false);
@@ -1918,6 +1918,8 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     // 類別列縮排、不灰
     const mn = renderToString(React.createElement(P.MnRow, { on: true, onPick: () => {}, nm: "均線", cls: "ta-mnsub", data: { "data-srcat": "ma" } }));
     assert.ok(mn.startsWith('<label class="ta-mnsub"><input type="checkbox" data-srcat="ma" checked=""/>'), mn);
+    const mnOff = renderToString(React.createElement(P.MnRow, { on: true, why: "支撐壓力關著", onPick: () => {}, nm: "均線", cls: "ta-mnsub", data: { "data-srcat": "ma" } }));
+    assert.ok(mnOff.startsWith('<label class="off ta-mnsub"><input type="checkbox" disabled="" data-srcat="ma"/>') && mnOff.includes("支撐壓力關著"), "支撐壓力關著：類別灰掉、寫原因 " + mnOff);
     // 實際資料跑一次：面板八段、表加類別欄
     const d = mkD({ n: 160 }), an = P.anOf(d, { ma: "sma", ma_n: [5, 10, 20] });
     assert.ok(an && an.ok, "anOf 算得出來");
