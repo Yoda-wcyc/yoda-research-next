@@ -731,9 +731,9 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
     els.push(<line key={"sr" + k} className={"sr-line " + (R1 ? "res" : "sup")} x1={L} x2={xr} y1={ye} y2={ye} stroke="#ffffff" strokeWidth={l.star ? 2.2 : 1.6}
       strokeDasharray={R1 ? "7 5" : undefined} clipPath={clip} data-kind={R1 ? "res" : "sup"} data-lo={l.lo} data-hi={l.hi} data-cats={l.cats.join()} />);
     const also = catOther(l, sr.cats);   // 沒勾的類別只放浮框
-    const info = { title: (R1 ? "壓力 " : "支撐 ") + rg + (l.star ? " ★ 最關鍵" : ""), sub: "【" + catName(l, false, sr.cats) + "】" + testWord(l), cls: "sr",
+    const info = { title: (R1 ? "壓力 " : "支撐 ") + rg + (l.star ? " ★ 最關鍵" : ""), sub: testWord(l), cls: "sr",
       rows: [["類別", catName(l, false, sr.cats)], ...(also ? [["也是", also]] : []), ["出處", srcText(l, sr.tf, sr.t, sr.cats)], ["測過", l.N ? l.N + " 次" : "—"],
-        ["量價確認", l.conf ? anDt(l.conf.t, sr.tf, sr.t) + " " + vrText(l.conf, sr.tf) + "、" + (l.conf.kind === "R" ? "上影 " : "下影 ") + Math.round(l.conf.sh * 100) + "%" : "沒有"], ["可信度分數", String(l.score)]] };
+        ["量價確認", l.conf ? anDt(l.conf.t, sr.tf, sr.t) + " " + vrText(l.conf, sr.tf) + "、" + (l.conf.kind === "R" ? "上影 " : "下影 ") + Math.round(l.conf.sh * 100) + "%" : "沒有"]] };
     const tip = { "data-tip": "sr", onMouseEnter: (e) => onTip && onTip("sr", info, e, false), onMouseLeave: () => onTip && onTip(null), onClick: (e) => { e.stopPropagation(); onTip && onTip("sr", info, e, true); } };
     lab.push({ y: (yt + yb) / 2, t: (R1 ? "壓 " : "撐 ") + rg + " " + catShort(l, sr.cats) + (l.conf ? "◆" : "") + (l.star ? "★" : ""), col: "#ffffff", nt: "", tip, sr: 1 });
   });
@@ -2956,8 +2956,8 @@ export default function TaPage() {
   const pickOptSub = (k) => { setOptSub(k); lsSet(OPT_SUB_KEY, k); };
   const pickSide = (k) => { const v = nextSide(side, k); setSide(v); lsSet(SIDE_KEY, v); };
   const [mkOn, setMkOn] = useState(readMarks);
-  const pickMk = () => { setMkOn(!mkOn); lsSet(MARKS_KEY, mkOn ? "0" : "1"); };
   const [srOn, setSrOn] = useState(readSr2);
+  const pickMk = () => { if (lsGet(SR2_KEY) === null) lsSet(SR2_KEY, srOn ? "1" : "0"); setMkOn(!mkOn); lsSet(MARKS_KEY, mkOn ? "0" : "1"); };   // 先把沿用的撐壓開關存下來，切標記才不會牽動撐壓
   const pickSr = () => { setSrOn(!srOn); lsSet(SR2_KEY, srOn ? "0" : "1"); };
   const [srCat, setSrCat] = useState(readSrCat);
   const pickSrCat = (k) => { const v = srCat.includes(k) ? srCat.filter((x) => x !== k) : CAT_KEYS.filter((x) => x === k || srCat.includes(x)); setSrCat(v); lsSet(SRCAT_KEY, JSON.stringify(v)); };

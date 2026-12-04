@@ -184,7 +184,7 @@ t("NQ1! 4H 對照組（12-04「全部做」後）：★ 支撐測試區正在測
   const top = an.levels.find((l) => l.side === "R" && l.lo <= 27792.75 && l.hi >= 27792.75);
   assert.ok(top && top.cats.includes("swing"), "前高 27,793 有波段高點列");
   assert.ok(top.conf && top.conf.t === "2026-12-03 10:00" && top.conf.hit === "bar20", "◆＝12-03 10:00、跟前 20 根比達標：" + JSON.stringify(top.conf));
-  assert.strictEqual(m.exports.vrText(top.conf, "4H"), "量是同時段的 0.85 倍、跟前 20 根比 2.99 倍（跟前 20 根比算爆量）");
+  assert.strictEqual(m.exports.vrText(top.conf, "4H"), "量是前 20 根的 2.99 倍、算爆量（同時段只有 0.85 倍）");
   assert.ok(an.zz.piv.some((p) => p.type === "H" && p.p === 27613.25 && p.t === "2026-12-01 14:00"), "12-01 27,613 是波段高點");
   assert.ok(an.pos.div && an.pos.div.dir === -1 && an.pos.div.a.t === "2026-12-01 14:00" && an.pos.div.b.t === "2026-12-03 10:00", "4H 頂背離：" + r.pos.div);
   // D-28：進行中的低點就在最後一根、不算轉折 → 看最後一個已確認的波段點（27,793 高點）所在的壓力列：被擋回（前 20 根 2.99 倍、上影 54%、收在 46%）
@@ -207,7 +207,7 @@ t("放量口徑只改 A2 時（4H 倍數暫時改回 2）：27,793 那根從「�
     const an = run("NQ11_4H"), r = renderAnalysis(an, { cats: CAT_DEF }), b = an.block.R;
     assert.ok(b.row.lo <= 27792.75 && b.row.hi >= 27792.75 && b.cls === "reject" && b.at.hit === "bar20" && b.at.t === "2026-12-03 10:00", b.cls + " " + JSON.stringify(b.at));
     assert.ok(Math.abs(b.at.up - 0.54) < 0.01 && Math.abs(b.at.pos - 0.46) < 0.01, "上影 " + b.at.up + "、收在 " + b.at.pos);
-    assert.ok(r.block.up.includes("量是同時段的 0.85 倍、跟前 20 根比 2.99 倍（跟前 20 根比算爆量）") && r.block.up.includes("被擋回，偏空"), r.block.up);
+    assert.ok(r.block.up.includes("量是前 20 根的 2.99 倍、算爆量（同時段只有 0.85 倍）") && r.block.up.includes("被擋回，偏空"), r.block.up);
   } finally { ZZ["4H"] = keep; }
 });
 
@@ -290,6 +290,15 @@ t("類別勾選也管圖上短名與出處：只勾波段高低點時，標籤�
   }
   const r = renderAnalysis(an, { cats: on });
   assert.ok(r.levels.filter((x) => x.side !== "now").every((x) => !/測試/.test(x.cat)));
+});
+
+t("圖上短名不會太長（12-04 審查：雙底、雙頂都有寫「型態」，不寫「雙底・雙頂」，不然右緣會切掉 ◆★）：所有 fixture、各種勾法 ≤ 5 字", () => {
+  const combos = [["pattern"], ["swing", "pattern", "switch"], ["pattern", "ma"], CAT_DEF, m.exports.CAT_KEYS];
+  for (const [c, an] of Object.entries(AN)) for (const on of combos) for (const l of an.levels) {
+    if (!l.cats.some((k) => on.includes(k))) continue;
+    const s = m.exports.catShort(l, on);
+    assert.ok(s.length <= 5 && !s.includes("・"), c + " " + on.join() + " → " + s);
+  }
 });
 
 t("沒量（^TWII 1H）不寫「重新放量」；力道×位階有一句、合起來那句講出是哪幾項", () => {

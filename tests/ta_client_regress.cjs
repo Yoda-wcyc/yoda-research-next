@@ -1916,6 +1916,16 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     delete st.yoda_ta_sr2; delete st.yoda_ta_marks; st.yoda_ta_sr = "0"; assert.strictEqual(P.readSr2(), false, "標記沒存過、舊撐壓線關 → 關");
     st.yoda_ta_marks = "1"; assert.strictEqual(P.readSr2(), true, "標記開著就不看更舊的撐壓線");
     delete st.yoda_ta_marks; delete st.yoda_ta_sr;
+    // 12-04 審查：sr2 沒存過時切標記，要先把沿用的撐壓開關存下來，重新整理後撐壓才不會跟著變
+    assert.ok(raw.includes('const pickMk = () => { if (lsGet(SR2_KEY) === null) lsSet(SR2_KEY, srOn ? "1" : "0"); setMkOn(!mkOn); lsSet(MARKS_KEY, mkOn ? "0" : "1"); };'), "pickMk 先存 sr2");
+    for (const mk0 of [null, "0"]) {
+      if (mk0) st.yoda_ta_marks = mk0;
+      const srOn = P.readSr2(), mkOn = P.readMarks();
+      if (st.yoda_ta_sr2 === undefined) st.yoda_ta_sr2 = srOn ? "1" : "0";   // 跟 pickMk 同一行
+      st.yoda_ta_marks = mkOn ? "0" : "1";
+      assert.strictEqual(P.readSr2(), srOn, "切標記（" + mk0 + "→" + st.yoda_ta_marks + "）後撐壓不變");
+      delete st.yoda_ta_sr2; delete st.yoda_ta_marks;
+    }
     assert.ok(raw.includes("const pickSr = () => { setSrOn(!srOn); lsSet(SR2_KEY, srOn ? \"0\" : \"1\"); };"), "切換一律寫新 key");
     assert.deepStrictEqual(P.readSrCat(), ["swing", "test", "pattern", "switch"], "預設前四類、均線不勾");
     st.yoda_ta_srcat = '["ma","junk","swing"]'; assert.deepStrictEqual(P.readSrCat(), ["swing", "ma"], "只認五個 key、照固定順序");
