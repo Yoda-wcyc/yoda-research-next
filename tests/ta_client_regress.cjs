@@ -127,9 +127,11 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     .replace('"../../lib/ta-kstop"', JSON.stringify(path.join(ROOT, "lib", "ta-kstop.js").replace(/\\/g, "/")))
     .replace('"../../lib/ta-overlay"', JSON.stringify(path.join(ROOT, "lib", "ta-overlay.js").replace(/\\/g, "/")))
     .replace('"../../lib/ta-analyze"', JSON.stringify(path.join(ROOT, "lib", "ta-analyze.js").replace(/\\/g, "/")))
+    .replace('"../../lib/ta-smc"', JSON.stringify(path.join(ROOT, "lib", "ta-smc.js").replace(/\\/g, "/")))
+    .replace('"../../lib/ta-smc-scen"', JSON.stringify(path.join(ROOT, "lib", "ta-smc-scen.js").replace(/\\/g, "/")))
     .replace('"./WaveView"', JSON.stringify(path.join(ROOT, "app", "ta", "WaveView.jsx").replace(/\\/g, "/")))
     .replace('"./ShortView"', JSON.stringify(path.join(ROOT, "app", "ta", "ShortView.jsx").replace(/\\/g, "/")))
-    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readMarks, readPo, ScBtns, TbMenu, MnRow, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readCr, CritPanel, CritSum, crInfo, crStat, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, KeyKList, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readKk, readKs, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS, rfViews, SUB_H, ksInfo, kfInfo, ksNear, SrLevels, AnView, readSr2, readSrCat, anOf, chartLv, dataSrc };\n";
+    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readMarks, readPo, ScBtns, TbMenu, MnRow, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readCr, CritPanel, CritSum, crInfo, crStat, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, KeyKList, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readKk, readKs, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS, rfViews, SUB_H, ksInfo, kfInfo, ksNear, SrLevels, AnView, readSr2, readSrCat, anOf, chartLv, dataSrc, readSmcCat, SMC_CATS, SMC_NOTE, smcOf, smcScFmt, smcWord, smcLvRows, smcStateTxt, SmcView };\n";
   const Mod = require("module");
   const libSrc = transformSync(fs.readFileSync(path.join(ROOT, "lib", "ta-trade.js"), "utf8"), opts).code;
   const lib = new Mod(path.join(ROOT, "lib", "ta-trade.js")); lib.paths = Mod._nodeModulePaths(ROOT); lib._compile(libSrc, lib.id);
@@ -148,6 +150,10 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
   require.cache[ovLib.id] = ovLib; ovLib.loaded = true;
   const anLib = new Mod(path.join(ROOT, "lib", "ta-analyze.js")); anLib._compile(transformSync(fs.readFileSync(anLib.id, "utf8"), opts).code, anLib.id);   // 〔分析線圖〕（12-04；算法測試在 tests/ta_analyze.cjs）
   require.cache[anLib.id] = anLib; anLib.loaded = true;
+  for (const f of ["ta-smc.js", "ta-smc-scen.js"]) {   // 市場結構（SMC，12-04；算法測試在 tests/ta_smc.cjs）；ta-smc-scen 會 require ./ta-smc、./ta-scenario（上面已放進 cache）
+    const sm = new Mod(path.join(ROOT, "lib", f)); sm.filename = sm.id; sm.paths = Mod._nodeModulePaths(ROOT);
+    sm._compile(transformSync(fs.readFileSync(sm.id, "utf8"), opts).code, sm.id); require.cache[sm.id] = sm; sm.loaded = true;
+  }
   const wvMod = new Mod(path.join(ROOT, "app", "ta", "WaveView.jsx")); wvMod.filename = wvMod.id; wvMod.paths = Mod._nodeModulePaths(ROOT);   // 波浪分頁（11-24）
   wvMod._compile(transformSync(fs.readFileSync(wvMod.id, "utf8"), opts).code, wvMod.id); require.cache[wvMod.id] = wvMod; wvMod.loaded = true;
   const shLib = new Mod(path.join(ROOT, "lib", "ta-short.js")); shLib._compile(transformSync(fs.readFileSync(shLib.id, "utf8"), opts).code, shLib.id); require.cache[shLib.id] = shLib; shLib.loaded = true;   // 作空試算子分頁（11-26；測試在 tests/ta_short.cjs）
@@ -1438,10 +1444,10 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
     assert.ok(!raw.includes('hidden={view !== "chart"}') && raw.includes('<div className={"ta-pane" + (view !== "chart" && !fs ? " ta-sp" : "")} ref={paneRef}>'), "K 線那頁不再藏起來");
     assert.strictEqual((raw.match(/pickView\("chart"\)/g) || []).length, 0, "沒有任何地方強制切回 chart");
-    assert.strictEqual((raw.match(/onClick=\{\(\) => pickView\(view === "(\w+)" \? "chart" : "\1"\)\}/g) || []).length, 4, "分析線圖／指數位階／波浪／波段訊號再按一次＝回 ①②③");
+    assert.strictEqual((raw.match(/onClick=\{\(\) => pickView\(view === "(\w+)" \? "chart" : "\1"\)\}/g) || []).length, 5, "分析線圖／SMC／指數位階／波浪／波段訊號再按一次＝回 ①②③（12-04 加 SMC）");
     assert.ok(raw.includes('onClick={() => pickView(rsttOn ? "chart" : readRstt())} data-rstt="">強弱名單</button>') && raw.includes('pickView(view === "opt" ? "chart" : "opt"); }}>選擇權</button>'), "強弱名單、選擇權再按一次也回 ①②③（12-03 五顆面板鈕）");
     const pane = raw.slice(raw.indexOf('<div className={"ta-pane" + (view !== "chart" && !fs ? " ta-sp" : "")} ref={paneRef}>'), raw.indexOf('<div className="ta-foot">')).replace(/\r\n/g, "\n");   // autocrlf 簽出是 CRLF
-    assert.strictEqual((pane.match(/<div className="ta-bpane" ref=\{bpRef\} data-view=\{view\}>/g) || []).length, 6, "六個面板都在 K 線那頁裡（12-03 區間強弱＋趨勢樣板併成強弱名單；12-04 加分析線圖）");
+    assert.strictEqual((pane.match(/<div className="ta-bpane" ref=\{bpRef\} data-view=\{view\}>/g) || []).length, 7, "七個面板都在 K 線那頁裡（12-03 區間強弱＋趨勢樣板併成強弱名單；12-04 加分析線圖、SMC）");
     assert.ok(pane.indexOf('<div className="ta-one"') < pane.indexOf("</Boundary>\n            ) : null}") && pane.indexOf("</Boundary>\n            ) : null}") < pane.indexOf('className="ta-bpane"'), "面板在 {d ? ... : null} 之後（K 線區塊外，換商品／週期不重掛）");
     assert.ok(raw.includes('blk={view === "chart"}') && raw.includes("{blk ? <BlockTabs d={d} view={view} /> : null}"), "開面板時 ①②③ 讓位");
     assert.ok(!raw.slice(raw.indexOf("{/* 全螢幕中圖沒畫出來"), raw.indexOf('<div className={"ta-pane" + (view !== "chart" && !fs ? " ta-sp" : "")} ref={paneRef}>')).includes("view ==="), "右欄不再有整頁換掉的分頁");
@@ -1997,6 +2003,124 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.strictEqual(P.dataSrc({ symbol: {} }), "", "看不出來源就不寫");
     assert.strictEqual(P.dataSrc(null), "");
     assert.ok(raw.includes("const anSrc = useMemo(() => dataSrc(dv), [dv]);"), "來源跟著目前資料");
+  });
+  await t("〔SMC〕面板（12-04 Yoda「分析線圖跟 SMC 是分開的頁面」）：面板鈕在〔分析線圖〕旁、面板關＝圖上沒有 SMC；子項勾選在面板最上面（缺口區預設不勾）；〔圖層▾〕〔劇本〕沒有 SMC；面板五段由上到下；禁字與英文術語；6 倍平均波動上限；週K 與算不出的句子", async () => {
+    const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
+    // 面板鈕：緊接在〔分析線圖〕右邊，開關照其他面板（view，記在 yoda_ta_view）；〔立刻更新〕跟著 K 線重算
+    assert.ok(/data-an="">分析線圖<\/button>\s*<button type="button" aria-pressed=\{view === "smc"\}[^>]*\s*onClick=\{\(\) => pickView\(view === "smc" \? "chart" : "smc"\)\} data-smcbtn="">SMC<\/button>/.test(raw), "〔SMC〕在〔分析線圖〕旁");
+    const st = {}; globalThis.localStorage = { getItem: (k) => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: (k) => { delete st[k]; } };
+    st.yoda_ta_view = "smc"; assert.strictEqual(P.readView(), "smc", "面板開關記在 yoda_ta_view");
+    assert.deepStrictEqual(P.rfViews("smc"), ["chart"], "〔立刻更新〕跟著 K 線重算");
+    // 子項：沿用 yoda_ta_smccat，預設前五個、缺口區（FVG）不勾
+    assert.deepStrictEqual(P.SMC_CATS.map((x) => x[1]), ["高低點", "結構線", "掃流動性", "訂單塊（OB）", "溢價／折價區", "缺口區（FVG）"], "六個子項");
+    assert.deepStrictEqual(P.readSmcCat(), ["sw", "brk", "liq", "ob", "pd"], "沒存過＝前五個、缺口區不勾");
+    st.yoda_ta_smccat = '["fvg","junk","sw"]'; assert.deepStrictEqual(P.readSmcCat(), ["sw", "fvg"], "只認六個 key、照固定順序");
+    st.yoda_ta_smccat = "{bad"; assert.deepStrictEqual(P.readSmcCat(), ["sw", "brk", "liq", "ob", "pd"], "壞掉＝預設");
+    st.yoda_ta_smccat = "[]"; assert.deepStrictEqual(P.readSmcCat(), [], "全不勾照存");
+    delete globalThis.localStorage;
+    assert.ok(raw.includes('const SMCCAT_KEY = "yoda_ta_smccat";') && raw.includes("lsSet(SMCCAT_KEY, JSON.stringify(v))"), "勾選存 yoda_ta_smccat");
+    // 面板開著才算、才畫
+    assert.ok(raw.includes('const smcD = useMemo(() => (view === "smc" ? smcOf(dv) : null), [view, dv]);') && raw.includes("smc={smcX} sub={ov.sub}"), "面板開著才算，圖吃 smcX");
+    assert.ok(raw.includes('<SmcView d={dv} s={smcD} cats={smcCat} onCat={pickSmcCat} />'), "面板內容");
+    // 〔圖層▾〕沒有 SMC、圖層數字不算；〔劇本〕沒有〔型態｜SMC〕
+    const l0 = raw.indexOf("  const layers = ["), lay = raw.slice(l0, raw.indexOf("\n  ];", l0));
+    assert.ok(l0 > 0 && !/smc|SMC|市場結構/.test(lay), "〔圖層▾〕沒有 SMC 那列");
+    const m0 = raw.indexOf('<TbMenu k="lay"'), menu = raw.slice(m0, raw.indexOf("</TbMenu>", m0));
+    assert.ok(m0 > 0 && !/smc|SMC/.test(menu), "〔圖層▾〕選單裡沒有 SMC 子項");
+    for (const w of ["yoda_ta_scmethod", "SC_METHODS", "data-scm", '"yoda_ta_smc"', "readSmc()", "smcScenarios(fb"]) assert.ok(!raw.includes(w), "不再有「" + w + "」");
+    const tp = renderToString(React.createElement(P.ScTabs, { scr: { dir: 1, names: ["a", "b", "c"], list: [null, {}, null] }, k: 0, onPick: () => {} }));
+    assert.ok(!tp.includes("劇本方法") && !tp.includes("SMC") && tp.includes("可能性高→低"), "〔劇本〕只有型態：" + tp);
+    // 圖：實際算一次（加權指數日K 400 根，畫最後 200 根）
+    const FXS = JSON.parse(fs.readFileSync(path.join(ROOT, "tests", "fixtures", "ta_smc_parity.json"), "utf8")).cases;
+    const mkD = (c, cut = 0, tf = c.tf) => {
+      const bs = c.bars.slice(0, c.bars.length - cut), n = bs.length, col = (k) => bs.map((b) => b[k]);
+      return { tf, bars_completed: n, history: { n, t: col(0), o: col(1), h: col(2), l: col(3), c: col(4), v: col(5) }, symbol: { market: c.mkt, timezone: c.tz, code: c.name, yahoo: c.name },
+        chart: { bars: bs.slice(-120).map((b) => ({ t: b[0], o: b[1], h: b[2], l: b[3], c: b[4], v: b[5], final: true })), ma_sets: { short: [5, 10, 20] }, overlays: { sr: [], gaps: { cols: [], rows: [] }, islands: [] }, legend: [] }, signals: {} };
+    };
+    const tw = FXS.find((c) => c.name === "TWII_1d_n10"), d = mkD(tw), n = tw.bars.length;
+    const sd = P.smcOf(d);
+    assert.ok(sd && sd.ok && sd.ext === 10 && sd.bars.length === n, "smcOf 算得出來、日K 外部寬度 10");
+    const full = P.fullSeries(d), kc = (smc) => renderToString(React.createElement(P.KChart, { d, full, smas: [], a: n - 200, b: n, gaps: [], islands: [], rolls: [], smc })).replace(/<!-- -->/g, "");
+    const all = kc({ det: sd.det, cats: P.SMC_CATS.map((x) => x[0]), ext: sd.ext }), def = kc({ det: sd.det, cats: ["sw", "brk", "liq", "ob", "pd"], ext: sd.ext }), off = kc(null);
+    assert.ok(!off.includes("data-smc") && !off.includes("smc-t") && !off.includes('data-tip="smc"'), "面板關＝圖上完全沒有 SMC");
+    for (const k of ["pp", "pd", "ote", "ob"]) assert.ok(all.includes('data-smc="' + k + '"'), "畫出 " + k);
+    assert.ok(/data-smc="(choch|bos)"/.test(all) && /data-smc="(sweep-h|sweep-l)"/.test(all), "結構線、掃流動性");
+    assert.ok(all.includes('data-smc="fvg"') && !def.includes('data-smc="fvg"'), "缺口區只有勾了才畫（預設不勾）");
+    const kOnly = kc({ det: sd.det, cats: ["brk"], ext: sd.ext });
+    assert.ok(/data-smc="(choch|bos)"/.test(kOnly) && !kOnly.includes('data-smc="ob"') && !/>(高|低)[↑↓]</.test(kOnly), "只畫勾選的子項");
+    assert.ok(/class="smc-t[^"]*"[^>]*>結構(轉多|轉空|延續)/.test(all) && /class="smc-t[^"]*"[^>]*>(高|低)[↑↓]</.test(all), "結構線字、高低點標籤（中文）");
+    assert.strictEqual(kc({ det: sd.det, cats: [], ext: sd.ext }).match(/data-smc=/g), null, "全不勾＝圖上沒有 SMC");
+    // 圖上字不出框：SMC 字都在價格區內（左右、上下）
+    const smY = [...all.matchAll(/<text[^>]*class="smc-t[^"]*"[^>]*x="([\d.-]+)" y="([\d.-]+)"/g)];
+    assert.ok(smY.length > 5, "圖上有 SMC 字 " + smY.length);
+    for (const m of smY) assert.ok(+m[2] >= 16 && +m[2] <= 16 + 400 + 2, "SMC 字在價格區內 y=" + m[2]);
+    // 縱軸不被撐大：開不開 SMC，縱軸刻度一樣
+    const ax = (h) => (h.match(/class="ax"[^>]*>[^<]+</g) || []).join("|");
+    assert.ok(ax(off).length > 0 && ax(all) === ax(off), "SMC 開著縱軸不變");
+    // 英文術語：SMC 相關程式裡帶中文的字串（浮框、面板、圖上字）不准出現英文縮寫；子項勾選標籤例外（中文後括號附一次）
+    const ENG = /OTE|ICT|swing|CHoCH|BOS|EQH|EQL|ATR|\bOB\b|FVG|\bHH\b|\bHL\b|\bLH\b|\bLL\b|SMC/;
+    const k0 = raw.indexOf("// 市場結構（SMC，12-04；畫法照 demo"), k1 = raw.indexOf("// K 棒（收 ≥ 開＝紅）", k0), k2 = raw.indexOf("// 市場結構的線（SMC）"), k3 = raw.indexOf("// 選擇權價位（12-03）", k2);
+    const p0 = raw.indexOf("// 〔SMC〕面板（12-04 Yoda"), p1 = raw.indexOf("// 分析只用已收完的 K", p0);
+    assert.ok(k0 > 0 && k1 > k0 && k2 > 0 && k3 > k2 && p0 > 0 && p1 > p0, "找得到 SMC 程式段");
+    const lits = [raw.slice(k0, k1), raw.slice(k2, k3), raw.slice(p0, p1)].join("\n").split(/\r?\n/).filter((l) => !/^\s*\/\//.test(l) && !l.includes("const SMC_CATS") && !l.includes("const SMC_WORDS"))
+      .flatMap((l) => l.match(/"(?:[^"\\]|\\.)*"/g) || []).filter((x) => /[\u4e00-\u9fff]/.test(x));
+    for (const x of lits) assert.ok(!ENG.test(x), "帶中文的字串不准有英文術語：" + x);
+    for (const x of lits) for (const w of ["翻多", "翻空", "停損", "買進", "賣出", "建議", "機率"]) assert.ok(!x.includes(w) || x.includes("不是投資建議"), "不出現「" + w + "」：" + x);
+    // 劇本字的轉換
+    assert.strictEqual(P.smcWord("停損 26,000 離進場 26,500 有 6.2 倍的平均波動，太遠"), "失效價 26,000 離成立價 26,500 有 6.2 倍的平均波動，太遠");
+    assert.strictEqual(P.smcWord("結構延續，回測 HL"), "結構延續，回測較高的低點");
+    assert.strictEqual(P.smcWord("回到多方 OB 26,000～26,100 內收紅（收盤 > 開盤）"), "回到多方訂單塊 26,000～26,100 內收紅（收盤 > 開盤）");
+    assert.strictEqual(P.smcWord("收盤跌到 50% 平衡價之下（有進到 OTE 0.62～0.79）"), "收盤跌到 50% 平衡價之下（有進到 0.62～0.79 回檔區）");
+    assert.strictEqual(P.smcWord("上方沒有對面的流動性可當出場"), "上方沒有對面的流動性");
+    assert.strictEqual(P.smcWord("平均波動（ATR）算不出來"), "平均波動算不出來");
+    // 面板：五段由上到下、固定說明、結構狀態一句、註腳；多個樣本、多個切點跑一遍，劇本字掃禁字
+    const text = (h) => h.replace(/<[^>]+>/g, " ").replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/&amp;/g, "&");
+    const BAN = ["建議", "應該", "最佳", "推薦", "機率", "%的", "停利", "2R", "加碼", "出一半", "保本", "買進", "賣出", "停損", "翻多", "翻空"];
+    let nOk = 0, nNo = 0;
+    for (const c of FXS) for (const cut of [0, 40, 80, 120]) {
+      const dd = mkD(c, cut), s = P.smcOf(dd), h = renderToString(React.createElement(P.SmcView, { d: dd, s, cats: ["sw", "brk", "liq", "ob", "pd"], onCat: () => {} })).replace(/<!-- -->/g, ""), tag = c.name + "@-" + cut;
+      const at = (k) => h.indexOf(k);
+      assert.ok(at('class="ta-smccats"') >= 0 && at('class="ta-smccats"') < at('data-smc-sec="note"') && at('data-smc-sec="note"') < at('data-smc-sec="state"') && at('data-smc-sec="state"') < at('data-smc-sec="sc"')
+        && at('data-smc-sec="sc"') < at('data-smc-sec="lv"') && at('data-smc-sec="lv"') < at('data-smc-sec="foot"'), tag + " 勾選列→說明→結構→劇本→價位→註腳");
+      assert.strictEqual((h.match(/data-smccat=/g) || []).length, 6, tag + " 六個勾選");
+      const ckd = (h.match(/<input[^>]*>/g) || []).filter((x) => x.includes('checked=""')).map((x) => x.match(/data-smccat="(\w+)"/)[1]);
+      assert.deepStrictEqual(ckd, ["sw", "brk", "liq", "ob", "pd"], tag + " 缺口區不勾、其他照 cats");
+      assert.ok(h.includes(">" + P.SMC_NOTE + "<") && P.SMC_NOTE === "回測跟隨機比沒有比較好，只當成該注意的價位，不是訊號。", tag + " 固定說明");
+      assert.ok(/data-smc-sec="state">(日 K|4 小時 K) 結構：(最近一次是結構(轉多|轉空|延續)（[^）]*(站上|跌破)(受保護|外部)(高點|低點) [\d,.]+）|最近 \d+ 根還沒有外部突破)/.test(h), tag + " 結構狀態一句：" + (h.match(/data-smc-sec="state">[^<]*/) || [""])[0]);
+      assert.ok(/data-smc-sec="foot">週期：(日 K|4 小時 K)；資料到 [\d: -]+ 那根（只用已收完的 K）；這是依規則自動整理，不是投資建議。</.test(h), tag + " 註腳");
+      const tx = text(h), sc = text(h.slice(at('data-smc-sec="sc"'), at('data-smc-sec="lv"')));
+      for (const w of BAN) assert.ok(!sc.includes(w), tag + " 劇本不出現「" + w + "」：" + sc.slice(Math.max(0, sc.indexOf(w) - 40), sc.indexOf(w) + 20));
+      for (const w of ["翻多", "翻空", "停損", "買進", "賣出"]) assert.ok(!tx.includes(w), tag + " 面板不出現「" + w + "」");
+      assert.ok(!ENG.test(tx.replace("訂單塊（OB）", "").replace("缺口區（FVG）", "").replace(/>?SMC</g, "")), tag + " 面板沒有英文術語：" + (tx.match(ENG) || [])[0]);
+      nOk += (h.match(/成立條件：/g) || []).length; nNo += (sc.match(/：[^：]*(太遠|沒有|找不到|走完|失效|畫不出|未定)/g) || []).length;
+      assert.ok(/data-smc-lv="(ob|liq|pd)"/.test(h) || h.includes("目前沒有還沒失效的訂單塊"), tag + " 關鍵價位表");
+      for (const m of h.matchAll(/data-smc-lv="[^"]+"><td>[^<]*<\/td><td class="mono">([^<]+)</g)) assert.ok(/^[\d,.]+(～[\d,.]+)?$/.test(m[1]) && (!/\d{4}/.test(m[1].split("～")[0].split(".")[0]) || m[1].includes(",")), tag + " 價位千分位：" + m[1]);
+    }
+    assert.ok(nOk > 0 && nNo > 0, "樣本裡有算得出的劇本（" + nOk + "）也有算不出的原因（" + nNo + "）");
+    // 週K：不出劇本，寫一句
+    const wd = mkD(FXS.find((c) => c.name === "QQQ_1d_n8"), 0, "W"), ws = P.smcOf(wd);
+    assert.ok(ws && ws.ok && ws.ext === 8, "週K 外部寬度 8");
+    const wh = renderToString(React.createElement(P.SmcView, { d: wd, s: ws, cats: [], onCat: () => {} }));
+    assert.ok(wh.includes("週K 波段太少，不出劇本。") && !wh.includes("成立條件"), "週K 沒有劇本");
+    assert.deepStrictEqual(P.smcScFmt("W", []), { msg: "週K 波段太少，不出劇本。", dirs: [] });
+    // 算不出：六條都是距離太遠 → 一句；有別的原因 → 另一句；有一條算得出 → 不寫
+    const fk = (dir, nos, list = [null, null, null]) => ({ dir, names: ["甲", "乙", "丙"], list, nos });
+    const far = "離現價 27,000 有 6.5 倍的平均波動，太遠";
+    const f1 = P.smcScFmt("D", [fk(1, [far, far, far]), fk(-1, [far, far, far])]);
+    assert.strictEqual(f1.msg, "現價離最近的結構價位都超過 6 倍平均波動，這檔目前不列劇本。");
+    assert.ok(f1.dirs.length === 2 && f1.dirs[0].nm === "空轉多" && f1.dirs[1].nm === "多轉空" && f1.dirs[0].items[0].why === far, "各條原因照列");
+    assert.strictEqual(P.smcScFmt("4H", [fk(1, [far, "最近 160 根還沒有任何外部突破，結構方向未定", far]), fk(-1, [far, far, far])]).msg, "這檔目前算不出劇本，各條原因如下。");
+    const okIt = { steps: [{ name: "結構延續", cond: "收盤站上外部高點 100（方向不變）", sim: true }, { name: "HL", cond: "結構延續前最近的外部低點", sim: false, t: "2026-12-01" }],
+      plan: [{ kind: "entry", cond: "收盤站上回測那根的高點 99" }, { kind: "stop", cond: "進場後收盤跌破 HL 95" }, { kind: "ex1", cond: "最高價碰到上方流動性 110（外部高點）" }] };
+    const f3 = P.smcScFmt("D", [fk(1, [far, far, null], [null, null, okIt]), fk(-1, [far, far, far])]);
+    assert.strictEqual(f3.msg, "", "有一條算得出就不寫總句");
+    assert.deepStrictEqual(f3.dirs[0].items[2], { name: "丙", steps: ["結構延續：收盤站上外部高點 100（方向不變）", "較高的低點：結構延續前最近的外部低點（2026-12-01 已發生）"], when: "收盤站上回測那根的高點 99", fail: "成立後收盤跌破較高的低點 95", tgt: "最高價碰到上方流動性 110（外部高點）" });
+    // 距離上限：三個週期一律 6 倍平均波動
+    const scSrc = fs.readFileSync(path.join(ROOT, "lib", "ta-smc-scen.js"), "utf8");
+    assert.ok(scSrc.includes('const FARTF = { "1H": 6, "4H": 6, D: 6 }'), "距離上限 6 倍平均波動");
+    // 樣式：不加依螢幕寬度換版
+    const css = fs.readFileSync(path.join(ROOT, "app", "ta", "ta.css"), "utf8");
+    assert.ok(css.includes("svg.ta-k .smc-t{") && css.includes(".ta-smccats{") && css.includes(".ta-smcnote{") && !/@media[^{]*\{[^}]*smc/.test(css) && !css.includes(".ta-scm{"), "樣式");
   });
   console.log(fails ? "FAILED " + fails : "all passed");
   process.exit(fails ? 1 : 0);

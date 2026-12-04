@@ -577,3 +577,14 @@ html[data-theme="light"] .ta-tipbox.sr{border-left-color:#4b5563}
 .ta-an .an-star{color:#e0a800;margin-left:4px}
 .ta-an .an-c1,.ta-an .an-tw{white-space:nowrap} .ta-an .an-tw{display:inline-block;margin-left:4px}   /* 1280 寬類別欄窄：【多次測試區＋互換】只在＋前面折行，不把「互換】」「正在測」拆開 */
 .ta-an .an-foot{margin:6px 0 0;font-size:calc(12px*var(--scale))}
+/* 市場結構（SMC，12-04）：圖上字、浮框左邊色條、〔SMC〕面板（子項勾選列、固定說明、劇本兩個方向） */
+svg.ta-k .smc-t{font-size:11px;font-weight:700;paint-order:stroke;stroke:#0b0f15;stroke-width:3px;cursor:pointer}
+svg.ta-k .smc-t.sm{font-size:10.5px}
+svg.ta-k .smc-z,svg.ta-k .smc-hit{cursor:pointer}
+.ta-tipbox.smc-liq{border-left-color:#ffb547} .ta-tipbox.smc-pd{border-left-color:#2997ff} .ta-tipbox.smc-pp{border-left-color:#ff9f0a}
+.ta-tipbox.smc-fvg{border-left-color:#bf8cff} .ta-tipbox.smc-n{border-left-color:#9aa4b2}
+.ta-smcnote{margin:0 0 8px;padding:7px 10px;border:1px solid var(--border);border-radius:8px;color:var(--dim);font-size:calc(12.5px*var(--scale));line-height:1.65}
+.ta-smccats{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0 0 8px;font-size:calc(13px*var(--scale))}
+.ta-smccats label{display:inline-flex;align-items:center;gap:4px;cursor:pointer;white-space:nowrap}
+.ta-smc .smc-dir{margin:0 0 6px} .ta-smc h4{margin:6px 0 2px;font-size:calc(13px*var(--scale));font-weight:700}
+.ta-smc ol{margin:0;padding-left:1.4em} .ta-smc ol>li{margin:3px 0}
