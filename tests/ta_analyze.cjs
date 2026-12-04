@@ -452,5 +452,13 @@ t("類別欄補沒勾的類別（D-37）：只勾均線時，合併列寫「（�
   assert.ok(!/也是/.test(m.exports.catShort(s.l, ["ma"])), "圖上短名不補");
 });
 
+t("某一邊沒有推進段（一路單邊）時 renderAnalysis 不丟例外、那一邊不出力道證據句（12-04 第五輪驗證抓到）", () => {
+  const up = Array.from({ length: 200 }, (_, i) => { const c = 100 + i; return { t: 1700000000 + i * 86400, o: c - 0.5, h: c + 0.6, l: c - 0.9, c, v: 1000 }; });
+  const an = analyze(up, { tf: "D", k0: 199, ma: "sma", ma_n: [5, 10, 20] });
+  assert.ok(an.ok);
+  const empty = { ...an, force: { ...an.force, up: { ...an.force.up, legs: [] }, dn: { ...an.force.dn, legs: [] } } };
+  for (const x of [an, empty]) { const r = renderAnalysis(x, { cats: CAT_DEF }); assert.ok(r.ok); assert.ok(![...r.bull, ...r.bear].some((s) => /力道.*最近/.test(s))); }
+});
+
 console.log(fails ? "FAILED " + fails : "all passed");
 process.exit(fails ? 1 : 0);
