@@ -10,7 +10,7 @@ import { scenarios, deductionPoints } from "../../lib/ta-scenario";
 import { crit, dedAt, lookback, stateTxt, pathTxt, crText, crScen, lerpPts, crStart } from "../../lib/ta-critical";
 import { kstopSignals, kfallSignals, ksGroup } from "../../lib/ta-kstop";
 import { US_IDX, ttMkOf, isoDay, align, runStarts, barAt } from "../../lib/ta-overlay";
-import { analyze, pickLevels, renderAnalysis, catName, catShort, catOther, srcText, testWord, fmtRange, vrText, dt as anDt, CATS, CAT_DEF, CAT_KEYS } from "../../lib/ta-analyze";
+import { analyze, pickLevels, renderAnalysis, catName, catShort, catOther, srcText, testWord, fmtRange, vrText, dt as anDt, CATS, CAT_DEF, CAT_KEYS, capRows, mustRows } from "../../lib/ta-analyze";
 
 // 會員技術分析（獨立網站版·2026-11-08 Yoda 定）
 //
@@ -40,6 +40,7 @@ import { analyze, pickLevels, renderAnalysis, catName, catShort, catOther, srcTe
 //           圖上的線、面板的關鍵價位、圖下「支撐／壓力」表用同一份勾選。取代引擎 signals.sr_levels 那兩條撐壓線（引擎照算照傳，頁面不再畫）。
 //           12-04「全部做」：圖上每邊只畫 3 條（chartLv：最近 3 列、★ 不在就換掉第 3 條），面板、表照 6 列；yoda_ta_sr2 沒存過就沿用舊的標記／撐壓線開關（readSr2）；
 //           面板註腳加「資料：…」（dataSrc，照引擎實際抓的來源）。
+//           12-04 第四輪（D-30、D-35）：圖上 3 條也一定帶受阻判讀那兩列、★（有勾到類別時；chartLv 換掉最遠的非必帶列）；期交所即時價時註腳只寫「資料：期交所（圖上最後一根是即時價）」。
 //           退回：〔圖層▾〕勾掉「支撐壓力」＝圖上不畫；要回到引擎撐壓線＝revert 這次的 commit。
 //   止漲止跌（12-02 止漲；12-03 加止跌、改色）：工具列「止漲止跌」一顆（localStorage yoda_ta_kstop，預設關；只在日K，其他週期鈕變灰）；止漲九型只標高檔（K 上方，綠色系），
 //           止跌九型（止漲的價格翻轉鏡像）只標低檔（K 下方，紅色系）；確認寫字、等待中／被推翻只畫小點（lib/ta-kstop.js，跟 kstop.py／kfall.py 全歷史對帳 0 差異）；台股未定那根標「Yahoo 盤中值，尚未定案」（引擎 14:30 才定案）
@@ -2259,15 +2260,11 @@ function readMarks() { const v = lsGet(MARKS_KEY); return (v === null ? lsGet(SR
 const SR2_KEY = "yoda_ta_sr2", SRCAT_KEY = "yoda_ta_srcat";
 // 12-04：yoda_ta_sr2 從沒存過 → 沿用舊開關（readMarks：yoda_ta_marks "0"，或連它都沒存過時舊撐壓線鈕 yoda_ta_sr "0" ＝關）；自己切過就只看新 key
 function readSr2() { const v = lsGet(SR2_KEY); return v === null ? readMarks() : v !== "0"; }
-// 圖上每邊最多 3 條：離現價最近的 3 列，★ 不在裡面就換掉第 3 條（rows＝pickLevels 挑好的，面板與表照用全部）
+// 圖上每邊最多 3 條：離現價最近的 3 列，受阻判讀那兩列、★（must＝lib mustRows）不在裡面就換掉最遠的非必帶列（D-30；rows＝pickLevels 挑好的，面板與表照用全部）
 const CHART_SR_MAX = 3;
-function chartLv(rows) {
+function chartLv(rows, must = rows.filter((l) => l.star)) {
   const out = [];
-  for (const s of ["R", "S"]) {
-    const a = rows.filter((l) => l.side === s).sort((x, y) => x.dist - y.dist), top = a.slice(0, CHART_SR_MAX), st = a.find((l) => l.star);
-    if (st && !top.includes(st)) top[CHART_SR_MAX - 1] = st;
-    out.push(...top);
-  }
+  for (const s of ["R", "S"]) out.push(...capRows(rows.filter((l) => l.side === s).sort((x, y) => x.dist - y.dist), must, CHART_SR_MAX));
   return out.sort((x, y) => y.hi - x.hi || y.lo - x.lo);
 }
 // 〔分析線圖〕註腳的資料來源（照引擎 ta-engine/ta_engine.py run()）：台指期／費半期走期交所日資料（symbol.source＝TAIFEX），
@@ -2275,7 +2272,7 @@ function chartLv(rows) {
 function dataSrc(d) {
   const s = g(d, "symbol");
   if (!s || typeof s !== "object") return "";
-  if (s.source === "TAIFEX" || s.exchange === "TAIFEX") return "期交所" + (/即時價/.test(s.session || "") ? "，最後一根含期交所即時價" : "");
+  if (s.source === "TAIFEX" || s.exchange === "TAIFEX") return "期交所" + (/即時價/.test(s.session || "") ? "（圖上最後一根是即時價）" : "");   // D-35：有這句，註腳就不再寫「最後一根還沒收」
   return s.yahoo ? "Yahoo Finance" : "";
 }
 function readSrCat() { try { const a = JSON.parse(lsGet(SRCAT_KEY)); return Array.isArray(a) ? CAT_KEYS.filter((k) => a.includes(k)) : CAT_DEF.slice(); } catch (e) { return CAT_DEF.slice(); } }
@@ -3003,7 +3000,7 @@ export default function TaPage() {
   const an = useMemo(() => anOf(dv, applied), [dv, applied]);   // 〔分析線圖〕＋〔支撐壓力〕（12-04）
   const srRows = useMemo(() => pickLevels(an, srCat), [an, srCat]);
   const anSrc = useMemo(() => dataSrc(dv), [dv]);
-  const srX = useMemo(() => (srOn && an && an.ok ? { rows: chartLv(srRows), tf: an.tf, t: an.t, px: an.px, cats: srCat } : null), [srOn, an, srRows, srCat]);   // Boundary 重試鍵：資料、交易參數、均線組、訊號篩選任一換了就重試
+  const srX = useMemo(() => (srOn && an && an.ok ? { rows: chartLv(srRows, mustRows(an)), tf: an.tf, t: an.t, px: an.px, cats: srCat } : null), [srOn, an, srRows, srCat]);   // Boundary 重試鍵：資料、交易參數、均線組、訊號篩選任一換了就重試
   const actB = BUILTINS.find((x) => BI + x.name === active);
   const actS = actB || saved.find((x) => x.name === active);
   const rstatus = actS ? (actB ? "內建・" : "") + actS.name + (sameP(actS.p, applied) ? "" : "（未存的修改）") : sameP(applied, DEF_P) ? "預設（站方現行規則）" : "自訂（未存）";

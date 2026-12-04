@@ -1945,39 +1945,45 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(h.includes("── 現價 ") && h.includes("這是依規則自動整理，不是投資建議"), "現價一列＋註腳");
     const tb = renderToString(React.createElement(P.SrLevels, { an, rows: an.levels.slice(0, 3) })).replace(/<!-- -->/g, "");
     assert.ok(tb.includes(">類別<") && tb.includes(">出處<") && tb.includes("只列〔圖層▾〕勾選的類別"), "圖下表有類別、出處欄");
-    const hs = renderToString(React.createElement(P.AnView, { an, cats: ["swing"], src: "期交所，最後一根含期交所即時價" })).replace(/<!-- -->/g, "");
-    assert.ok(hs.includes("不是投資建議；資料：期交所，最後一根含期交所即時價"), "註腳最後寫資料來源");
+    // D-35：期交所即時價那根，註腳只寫一句「資料：期交所（圖上最後一根是即時價）」，不再同時寫「最後一根還沒收」；沒有即時價照舊
+    const anP = { ...an, partial: true };
+    const hs = renderToString(React.createElement(P.AnView, { an: anP, cats: ["swing"], src: P.dataSrc({ symbol: { source: "TAIFEX", session: "最後一根含即時價 10:21" } }) })).replace(/<!-- -->/g, "");
+    assert.ok(hs.includes("不是投資建議；資料：期交所（圖上最後一根是即時價）") && !hs.includes("最後一根還沒收"), "期交所即時價：註腳只一句 " + hs.slice(hs.indexOf('data-an="foot"'), hs.indexOf('data-an="foot"') + 300));
+    const hs0 = renderToString(React.createElement(P.AnView, { an: anP, cats: ["swing"], src: "期交所" })).replace(/<!-- -->/g, "");
+    assert.ok(hs0.includes("最後一根還沒收，沒算進來") && hs0.includes("不是投資建議；資料：期交所<"), "沒有即時價：照舊寫最後一根還沒收");
     assert.strictEqual(P.anOf(mkD({ n: 30 }), { ma: "sma", ma_n: [5, 10, 20] }).ok, false, "K 線太少不丟例外");
     const css = fs.readFileSync(path.join(ROOT, "app", "ta", "ta.css"), "utf8");
     assert.ok(css.includes(".ta-mnp label.ta-mnsub{padding-left:30px") && css.includes(".ta-an .an-grid{display:grid;grid-template-columns:1fr 1fr"), "類別縮排、面板兩欄");
     assert.ok(!/@media[^{]*\{[^}]*\.ta-an/.test(css), "不加依螢幕寬度換版的樣式");
   });
-  await t("〔支撐壓力〕圖上每邊最多 3 條（12-04 全部做）：圖上 ⊆ 表＝面板（每邊 ≤6）、圖上每邊 ≤3、★ 在表裡就一定畫；面板註腳的資料來源照引擎回的商品（期交所／期交所即時價／Yahoo Finance／看不出來不寫）", async () => {
+  await t("〔支撐壓力〕圖上每邊最多 3 條（12-04 全部做；第四輪 D-30）：圖上 ⊆ 表＝面板（每邊 ≤6）、圖上每邊 ≤3、受阻判讀那兩列和 ★ 有勾到類別就一定畫（換掉最遠的非必帶列）；面板註腳的資料來源照引擎回的商品（期交所／期交所即時價／Yahoo Finance／看不出來不寫）", async () => {
     const A = anLib.exports, FX = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "ta_analyze_bars.json"), "utf8")).cases;
     let nSwap = 0;
     for (const [c, x] of Object.entries(FX)) {
       const an = A.analyze(x.bars.map(([t, o, h, l, c2, v]) => ({ t, o, h, l, c: c2, v })), { tf: x.tf, k0: x.k0, ma: "sma", ma_n: [5, 10, 20], noVol: x.noVol, mkt: x.mkt });
       for (const cats of [A.CAT_DEF, A.CAT_KEYS, ["swing"], ["ma"], []]) {
-        const rows = A.pickLevels(an, cats), ch = P.chartLv(rows), pan = A.renderAnalysis(an, { cats }).levels.filter((y) => y.side !== "now").map((y) => y.l);
+        const rows = A.pickLevels(an, cats), must = A.mustRows(an), ch = P.chartLv(rows, must), pan = A.renderAnalysis(an, { cats }).levels.filter((y) => y.side !== "now").map((y) => y.l);
         assert.deepStrictEqual(pan, rows, c + " 面板關鍵價位＝圖下表（同一份 pickLevels）");
         assert.ok(ch.every((l) => rows.includes(l)), c + " 圖上 ⊆ 表");
         for (const s of ["R", "S"]) {
-          const rs = rows.filter((l) => l.side === s), cs = ch.filter((l) => l.side === s), st = rs.find((l) => l.star);
+          const rs = rows.filter((l) => l.side === s), cs = ch.filter((l) => l.side === s), ms = rs.filter((l) => must.includes(l)), byD = (p, q) => p.dist - q.dist;
           assert.ok(rs.length <= 6 && cs.length === Math.min(3, rs.length), c + " " + s + " 表 " + rs.length + "、圖 " + cs.length);
-          if (st) assert.ok(cs.includes(st), c + " " + s + " ★ 一定畫");
-          const near3 = rs.slice().sort((p, q) => p.dist - q.dist).slice(0, 3);
-          if (st && !near3.includes(st)) { nSwap++; assert.deepStrictEqual(cs.filter((l) => l !== st).sort((p, q) => p.dist - q.dist), near3.slice(0, 2), c + " ★ 換掉第 3 條"); }
-          else assert.deepStrictEqual(cs.slice().sort((p, q) => p.dist - q.dist), near3, c + " 最近 3 條");
+          assert.ok(ms.every((l) => cs.includes(l)), c + " " + s + " 受阻列、★ 一定畫");
+          const near3 = rs.slice().sort(byD).slice(0, 3);
+          if (ms.some((l) => !near3.includes(l))) nSwap++;
+          assert.deepStrictEqual(cs.filter((l) => !must.includes(l)).sort(byD), rs.filter((l) => !must.includes(l)).sort(byD).slice(0, cs.length - ms.length), c + " 其他是最近的非必帶列");
         }
         for (let k = 1; k < ch.length; k++) assert.ok(ch[k].hi <= ch[k - 1].hi, c + " 由上到下");
+        for (const l of must) if (l.cats.some((k) => cats.includes(k))) assert.ok(rows.includes(l) && ch.includes(l), c + " " + cats.join() + " 有勾到類別的受阻列／★ 表上、圖上都在");
       }
     }
     const fake = (side, dist, star) => ({ side, dist, star, lo: side === "R" ? 100 + dist : 100 - dist, hi: side === "R" ? 100 + dist : 100 - dist });
     const rs = [1, 2, 3, 4, 5].map((k) => fake("R", k, k === 5)), got = P.chartLv(rs);
     assert.deepStrictEqual(got.map((l) => l.dist), [5, 2, 1], "★ 在第 5 近 → 換掉第 3 條：" + got.map((l) => l.dist));
+    assert.deepStrictEqual(P.chartLv(rs, [rs[3], rs[4]]).map((l) => l.dist), [5, 4, 1], "受阻列（第 4 近）＋★（第 5 近）→ 換掉第 3、第 2 條");
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
-    assert.ok(raw.includes("{ rows: chartLv(srRows), tf: an.tf") && raw.includes("<SrLevels an={an} rows={srRows} cats={srCat} />"), "圖層吃 chartLv(srRows)、表吃 srRows");
-    assert.strictEqual(P.dataSrc({ symbol: { market: "fut", exchange: "TAIFEX", source: "TAIFEX", yahoo: "TXF1!", session: "含夜盤（夜盤算到隔天）；最後一根含即時價 10:21" } }), "期交所，最後一根含期交所即時價");
+    assert.ok(raw.includes("{ rows: chartLv(srRows, mustRows(an)), tf: an.tf") && raw.includes("<SrLevels an={an} rows={srRows} cats={srCat} />"), "圖層吃 chartLv(srRows, mustRows(an))、表吃 srRows");
+    assert.strictEqual(P.dataSrc({ symbol: { market: "fut", exchange: "TAIFEX", source: "TAIFEX", yahoo: "TXF1!", session: "含夜盤（夜盤算到隔天）；最後一根含即時價 10:21" } }), "期交所（圖上最後一根是即時價）");
     assert.strictEqual(P.dataSrc({ symbol: { market: "fut", exchange: "TAIFEX", source: "TAIFEX", yahoo: "TXF1!", session: "含夜盤（夜盤算到隔天）" } }), "期交所");
     assert.strictEqual(P.dataSrc({ symbol: { market: "fut", exchange: "CME", yahoo: "NQ=F" } }), "Yahoo Finance");
     assert.strictEqual(P.dataSrc({ symbol: { market: "tw", type: "INDEX", yahoo: "^TWII" } }), "Yahoo Finance");
