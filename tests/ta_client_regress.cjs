@@ -1951,6 +1951,13 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(hs.includes("不是投資建議；資料：期交所（圖上最後一根是即時價）") && !hs.includes("最後一根還沒收"), "期交所即時價：註腳只一句 " + hs.slice(hs.indexOf('data-an="foot"'), hs.indexOf('data-an="foot"') + 300));
     const hs0 = renderToString(React.createElement(P.AnView, { an: anP, cats: ["swing"], src: "期交所" })).replace(/<!-- -->/g, "");
     assert.ok(hs0.includes("最後一根還沒收，沒算進來") && hs0.includes("不是投資建議；資料：期交所<"), "沒有即時價：照舊寫最後一根還沒收");
+    // D-37：只勾均線時，面板關鍵價位和圖下表的類別欄都補「（也是 X・Y）」（NVDA 日K ★ 支撐＝均線＋測試區合併列）
+    { const x = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "ta_analyze_bars_t5.json"), "utf8")).cases.NVDA_D, A = anLib.exports;
+      const a5 = A.analyze(x.bars.map(([t, o, hh, l, c, v]) => ({ t, o, h: hh, l, c, v })), { tf: x.tf, k0: x.k0, ma: "sma", ma_n: [5, 10, 20], mkt: x.mkt });
+      const rows = A.pickLevels(a5, ["ma"]), mg = rows.filter((l) => l.cats.length > 1);
+      assert.ok(mg.length, "NVDA 日K 只勾均線有合併列");
+      const hv = renderToString(React.createElement(P.AnView, { an: a5, cats: ["ma"] })).replace(/<!-- -->/g, ""), tv = renderToString(React.createElement(P.SrLevels, { an: a5, rows, cats: ["ma"] })).replace(/<!-- -->/g, "");
+      for (const l of mg) { const w = A.alsoText(l, ["ma"]); assert.ok(w.startsWith("（也是 ") && hv.includes("】</span><span class=\"mut\">" + w + "</span>") && tv.includes(A.catName(l, false, ["ma"]) + w), "面板、表都寫 " + w); } }
     assert.strictEqual(P.anOf(mkD({ n: 30 }), { ma: "sma", ma_n: [5, 10, 20] }).ok, false, "K 線太少不丟例外");
     const css = fs.readFileSync(path.join(ROOT, "app", "ta", "ta.css"), "utf8");
     assert.ok(css.includes(".ta-mnp label.ta-mnsub{padding-left:30px") && css.includes(".ta-an .an-grid{display:grid;grid-template-columns:1fr 1fr"), "類別縮排、面板兩欄");

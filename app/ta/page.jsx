@@ -10,7 +10,7 @@ import { scenarios, deductionPoints } from "../../lib/ta-scenario";
 import { crit, dedAt, lookback, stateTxt, pathTxt, crText, crScen, lerpPts, crStart } from "../../lib/ta-critical";
 import { kstopSignals, kfallSignals, ksGroup } from "../../lib/ta-kstop";
 import { US_IDX, ttMkOf, isoDay, align, runStarts, barAt } from "../../lib/ta-overlay";
-import { analyze, pickLevels, renderAnalysis, catName, catShort, catOther, srcText, testWord, fmtRange, vrText, dt as anDt, CATS, CAT_DEF, CAT_KEYS, capRows, mustRows } from "../../lib/ta-analyze";
+import { analyze, pickLevels, renderAnalysis, catName, catShort, catOther, alsoText, srcText, testWord, fmtRange, vrText, dt as anDt, CATS, CAT_DEF, CAT_KEYS, capRows, mustRows } from "../../lib/ta-analyze";
 
 // 會員技術分析（獨立網站版·2026-11-08 Yoda 定）
 //
@@ -2012,7 +2012,7 @@ function SrLevels({ an, rows, cats }) {
   const cols = [
     { label: "種類", render: (x) => <b className={x.side === "R" ? "dn" : "up"}>{x.side === "R" ? "壓力" : "支撐"}</b>, sort: (x) => x.side },
     { label: "價位", num: true, render: (x) => <b>{rg(x)}</b>, sort: (x) => x.hi },
-    { label: "類別", cls: "wrap", render: (x) => catName(x, false, cats), sort: (x) => x.cats.length + (x.conf ? 1 : 0) },
+    { label: "類別", cls: "wrap", render: (x) => catName(x, false, cats) + alsoText(x, cats), sort: (x) => x.cats.length + (x.conf ? 1 : 0) },
     { label: "距現價", num: true, render: (x) => (x.dist ? fpct(x.side === "R" ? x.distPct : -x.distPct) : "0%"), sort: (x) => (x.side === "R" ? x.distPct : -x.distPct) },
     { label: "出處", cls: "wrap", render: (x) => srcText(x, an.tf, an.t, cats), sort: (x) => x.last },
     { label: "註", cls: "wrap warn", render: (x) => [x.star ? "★ 最關鍵" : "", x.conf ? "◆ 量價確認" : "", testWord(x)].filter(Boolean).join("、"), sort: (x) => (x.star ? 4 : 0) + (x.conf ? 2 : 0) + (x.testing ? 1 : 0) },
@@ -2052,7 +2052,7 @@ function AnView({ an, cats, src }) {
                 <tr key={i} className={x.side === "R" ? "res" : "sup"}>
                   <td><b className={x.side === "R" ? "dn" : "up"}>{x.side === "R" ? "壓" : "撐"}</b></td>
                   <td className="mono">{x.px}</td>
-                  <td>{x.cat.split("＋").map((c, j, A) => <span key={j} className="an-c1">{(j ? "＋" : "【") + c + (j === A.length - 1 ? "】" : "")}</span>)}{x.star ? <span className="an-star" title="最關鍵">★</span> : null}{x.tw ? <span className="mut an-tw">{x.tw}</span> : null}</td>
+                  <td>{x.cat.split("＋").map((c, j, A) => <span key={j} className="an-c1">{(j ? "＋" : "【") + c + (j === A.length - 1 ? "】" : "")}</span>)}{x.also ? <span className="mut">{x.also}</span> : null}{x.star ? <span className="an-star" title="最關鍵">★</span> : null}{x.tw ? <span className="mut an-tw">{x.tw}</span> : null}</td>
                   <td className="mut">{x.src}</td>
                 </tr>))}
             </tbody></table>

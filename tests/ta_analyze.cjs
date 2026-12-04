@@ -1,5 +1,6 @@
 // 〔分析線圖〕（lib/ta-analyze.js，Yoda 12-04）。跑法：node tests/ta_analyze.cjs（失敗 exit 1）
 //  固定樣本 tests/fixtures/ta_analyze_bars.json＝12-04 本機 /api/ta-live 抓的 5 檔（NQ1! 4H、^TWII 1H 無量、^TWII 日K、QQQ 週K、2330 日K），各留已收完的最後 400 根。
+//  D-36／D-37 另用 tests/fixtures/ta_analyze_bars_t5.json（NQ1! 日K、NVDA 日K，同格式、各 400 根）。
 //  數值：量比（日K 前 20 根、1H／4H 同時段＋退回）、ATR、MACD、KD 用測試裡另寫的迴圈逐值對；波段、推進段、支撐壓力、★、分數檢查規則本身（不變量）。
 //  文字：八段都在、無量模式那幾句、不出現操作字。跟 Python 參考實作的逐值比對在 scratchpad an/oracle（不進 repo；12-04 對帳 0 差異，規則見檔頭 [V1]～[K1]）。
 const fs = require("fs"), path = require("path"), assert = require("assert");
@@ -393,6 +394,62 @@ t("期交所即時價（D-35）：註腳只寫「資料：期交所（圖上最�
   const f1 = renderAnalysis(an, { cats: CAT_DEF, src: "期交所（圖上最後一根是即時價）" }).foot, f0 = renderAnalysis(an, { cats: CAT_DEF, src: "期交所" }).foot;
   assert.ok(!f1.includes("最後一根還沒收") && f1.endsWith("不是投資建議；資料：期交所（圖上最後一根是即時價）"), f1);
   assert.ok(f0.includes("最後一根還沒收，沒算進來") && f0.endsWith("資料：期交所"), f0);
+});
+
+// ── 12-04 Yoda 出門前「只改字、不動判定」D-36／D-37（fixture ta_analyze_bars_t5.json：NQ1! 日K、NVDA 日K）──
+const FX5 = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "ta_analyze_bars_t5.json"), "utf8")).cases;
+const AN5 = Object.fromEntries(Object.entries(FX5).map(([c, x]) => [c, analyze(x.bars.map(([t, o, h, l, c2, v]) => ({ t, o, h, l, c: c2, v })), { tf: x.tf, k0: x.k0, ma: "sma", ma_n: [5, 10, 20], noVol: x.noVol, mkt: x.mkt, partial: x.partial })]));
+const FW = { 遞增: 1, 轉強: 1, 遞減: -1, 轉弱: -1 }, UNIT = { fut: "點", idx: "點", tw: "元", us: "美元" };
+const isN = (x) => typeof x === "number" && x === x, numOf = (s) => Number(s.replace(/,/g, ""));
+
+t("偏多／偏空的力道證據句引三項（幅度、每根、量）各附前一段，而且至少一項的升降跟「遞增／遞減／轉強／轉弱」同向（D-36）", () => {
+  let n = 0;
+  for (const [c, an] of Object.entries({ ...AN, ...AN5 })) {
+    const fx = FX[c] || FX5[c], r = renderAnalysis(an, { cats: CAT_DEF }), u = UNIT[fx.mkt];
+    for (const s of r.bear.concat(r.bull)) {
+      const mm = s.match(/^(多方|空方)力道(遞增|遞減|轉強|轉弱)：最近一段(完整的)?(.*?) ?→ (偏多|偏空)$/);
+      if (!mm) continue;
+      n++;
+      const f = an.force[mm[1] === "多方" ? "up" : "dn"], g = f.legs[f.legs.length - 1], g0 = f.legs[f.legs.length - 2];
+      assert.strictEqual(!!mm[3], !!f.short, c + " 最近一段太短才寫「完整的」：" + s);
+      const items = [...mm[4].matchAll(/(幅度|每根|量) ([\d,.]+) (點|元|美元|倍)（前一段 ([\d,.]+)）/g)];
+      const want = ["幅度", "每根"].concat(fx.noVol || !isN(g.vrAvg) ? [] : ["量"]);
+      assert.deepStrictEqual(items.map((x) => x[1]), want, c + " 三項都在、各附前一段：" + s);
+      assert.strictEqual(items.map((x) => x[0]).join("、"), mm[4], c + " 沒有多餘的字：" + s);
+      for (const x of items) assert.strictEqual(x[3], x[1] === "量" ? "倍" : u, c + " 單位照商品：" + s);
+      assert.strictEqual(numOf(items[0][2]), numOf(fmtPx(g.pts, an.px)), c + " 幅度＝最近一段");
+      assert.strictEqual(numOf(items[1][4]), numOf(fmtPx(g0.pb, an.px)), c + " 每根的前一段＝前一段");
+      const w = FW[mm[2]] * (mm[1] === "多方" ? 1 : -1);
+      assert.strictEqual(mm[5], w > 0 ? "偏多" : "偏空", c + " 方向：" + s);
+      assert.ok(items.some((x) => Math.sign(numOf(x[2]) - numOf(x[4])) === FW[mm[2]]), c + " 至少一項跟力道字同向：" + s);
+    }
+  }
+  assert.ok(n >= 4, "樣本裡力道證據句只有 " + n + " 句");
+  const nq = renderAnalysis(AN5.NQ11_D, { cats: CAT_DEF });
+  assert.ok(nq.bull.includes("空方力道遞減：最近一段幅度 2,110 點（前一段 3,721）、每根 1,055 點（前一段 532）、量 1.14 倍（前一段 1.20）→ 偏多"), nq.bull.join("\n"));
+  const nv = renderAnalysis(AN5.NVDA_D, { cats: CAT_DEF });
+  assert.ok(nv.bear.some((s) => /^多方力道轉弱：最近一段幅度 [\d.]+ 美元（前一段 [\d.]+）、每根 [\d.]+ 美元（前一段 [\d.]+）、量 [\d.]+ 倍（前一段 [\d.]+）→ 偏空$/.test(s)), nv.bear.join("\n"));
+});
+
+t("類別欄補沒勾的類別（D-37）：只勾均線時，合併列寫「（也是 X・Y）」、純均線列不寫；全勾時都不寫；圖上短名不變", () => {
+  let merged = 0;
+  for (const [c, an] of Object.entries({ ...AN, ...AN5 })) {
+    for (const on of [["ma"], CAT_DEF, CAT_KEYS]) {
+      const r = renderAnalysis(an, { cats: on });
+      for (const x of r.levels) {
+        if (x.side === "now") continue;
+        const miss = x.l.cats.filter((k) => !on.includes(k));
+        const shown = x.l.cats.some((k) => on.includes(k));
+        if (!miss.length || !shown) { assert.strictEqual(x.also, "", c + " 沒有沒勾的類別就不補：" + x.px); continue; }
+        assert.strictEqual(x.also, "（也是 " + m.exports.catOther(x.l, on) + "）", c + " " + x.px);
+        if (on.length === 1) merged++;
+      }
+    }
+  }
+  assert.ok(merged >= 3, "只勾均線時的合併列只有 " + merged + " 列");
+  const r = renderAnalysis(AN5.NVDA_D, { cats: ["ma"] }), s = r.levels.find((x) => x.l && x.l.star && x.side === "S");
+  assert.ok(s && s.cat.startsWith("均線") && /^（也是 .*測試×\d/.test(s.also), "NVDA 日K 只勾均線：★ 支撐看得出還是測試區 " + JSON.stringify(s && [s.cat, s.also]));
+  assert.ok(!/也是/.test(m.exports.catShort(s.l, ["ma"])), "圖上短名不補");
 });
 
 console.log(fails ? "FAILED " + fails : "all passed");
