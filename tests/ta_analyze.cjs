@@ -144,7 +144,7 @@ t("文字：八段都在、價位千分位、現價一列在壓／撐中間、�
   const BAN = /買進|賣出|加碼|減碼|停損|停利|建議|應該|進場|出場|放空|做多|做空/;
   for (const [c, an] of Object.entries(AN)) {
     const r = renderAnalysis(an, { cats: CAT_DEF });
-    assert.ok(r.ok && /^大方向(偏多|偏空|中性)，短線(偏多|偏空|中性)；但是/.test(r.concl), c + " 結論：" + r.concl);
+    assert.ok(r.ok && /^大方向(偏多|偏空|中性)，短線(偏多|偏空|中性)(、(多方|空方)力道\S+)?；但是/.test(r.concl), c + " 結論：" + r.concl);
     assert.ok(r.force.up.startsWith("多方：") && r.force.dn.startsWith("空方：") && /多方力道.+；空方力道/.test(r.force.sum), c + " 力道");
     assert.ok(r.block.up.length && r.block.dn.length && r.pos.dist && r.pos.macd.startsWith("MACD") && r.pos.kd.startsWith("KD") && r.pos.sum, c + " 受阻／位階");
     assert.ok(r.bear.length + r.bull.length >= 2 && [...r.bear, ...r.bull].every((x) => /→ (偏多|偏空)/.test(x) || /，(偏多|偏空)$/.test(x)), c + " 偏多／偏空都寫成 價＋量 → 偏X");
@@ -152,7 +152,7 @@ t("文字：八段都在、價位千分位、現價一列在壓／撐中間、�
     const at = r.levels.findIndex((x) => x.side === "now");
     assert.ok(at >= 0 && r.levels.slice(0, at).every((x) => x.side === "R") && r.levels.slice(at + 1).every((x) => x.side === "S"), c + " 現價一列在中間");
     if (an.px >= 1000) assert.ok(r.levels.every((x) => /^[\d,～]+$/.test(x.px) && (!/\d{4}/.test(x.px.replace(/,/g, "")) || x.px.includes(","))), c + " 千分位：" + r.levels.map((x) => x.px));
-    assert.ok(r.foot.includes("資料到 " + an.t) && r.foot.endsWith("這是依規則自動整理，不是投資建議") && r.foot.includes("最後一根還沒收") === !!FX[c].partial, c + " 註腳：" + r.foot);
+    assert.ok(r.foot.includes("用到 " + an.t.slice(5, 10)) && r.foot.endsWith("這是依規則自動整理，不是投資建議") && r.foot.includes("最後一根還沒收") === !!FX[c].partial, c + " 註腳：" + r.foot);
     const all = JSON.stringify(r).replace("不是投資建議", "");
     assert.ok(!BAN.test(all), c + " 出現操作字：" + (all.match(BAN) || [])[0]);
   }
@@ -177,10 +177,70 @@ t("NQ1! 4H 對照組（12-04 範例同方向）：短線偏空、下方多次測
   const top = an.levels.find((l) => l.side === "R" && l.lo <= 27792.75 && l.hi >= 27792.75);
   assert.ok(top && top.cats.includes("swing"), "前高 27,793 有波段高點列");
   assert.ok(an.block.R.row === top && an.block.R.bias === -1, "多方受阻看 27,793 那列、偏空：" + an.block.R.cls);
-  assert.ok(r.block.up.includes("27,793") && r.block.up.includes("同時段比"), r.block.up);
+  assert.ok(r.block.up.includes("27,793") && r.block.up.includes("同時段"), r.block.up);
   assert.ok(r.concl.includes("但是價格正壓在") && r.concl.includes("支撐上"), r.concl);
   assert.strictEqual(fmtPx(27792.75, an.px), "27,793");
   assert.strictEqual(fmtPx(612.345, 612), "612.35");
+});
+
+t("受阻（12-04 審查）：每次攻擊只取一根、兩次攻擊至少隔 3 根；假突破／突破有效那根前一根收在另一邊；被吃掉的回檔深度都 >0；文字沒有 −0、—、NaN", () => {
+  let nB = 0;
+  for (const c of Object.keys(FX)) {
+    const all = bars(c);
+    for (let back = 0; back <= 150; back += 5) {
+      const B = all.slice(0, all.length - back), an = analyze(B, { tf: FX[c].tf, k0: Math.min(FX[c].k0, B.length - 1), ma: "sma", ma_n: [5, 10, 20], noVol: FX[c].noVol, mkt: FX[c].mkt });
+      if (!an.ok) continue;
+      for (const s of ["R", "S"]) {
+        const b = an.block[s]; if (!b) continue;
+        nB++;
+        b.tch.forEach((i, j) => j && assert.ok(i - b.tch[j - 1] >= 3, c + " 攻擊間隔 " + b.tch));
+        if (b.cls === "fake" || b.cls === "break") {
+          const i = b.at.i, up = b.cls === "fake" ? s === "R" : s === "R";
+          assert.ok(up ? B[i - 1].c <= b.hi && B[i].c > b.hi : B[i - 1].c >= b.lo && B[i].c < b.lo, c + " " + b.cls + " 要是穿過那根");
+        }
+        if (b.cls === "eaten") assert.ok(b.deps.every((x) => x > 0), c + " 回檔深度 " + b.deps);
+      }
+      const r = renderAnalysis(an, { cats: CAT_DEF }), txt = JSON.stringify({ ...r, levels: r.levels.map(({ l, ...x }) => x) });
+      assert.ok(!/-0(?![.\d])|NaN|undefined|Infinity|量 — 倍/.test(txt), c + " 文字：" + (txt.match(/.{0,30}(-0(?![.\d])|NaN|undefined|Infinity|量 — 倍).{0,20}/) || [])[0]);
+      const z = r.next[2] && r.next[2][0].match(/在 ([\d,.]+)～([\d,.]+) 之間/);
+      if (z) assert.ok(Number(z[1].replace(/,/g, "")) < Number(z[2].replace(/,/g, "")), c + " 橫盤區間上下顛倒：" + r.next[2][0]);
+    }
+  }
+  assert.ok(nB > 100);
+});
+
+t("輸入防呆：OHLC 是 null 的 K 會被拿掉（不會出現價格 0 的波段點）；價格完全不動 → ok false 不丟例外", () => {
+  const B = bars("2330_D").map((x) => ({ ...x })), k = 300;
+  B[k] = { t: B[k].t, o: null, h: null, l: null, c: null, v: null };
+  const an = analyze(B, { tf: "D", k0: FX["2330_D"].k0, mkt: "tw" });
+  assert.ok(an.ok && an.n === 399 && an.zz.piv.every((p) => p.p > 0) && an.levels.every((l) => l.lo > 0));
+  const flat = Array.from({ length: 200 }, (_, i) => ({ t: "2026-01-01 " + i, o: 100, h: 100, l: 100, c: 100, v: 10 }));
+  const f = analyze(flat, { tf: "D" });
+  assert.strictEqual(f.ok, false);
+  assert.strictEqual(renderAnalysis(f).ok, false);
+});
+
+t("類別勾選也管圖上短名與出處：只勾波段高低點時，標籤寫高低點、出處只寫高低點；沒勾的類別在 catOther", () => {
+  const an = AN.NQ11_4H, on = ["swing"], m2 = m.exports;
+  const rows = pickLevels(an, on);
+  assert.ok(rows.length > 0);
+  for (const l of rows) {
+    assert.strictEqual(m2.catShort(l, on), "高低點");
+    assert.ok(!/測試|雙底|雙頂|互換/.test(m2.catName(l, false, on)), m2.catName(l, false, on));
+    assert.ok(!/測過/.test(m2.srcText(l, an.tf, an.t, on)), m2.srcText(l, an.tf, an.t, on));
+    if (l.cats.includes("test")) assert.ok(m2.catOther(l, on).includes("測試×"));
+  }
+  const r = renderAnalysis(an, { cats: on });
+  assert.ok(r.levels.filter((x) => x.side !== "now").every((x) => !/測試/.test(x.cat)));
+});
+
+t("沒量（^TWII 1H）不寫「重新放量」；力道×位階有一句、合起來那句講出是哪幾項", () => {
+  const r = renderAnalysis(AN.IDX_TWII_1H, { cats: CAT_DEF });
+  assert.ok(!/放量/.test(JSON.stringify(r)), r.force.sum);
+  for (const an of Object.values(AN)) {
+    const x = renderAnalysis(an, { cats: CAT_DEF });
+    assert.ok(x.pos.pf.startsWith("力道×位階：") && !/先看哪一項先改變/.test(x.pos.sum), x.pos.sum);
+  }
 });
 
 console.log(fails ? "FAILED " + fails : "all passed");
