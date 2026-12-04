@@ -2107,8 +2107,9 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     // 面板：五段由上到下、固定說明、結構狀態一句、註腳；多個樣本、多個切點跑一遍，劇本字掃禁字
     const text = (h) => h.replace(/<[^>]+>/g, " ").replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/&amp;/g, "&");
     const BAN = ["建議", "應該", "最佳", "推薦", "機率", "%的", "停利", "2R", "加碼", "出一半", "保本", "買進", "賣出", "停損", "翻多", "翻空"];
-    let nOk = 0, nNo = 0;
-    for (const c of FXS) for (const cut of [0, 40, 80, 120]) {
+    let nOk = 0, nNo = 0, nYet = 0, nAsm = 0, nHid = 0;
+    const atr14 = require.cache[path.join(ROOT, "lib", "ta-smc.js")].exports.atr14, num = (x) => +String(x).replace(/,/g, "");
+    for (const c of FXS) for (const cut of [0, 20, 40, 60, 80, 120]) {
       const dd = mkD(c, cut), s = P.smcOf(dd), h = renderToString(React.createElement(P.SmcView, { d: dd, s, cats: ["sw", "brk", "liq", "ob", "pd"], onCat: () => {} })).replace(/<!-- -->/g, ""), tag = c.name + "@-" + cut;
       const at = (k) => h.indexOf(k);
       assert.ok(at('class="ta-smccats"') >= 0 && at('class="ta-smccats"') < at('data-smc-sec="note"') && at('data-smc-sec="note"') < at('data-smc-sec="state"') && at('data-smc-sec="state"') < at('data-smc-sec="sc"')
@@ -2120,16 +2121,46 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
       assert.ok(/data-smc-sec="state">(日 K|4 小時 K) 結構：(最近一次是結構(轉多|轉空|延續)（[^）]*(站上|跌破)(受保護|外部)(高點|低點) [\d,.]+）|最近 \d+ 根還沒有外部突破)/.test(h), tag + " 結構狀態一句：" + (h.match(/data-smc-sec="state">[^<]*/) || [""])[0]);
       assert.ok(/data-smc-sec="foot">週期：(日 K|4 小時 K)；資料到 [\d: -]+ 那根（只用已收完的 K）；這是依規則自動整理，不是投資建議。</.test(h), tag + " 註腳");
       const tx = text(h), sc = text(h.slice(at('data-smc-sec="sc"'), at('data-smc-sec="lv"')));
-      assert.ok(!sc.includes("示意"), tag + " 劇本不提示意：" + sc.slice(Math.max(0, sc.indexOf("示意") - 40), sc.indexOf("示意") + 20));
+      // 主對話 12-04 S2-1：還沒發生的步驟只寫條件（不寫示意 K 的實體倍數／佔全長／量比），名稱後標「（還沒發生）」；只靠示意段算得出的價位一律「假設 …（示意）」
+      const lis = [...h.slice(at('data-smc-sec="sc"'), at('data-smc-sec="lv"')).matchAll(/<li>([^<]*)<\/li>/g)].map((m) => text(m[1]));
+      for (const li of lis.filter((x) => x.includes("（還沒發生）"))) { nYet++; assert.ok(!/實體|佔全長|無量|量 [\d.]+ 倍|量比|倍平均波動|回檔區/.test(li), tag + " 還沒發生的步驟不寫示意 K 的統計：" + li); }
+      for (const li of lis.filter((x) => /^[^：]*（已發生，/.test(x))) assert.ok(!li.includes("（還沒發生）") && !li.includes("示意"), tag + " 已發生的步驟寫實際：" + li);
+      assert.strictEqual((sc.match(/示意/g) || []).length, (sc.match(/；假設[^；]*（示意）/g) || []).length, tag + " 劇本的「示意」都寫在「；假設 …（示意）」裡：" + sc.slice(Math.max(0, sc.indexOf("示意") - 60), sc.indexOf("示意") + 10));
+      nAsm += (sc.match(/；假設[^；]*（示意）/g) || []).length;
       assert.ok(!/\d{4}-\d\d-\d\d \d\d:/.test(sc), tag + " 日內時間不寫年");
       for (const w of BAN) assert.ok(!sc.includes(w), tag + " 劇本不出現「" + w + "」：" + sc.slice(Math.max(0, sc.indexOf(w) - 40), sc.indexOf(w) + 20));
       for (const w of ["翻多", "翻空", "停損", "買進", "賣出"]) assert.ok(!tx.includes(w), tag + " 面板不出現「" + w + "」");
       assert.ok(!ENG.test(tx.replace("訂單塊（OB）", "").replace("缺口區（FVG）", "").replace(/>?SMC</g, "")), tag + " 面板沒有英文術語：" + (tx.match(ENG) || [])[0]);
       nOk += (h.match(/成立條件：/g) || []).length; nNo += (sc.match(/：[^：]*(太遠|沒有|找不到|走完|失效|畫不出|未定)/g) || []).length;
-      assert.ok(/data-smc-lv="(ob|liq|pd)"/.test(h) || h.includes("目前沒有還沒失效的訂單塊"), tag + " 關鍵價位表");
+      assert.ok(/data-smc-lv="(ob|liq|pd)"/.test(h) || h.includes("目前沒有還沒失效的訂單塊") || h.includes("離現價 6 倍平均波動以內沒有關鍵價位"), tag + " 關鍵價位表");
+      // 主對話 12-04 S2-3：小表只列離現價 6 倍平均波動以內（跟劇本同一把尺：最後 320 根的平均波動）；有省略才寫那句
+      const wb = s.bars.slice(-320), A = atr14(wb.map((b) => b.h), wb.map((b) => b.l), wb.map((b) => b.c)).pop(), c0 = s.bars[s.bars.length - 1].c;
+      for (const m of h.matchAll(/data-smc-lv="[^"]+"><td>[^<]*<\/td><td class="mono">([^<]+)</g)) { const [lo, hi = lo] = m[1].split("～").map(num);
+        assert.ok((c0 >= lo && c0 <= hi ? 0 : Math.min(Math.abs(c0 - lo), Math.abs(c0 - hi))) <= 6 * A + 1e-9, tag + " 小表價位離現價在 6 倍平均波動內：" + m[1] + "（現價 " + c0 + "，平均波動 " + A + "）"); }
+      const all0 = s.det.obs.length + Math.min(3, s.det.liquidity.sweeps.length) + (s.det.pd ? 1 : 0), shown = (h.match(/data-smc-lv=/g) || []).length;
+      assert.strictEqual(h.includes(">離現價超過 6 倍平均波動的不列<"), shown < all0, tag + " 有省略（" + shown + "/" + all0 + "）才寫那句");
+      if (shown < all0) nHid++;
+      // 分界那列寫明是哪一段推進（起訖日期），跟劇本裡的 50% 平衡價分得開
+      const pdr = h.match(/data-smc-lv="pd"><td>[^<]*<\/td><td class="mono">[^<]+<\/td><td class="mut">([^<]+)</);
+      if (pdr) assert.ok(/^(\d{4}-\d\d-\d\d|\d\d-\d\d \d\d:\d\d)～(\d{4}-\d\d-\d\d|\d\d-\d\d \d\d:\d\d) 那段推進（[\d,.]+～[\d,.]+）的一半；現價 [\d,.]+ 在(溢價區|折價區)|剛好在一半/.test(pdr[1]), tag + " 分界列出處有推進起訖：" + pdr[1]);
       for (const m of h.matchAll(/data-smc-lv="[^"]+"><td>[^<]*<\/td><td class="mono">([^<]+)</g)) assert.ok(/^[\d,.]+(～[\d,.]+)?$/.test(m[1]) && (!/\d{4}/.test(m[1].split("～")[0].split(".")[0]) || m[1].includes(",")), tag + " 價位千分位：" + m[1]);
     }
     assert.ok(nOk > 0 && nNo > 0, "樣本裡有算得出的劇本（" + nOk + "）也有算不出的原因（" + nNo + "）");
+    assert.ok(nYet > 5 && nAsm > 3 && nHid > 3, "樣本裡有還沒發生的步驟（" + nYet + "）、示意價位（" + nAsm + "）、小表有省略（" + nHid + "）");
+    // 台積電日K（12-03）：50% 平衡價要靠示意段才算得出＝寫假設；小表的分界是另一段實際推進
+    { const c = FXS.find((x) => x.name === "2330_1d_n10"), dd = mkD(c), s = P.smcOf(dd), h = text(renderToString(React.createElement(P.SmcView, { d: dd, s, cats: [], onCat: () => {} })).replace(/<!-- -->/g, ""));
+      assert.ok(h.includes("成立條件：收盤站回 50% 平衡價以上；假設推進到 2,780，一半約 2,375（示意）"), "2330 示意平衡價寫假設");
+      assert.ok(h.includes("進折價區（還沒發生）：收盤跌到 50% 平衡價之下 ") && h.includes("推進起點（已發生，2026-11-20）"), "2330 還沒發生／已發生");
+      assert.ok(/溢價／折價分界 +2,280 +2026-10-06～2026-11-20 那段推進（1,970～2,590）的一半/.test(h), "2330 分界列寫明推進起訖：" + h.slice(h.indexOf("溢價／折價分界"), h.indexOf("溢價／折價分界") + 80)); }
+    // 還沒發生的步驟：示意 K 的統計拿掉、只留條件（假資料沒給 K 線＝不判價位示意）
+    const yet = P.smcScFmt("1H", [{ dir: 1, names: ["甲"], nos: [null], list: [{ id: "sweep_ob", steps: [
+      { name: "掃低點", sim: true, p: 100, cond: "最低價刺破外部低點 100 後收回（刺破 0.38 倍平均波動，等低）" },
+      { name: "結構轉多", sim: true, p: 120, cond: "收盤站上受保護的高點 120，有力的突破（實體 1.33 倍平均波動、佔全長 86%，無量）" },
+      { name: "多方 OB", sim: true, p: 112, cond: "有力的突破那根之前最後一根收黑 K 的區間 108～112" }],
+      plan: [{ kind: "entry", cond: "回到多方 OB 108～112 內收紅（收盤 > 開盤）" }, { kind: "stop", cond: "進場後收盤跌破被掃的低點 100" }, { kind: "ex1", cond: "最高價碰到上方流動性 140（這段推進的最高點）" }],
+      lv: [{ name: "對面的流動性", p: 140, why: "這段推進的最高點（2026-12-05 10:00，示意）" }] }] }]).dirs[0].items[0];
+    assert.deepStrictEqual(yet, { name: "甲", steps: ["掃低點（還沒發生）：最低價刺破外部低點 100 後收回（等低）", "結構轉多（還沒發生）：收盤站上受保護的高點 120，有力的突破", "多方訂單塊（還沒發生）：有力的突破那根之前最後一根收黑 K 的區間"],
+      when: "回到多方訂單塊內收紅（收盤 > 開盤）；假設訂單塊在 108～112（示意）", fail: "成立後收盤跌破被掃的低點 100", tgt: "最高價碰到上方流動性（這段推進的最高點）；假設推進到 140（示意）" });
     // 週K：不出劇本，寫一句
     const wd = mkD(FXS.find((c) => c.name === "QQQ_1d_n8"), 0, "W"), ws = P.smcOf(wd);
     assert.ok(ws && ws.ok && ws.ext === 8, "週K 外部寬度 8");
@@ -2151,7 +2182,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
       plan: [{ kind: "entry", cond: "收盤站上回測那根的高點 99" }, { kind: "stop", cond: "進場後收盤跌破 HL 95" }, { kind: "ex1", cond: "最高價碰到上方流動性 110（外部高點）" }] };
     const f3 = P.smcScFmt("D", [fk(1, [far, far, null], [null, null, okIt]), fk(-1, [far, far, far])]);
     assert.strictEqual(f3.msg, "", "有一條算得出就不寫總句");
-    assert.deepStrictEqual(f3.dirs[0].items[2], { name: "丙", steps: ["結構延續：收盤站上外部高點 100（方向不變）", "較高的低點（已發生，2026-12-01）：結構延續前最近的外部低點"], when: "收盤站上回測那根的高點 99", fail: "成立後收盤跌破較高的低點 95", tgt: "最高價碰到上方流動性 110（外部高點）" });
+    assert.deepStrictEqual(f3.dirs[0].items[2], { name: "丙", steps: ["結構延續（還沒發生）：收盤站上外部高點 100（方向不變）", "較高的低點（已發生，2026-12-01）：結構延續前最近的外部低點"], when: "收盤站上回測那根的高點 99", fail: "成立後收盤跌破較高的低點 95", tgt: "最高價碰到上方流動性 110（外部高點）" });
     // 距離上限：三個週期一律 6 倍平均波動
     const scSrc = fs.readFileSync(path.join(ROOT, "lib", "ta-smc-scen.js"), "utf8");
     assert.ok(scSrc.includes('const FARTF = { "1H": 6, "4H": 6, D: 6 }'), "距離上限 6 倍平均波動");

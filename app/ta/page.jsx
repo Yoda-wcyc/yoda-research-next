@@ -11,8 +11,8 @@ import { crit, dedAt, lookback, stateTxt, pathTxt, crText, crScen, lerpPts, crSt
 import { kstopSignals, kfallSignals, ksGroup } from "../../lib/ta-kstop";
 import { US_IDX, ttMkOf, isoDay, align, runStarts, barAt } from "../../lib/ta-overlay";
 import { analyze, pickLevels, renderAnalysis, catName, catShort, catOther, alsoText, srcText, testWord, fmtRange, vrText, dt as anDt, CATS, CAT_DEF, CAT_KEYS, capRows, mustRows } from "../../lib/ta-analyze";
-import { smc as smcDetect, SMC_EXT } from "../../lib/ta-smc";
-import { smcScenarios } from "../../lib/ta-smc-scen";
+import { smc as smcDetect, SMC_EXT, atr14 } from "../../lib/ta-smc";
+import { smcScenarios, WIN as SMC_WIN } from "../../lib/ta-smc-scen";
 
 // 會員技術分析（獨立網站版·2026-11-08 Yoda 定）
 //
@@ -46,7 +46,7 @@ import { smcScenarios } from "../../lib/ta-smc-scen";
 //           退回：〔圖層▾〕勾掉「支撐壓力」＝圖上不畫；要回到引擎撐壓線＝revert 這次的 commit。
 //   止漲止跌（12-02 止漲；12-03 加止跌、改色）：工具列「止漲止跌」一顆（localStorage yoda_ta_kstop，預設關；只在日K，其他週期鈕變灰）；止漲九型只標高檔（K 上方，綠色系），
 //           止跌九型（止漲的價格翻轉鏡像）只標低檔（K 下方，紅色系）；確認寫字、等待中／被推翻只畫小點（lib/ta-kstop.js，跟 kstop.py／kfall.py 全歷史對帳 0 差異）；台股未定那根標「Yahoo 盤中值，尚未定案」（引擎 14:30 才定案）
-//   市場結構（SMC，12-04 Yoda「分析線圖跟 SMC 是分開的頁面」；demo ta_SMC市場結構_demo.html 移植）：面板列〔SMC〕一顆（跟〔分析線圖〕並排，view＝"smc"，記在 yoda_ta_view）；
+//   市場結構（SMC，12-04 Yoda「分析線圖跟 SMC 是分開的頁面」；demo ta_SMC市場結構_demo.html 移植）：面板列〔SMC〕一顆（跟〔分析線圖〕並排、各自一顆鈕、一次開一個，view＝"smc"，記在 yoda_ta_view）；
 //           面板開著才算、才畫：面板關＝圖上完全沒有 SMC。子項勾選在面板最上面一列（yoda_ta_smccat，預設前五個、缺口區（FVG）不勾）；不放〔圖層▾〕、不算進圖層數字，〔劇本〕只有型態。
 //           偵測＝lib/ta-smc.js（跟 Python 參考實作對帳 0 差異；外部波段寬度照週期：日K／4H 10、1H 12、週K 8），只用已收完的 K；面板劇本＝lib/ta-smc-scen.js 空轉多／多轉空各三條（距離上限 6 倍平均波動），
 //           只出文字、不畫示意 K；週K 不出劇本。FVG 只畫價位，不進任何條件（tests/ta_smc.cjs 守著）。用詞：結構轉多／轉空／延續，不寫英文術語（tests/ta_client_regress.cjs〔SMC〕那段守著）。
@@ -2446,30 +2446,67 @@ const SMC_WORDS = [
   [/ ?OB(?= \d)/g, "訂單塊"], [/ ?OB ?/g, "訂單塊"], [/ ?HL(?= \d)/g, "較高的低點"], [/ ?HL ?/g, "較高的低點"], [/ ?LH(?= \d)/g, "較低的高點"], [/ ?LH ?/g, "較低的高點"],
   [/可當出場/g, ""], [/出場前/g, "碰到對面的流動性前"], [/離進場/g, "離成立價"], [/進場價/g, "成立價"], [/出場價/g, "對面的流動性"], [/進場/g, "成立"], [/出場/g, "對面的流動性"], [/停損/g, "失效價"]];
 const smcWord = (s) => SMC_WORDS.reduce((z, [re, to]) => z.replace(re, to), String(s == null ? "" : s));
+// 劇本裡還沒發生的步驟只寫條件、不寫示意 K 自己的統計；只能靠示意段算出的價位寫「假設 …（示意）」（主對話 12-04 S2-1）
+//   bars＝實際 K（劇本庫取最後 SMC_WIN 根，步驟的 k ≥ 根數＝示意段）；沒給 bars（測試假資料）＝只照 s.sim 換字，價位不判示意
+const smcFp = (x) => Number(x).toLocaleString("en-US", { maximumFractionDigits: 4 });   // 跟劇本庫印價位同一個格式
+function smcItem(x, r, tf, bars) {
+  const st = x.steps || [], si = ["sweep_ob", "discount", "cont"].indexOf(x.id), dir = r && r.dir === -1 ? -1 : 1, tick = (r && r.tick) || 0;
+  const src = bars ? bars.slice(-SMC_WIN) : null, NA = src ? src.length : Infinity, sims = x.sim || [];
+  const pl = (k) => x.plan.find((p) => p.kind === k) || {};
+  const near = (a, b) => Math.abs(+a - b) <= tick / 2 + 1e-9;
+  // 價位只對得到示意 K 的高低點、對不到實際 K 的高低點＝示意段才長出來的
+  const simPx = (p) => !!src && p != null && sims.some((b) => near(b.h, p) || near(b.l, p)) && !src.some((b) => near(b.h, p) || near(b.l, p));
+  const asm = (c, re, tail) => { const m = String(c).match(re); return m ? String(c).replace(re, "") + "；" + tail(m) + "（示意）" : c; };
+  const step = (s) => {
+    if (!s.sim) return smcWord(s.name) + "（已發生，" + smcT(s.t, tf) + "）：" + smcWord(s.cond);
+    let c = String(s.cond).replace(/（刺破 [^，）]*倍平均波動(?:，(等低|等高))?）/, (m, q) => (q ? "（" + q + "）" : ""))
+      .replace(/，有力的突破（[^）]*）/, "，有力的突破").replace(/（(?:有進到 OTE 0\.62～0\.79|回得比 OTE 0\.79 還深|沒進到 OTE)）/, "")
+      .replace(/的區間 [\d,.]+～[\d,.]+$/, "的區間");
+    if (simPx(s.p) && c.includes(" " + smcFp(s.p))) c = c.replace(" " + smcFp(s.p), "") + "；假設這個價位在 " + smcFp(s.p) + "（示意）";
+    return smcWord(s.name) + "（還沒發生）：" + smcWord(c);
+  };
+  let when = pl("entry").cond, fail = pl("stop").cond, tgt = pl("ex1").cond;
+  if (si === 0 && st[2] && st[2].sim) when = asm(when, / ([\d,.]+～[\d,.]+)(?= 內)/, (m) => "假設訂單塊在 " + m[1]);
+  if (si === 1 && src) {   // 50% 平衡價＝推進起點到「成立前推進的最高（低）點」的一半；最高點落在示意段＝示意
+    const ex = (b) => (dir === 1 ? +b.h : -b.l), og = st[1], ek = pl("entry").k;
+    let mA = -Infinity, mS = -Infinity;
+    if (og && !og.sim) for (let j = og.k; j < NA; j++) mA = Math.max(mA, ex(src[j]));
+    for (let j = NA; j <= ek && j - NA < sims.length; j++) mS = Math.max(mS, ex(sims[j - NA]));
+    if (ek >= NA && mS > mA) when = asm(when, /(?<= 50% 平衡價) ([\d,.]+)(?= 以[上下]$)/, (m) => "假設推進到 " + smcFp(dir === 1 ? mS : -mS) + "，一半約 " + m[1]).replace(/平衡價 以([上下])；/, "平衡價以$1；");
+  }
+  if (si === 2 && st[2] && st[2].sim) when = asm(when, / ([\d,.]+)$/, (m) => "假設那根" + (dir === 1 ? "高點" : "低點") + "在 " + m[1]);
+  if ((si === 0 && st[0] && simPx(st[0].p)) || ((si === 1 || si === 2) && st[1] && st[1].sim)) fail = asm(fail, / ([\d,.]+)$/, (m) => "假設這個價位在 " + m[1]);
+  const tl = (x.lv || []).find((l) => l.name === "對面的流動性");
+  if (tl && String(tl.why).includes("示意")) tgt = String(tgt).replace(/ ([\d,.]+)（([^）]+)）$/, (m, p, w) => (w.startsWith("這段推進") ? "（" + w + "）；假設推進到 " : "（之後出現的" + w + "）；假設在 ") + p + "（示意）");
+  return { steps: st.map(step), when: smcWord(when), fail: smcWord(fail), tgt: smcWord(tgt) };
+}
 // 兩個方向的劇本結果 → 面板要列的字（純函式，tests/ta_client_regress.cjs〔SMC〕那段直接餵假的結果測）
-function smcScFmt(tf, ups) {
+function smcScFmt(tf, ups, bars) {
   if (tf === "W") return { msg: "週K 波段太少，不出劇本。", dirs: [] };
   const dirs = ups.map((r) => ({ nm: r.dir === -1 ? "多轉空" : "空轉多", items: r.names.map((nm, i) => {
     const x = r.list[i];
     if (!x) return { name: smcWord(nm), why: smcWord(r.nos[i] || "這檔目前算不出這個劇本") };
-    const pl = (k) => x.plan.find((p) => p.kind === k);
-    return { name: smcWord(nm), steps: (x.steps || []).map((s) => smcWord(s.name) + (s.sim ? "" : "（已發生，" + smcT(s.t, tf) + "）") + "：" + smcWord(s.cond)),
-      when: smcWord(pl("entry").cond), fail: smcWord(pl("stop").cond), tgt: smcWord(pl("ex1").cond) };
+    return { name: smcWord(nm), ...smcItem(x, r, tf, bars) };
   }) }));
   const nos = ups.flatMap((r) => r.list.map((x, i) => (x ? null : String(r.nos[i] || ""))));
   if (nos.every((w) => w !== null)) return { msg: nos.every((w) => w.includes("離現價") && w.includes("太遠")) ? "現價離最近的結構價位都超過 6 倍平均波動，這檔目前不列劇本。" : "這檔目前算不出劇本，各條原因如下。", dirs };
   return { msg: "", dirs };
 }
-// 關鍵價位小表：還沒失效的訂單塊、最近三次掃流動性、溢價／折價分界（價位高 → 低）
-function smcLvRows(det, tf) {
+// 關鍵價位小表：還沒失效的訂單塊、最近三次掃流動性、溢價／折價分界（價位高 → 低）；只列離現價 6 倍平均波動以內（跟劇本同一把尺，主對話 12-04 S2-3），hid＝省略幾列
+const smcAtr = (bars) => { const b = bars.slice(-SMC_WIN), a = atr14(b.map((x) => +x.h), b.map((x) => +x.l), b.map((x) => +x.c)); return a[a.length - 1]; };
+function smcLvRows(det, tf, bars) {
   const rows = [];
-  for (const o of det.obs) rows.push({ k: "ob", nm: o.side === "bull" ? "多方訂單塊" : "空方訂單塊", p: o.hi, px: fpx(o.lo) + "～" + fpx(o.hi),
+  for (const o of det.obs) rows.push({ k: "ob", nm: o.side === "bull" ? "多方訂單塊" : "空方訂單塊", p: o.hi, lo: o.lo, px: fpx(o.lo) + "～" + fpx(o.hi),
     why: smcT(o.t, tf) + " 那根，" + o.status + "；收盤" + (o.side === "bull" ? "跌破 " + fpx(o.lo) : "站上 " + fpx(o.hi)) + "＝失效" });
   for (const q of det.liquidity.sweeps.slice(-3)) rows.push({ k: "liq", nm: q.side === "high" ? "掃高點" : "掃低點", p: q.level, px: fpx(q.level),
     why: smcT(q.t, tf) + (q.side === "high" ? " 最高價越過後收回" : " 最低價跌破後收回") });
-  if (det.pd) rows.push({ k: "pd", nm: "溢價／折價分界", p: det.pd.eq, px: fpx(det.pd.eq),
-    why: "推進 " + fpx(det.pd.lo.p) + "～" + fpx(det.pd.hi.p) + " 的一半；現價 " + fpx(det.pd.c) + (det.pd.zone === "premium" ? " 在溢價區" : det.pd.zone === "discount" ? " 在折價區" : " 剛好在一半") });
-  return rows.sort((u, v) => v.p - u.p);
+  if (det.pd) { const pd = det.pd, [a, b] = pd.dir === "up" ? [pd.lo, pd.hi] : [pd.hi, pd.lo];   // 起訖照時間先後：寫明是哪一段推進，跟劇本裡的 50% 平衡價分得開
+    rows.push({ k: "pd", nm: "溢價／折價分界", p: pd.eq, px: fpx(pd.eq),
+      why: smcT(a.t, tf) + "～" + smcT(b.t, tf) + " 那段推進（" + fpx(pd.lo.p) + "～" + fpx(pd.hi.p) + "）的一半；現價 " + fpx(pd.c) + (pd.zone === "premium" ? " 在溢價區" : pd.zone === "discount" ? " 在折價區" : " 剛好在一半") }); }
+  const A = bars && bars.length ? smcAtr(bars) : NaN, c = bars && bars.length ? +bars[bars.length - 1].c : NaN;
+  const dist = (x) => (x.lo != null && c >= x.lo && c <= x.p ? 0 : Math.min(Math.abs(c - x.p), x.lo != null ? Math.abs(c - x.lo) : Infinity));
+  const keep = A > 0 && Number.isFinite(c) ? rows.filter((x) => dist(x) <= 6 * A) : rows;
+  return { rows: keep.sort((u, v) => v.p - u.p), hid: rows.length - keep.length };
 }
 function smcStateTxt(det, tf, n) {
   const e = det.breaks.ext[det.breaks.ext.length - 1], z = TF_ZH[tf] || tf;
@@ -2484,7 +2521,7 @@ function SmcView({ d, s, cats, onCat }) {
     if (s.tf === "W") return smcScFmt("W", []);
     try {
       const o = { tf: s.tf, mkt: g(d, "symbol", "market"), tz: g(d, "symbol", "timezone"), ext: s.ext };
-      return smcScFmt(s.tf, [1, -1].map((dir) => smcScenarios(s.bars, { ...o, dir })));
+      return smcScFmt(s.tf, [1, -1].map((dir) => smcScenarios(s.bars, { ...o, dir })), s.bars);
     } catch (e) { console.error("[ta] 市場結構劇本計算失敗", e); return { msg: "劇本這次算不出來。", dirs: [] }; }
   }, [s]);   // eslint-disable-line react-hooks/exhaustive-deps
   const top = (
@@ -2493,7 +2530,7 @@ function SmcView({ d, s, cats, onCat }) {
     </div>);
   if (!d) return <div className="ta-an ta-smc">{top}<div className="ta-ph">還沒有 K 線資料</div></div>;
   if (!s || !s.ok) return <div className="ta-an ta-smc">{top}<div className="ta-empty">K 線太少，算不出市場結構</div></div>;
-  const lv = smcLvRows(s.det, s.tf), last = s.bars[s.bars.length - 1];
+  const { rows: lv, hid } = smcLvRows(s.det, s.tf, s.bars), last = s.bars[s.bars.length - 1];
   const sec = (k, h, body) => <div className="an-sec" data-smc-sec={k}><h3>{h}</h3>{body}</div>;
   return (
     <div className="ta-an ta-smc">
@@ -2508,9 +2545,10 @@ function SmcView({ d, s, cats, onCat }) {
               <li key={i}><b>{x.name}</b>{x.why ? <span className="mut">：{x.why}</span> : (
                 <ul>{x.steps.map((t, j) => <li key={j}>{t}</li>)}<li>成立條件：{x.when}</li><li>失效條件：{x.fail}</li><li>對面的流動性：{x.tgt}</li></ul>)}</li>))}</ol>
           </div>))}</>))}
-      {sec("lv", "關鍵價位", lv.length ? (
+      {sec("lv", "關鍵價位", (<>{lv.length ? (
         <table className="an-lv"><tbody>{lv.map((x, i) => <tr key={i} data-smc-lv={x.k}><td>{x.nm}</td><td className="mono">{x.px}</td><td className="mut">{x.why}</td></tr>)}</tbody></table>
-      ) : <p className="mut">目前沒有還沒失效的訂單塊、也沒有掃流動性與溢價／折價分界</p>)}
+      ) : <p className="mut">{hid ? "離現價 6 倍平均波動以內沒有關鍵價位" : "目前沒有還沒失效的訂單塊、也沒有掃流動性與溢價／折價分界"}</p>}
+        {hid ? <p className="mut" data-smc-sec="lvhid">離現價超過 6 倍平均波動的不列</p> : null}</>))}
       <p className="an-foot mut" data-smc-sec="foot">週期：{TF_ZH[s.tf] || s.tf}；資料到 {smcT(last.t, s.tf)} 那根（只用已收完的 K）；這是依規則自動整理，不是投資建議。</p>
     </div>
   );
