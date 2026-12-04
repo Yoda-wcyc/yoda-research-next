@@ -17,13 +17,13 @@ const run = (c, o = {}) => analyze(bars(c), { tf: FX[c].tf, k0: FX[c].k0, ma: "s
 const AN = Object.fromEntries(Object.keys(FX).map((c) => [c, run(c)]));
 const near = (a, b, tol = 1e-9) => (a == null || b == null ? a == null && b == null : Math.abs(a - b) <= tol * Math.max(1, Math.abs(a), Math.abs(b)));
 
-t("每檔都算得出來；視窗＝k0 往前 120 根；容差＝0.35×ATR14；最後一根的波段門檻＝max(2×ATR, 週期下限%×收盤)", () => {
+t("每檔都算得出來；視窗＝k0 往前 120 根；容差＝0.35×ATR14；最後一根的波段門檻＝max(倍數×ATR, 週期下限%×收盤)，倍數 4H 1.5、其他 2（12-04）", () => {
   const PCT = { "1H": 0.6, "4H": 1, D: 2.5, W: 5 };
   for (const [c, an] of Object.entries(AN)) {
     assert.ok(an.ok, c);
     assert.strictEqual(an.w0, Math.max(0, FX[c].k0 - 120), c + " w0");
     assert.ok(near(an.tol, 0.35 * an.atr), c + " tol");
-    assert.ok(near(an.thr, Math.max(2 * an.atr, (PCT[FX[c].tf] / 100) * an.px)), c + " thr");
+    assert.ok(near(an.thr, Math.max((FX[c].tf === "4H" ? 1.5 : 2) * an.atr, (PCT[FX[c].tf] / 100) * an.px)), c + " thr");
     assert.strictEqual(an.px, FX[c].bars[399][4], c + " 現價＝最後一根已收完的收盤");
   }
   assert.strictEqual(analyze(bars("QQQ_W").slice(0, 30), { tf: "W" }).ok, false, "K 線太少 → ok false、不丟例外");
@@ -112,14 +112,16 @@ t("支撐壓力：撐在下壓在上（跨現價看最近收在區間外那根�
   }
 });
 
-t("◆ 量價確認那根真的符合：量比 ≥1.5、影線朝價位 ≥40%、收盤離開價位、在價位 ±容差內", () => {
+t("◆ 量價確認那根真的符合：放量（1H／4H 同時段或前 20 根任一 ≥1.5、記對是哪一個；日K／週K 前 20 根）、影線朝價位 ≥40%、收盤離開價位、在價位 ±容差內", () => {
   let n = 0;
   for (const [c, an] of Object.entries(AN)) {
     const B = bars(c);
     for (const l of an.levels) if (l.conf) {
       n++;
-      const b = B[l.conf.i], rg = b.h - b.l;
-      assert.ok(an.vol.vr[l.conf.i] >= 1.5, c);
+      const b = B[l.conf.i], rg = b.h - b.l, i = l.conf.i, a = an.vol.vr[i] >= 1.5, z = an.vol.vr20[i] >= 1.5;
+      assert.ok(near(l.conf.vr, an.vol.vr[i]) && near(l.conf.vr20, an.vol.vr20[i]), c + " ◆ 記下兩個量比");
+      if (an.tf === "1H" || an.tf === "4H") assert.strictEqual(l.conf.hit, a && z ? "both" : a ? "slot" : z ? "bar20" : null, c + " hit");
+      else assert.ok(a && l.conf.hit === "bar20", c + " 日K／週K 只看前 20 根");
       if (l.conf.kind === "R") assert.ok(b.h >= l.lo - an.tol && b.h <= l.hi + an.tol && (b.h - Math.max(b.o, b.c)) / rg >= 0.4 && b.c < l.lo, c + " 壓");
       else assert.ok(b.l >= l.lo - an.tol && b.l <= l.hi + an.tol && (Math.min(b.o, b.c) - b.l) / rg >= 0.4 && b.c > l.hi, c + " 撐");
     }
@@ -153,6 +155,7 @@ t("文字：八段都在、價位千分位、現價一列在壓／撐中間、�
     assert.ok(at >= 0 && r.levels.slice(0, at).every((x) => x.side === "R") && r.levels.slice(at + 1).every((x) => x.side === "S"), c + " 現價一列在中間");
     if (an.px >= 1000) assert.ok(r.levels.every((x) => /^[\d,～]+$/.test(x.px) && (!/\d{4}/.test(x.px.replace(/,/g, "")) || x.px.includes(","))), c + " 千分位：" + r.levels.map((x) => x.px));
     assert.ok(r.foot.includes("用到 " + an.t.slice(5, 10)) && r.foot.endsWith("這是依規則自動整理，不是投資建議") && r.foot.includes("最後一根還沒收") === !!FX[c].partial, c + " 註腳：" + r.foot);
+    assert.ok(renderAnalysis(an, { cats: CAT_DEF, src: "Yahoo Finance" }).foot.endsWith("這是依規則自動整理，不是投資建議；資料：Yahoo Finance"), c + " 註腳最後寫資料來源（頁面傳進來才寫）");
     const all = JSON.stringify(r).replace("不是投資建議", "");
     assert.ok(!BAN.test(all), c + " 出現操作字：" + (all.match(BAN) || [])[0]);
   }
@@ -169,18 +172,56 @@ t("無量模式（^TWII 1H 全沒量）：量比全空、沒有 ◆、受阻寫�
   assert.ok(!d.noVol && d.vol.vr.some((x) => x != null));
 });
 
-t("NQ1! 4H 對照組（12-04 範例同方向）：短線偏空、下方多次測試區正在測且是 ★ 支撐、27,0xx 測試區也在測、上方 27,793 前高列＝多方受阻偏空；但是＝支撐正在測", () => {
+t("NQ1! 4H 對照組（12-04「全部做」後）：★ 支撐測試區正在測、27,0xx 測試區也在測；27,793 那列 ◆＝12-03 10:00 跟前 20 根比 2.99 倍算爆量；4H 1.5×ATR 切出 12-01 27,613 → 頂背離抓到", () => {
   const an = AN.NQ11_4H, r = renderAnalysis(an, { cats: CAT_DEF });
-  assert.strictEqual(an.concl.dirShort, -1, "短線偏空：" + r.concl);
   assert.ok(an.S.testing && an.S.star && an.S.cats.includes("test"), "支撐 " + fmtRange(an.S.lo, an.S.hi, an.px));
   assert.ok(an.levels.some((l) => l.side === "S" && l.testing && l.cats.includes("test") && l.lo < 27012 && l.hi > 27012), "27,012 一帶的測試區正在測");
   const top = an.levels.find((l) => l.side === "R" && l.lo <= 27792.75 && l.hi >= 27792.75);
   assert.ok(top && top.cats.includes("swing"), "前高 27,793 有波段高點列");
-  assert.ok(an.block.R.row === top && an.block.R.bias === -1, "多方受阻看 27,793 那列、偏空：" + an.block.R.cls);
-  assert.ok(r.block.up.includes("27,793") && r.block.up.includes("同時段"), r.block.up);
-  assert.ok(r.concl.includes("但是價格正壓在") && r.concl.includes("支撐上"), r.concl);
+  assert.ok(top.conf && top.conf.t === "2026-12-03 10:00" && top.conf.hit === "bar20", "◆＝12-03 10:00、跟前 20 根比達標：" + JSON.stringify(top.conf));
+  assert.strictEqual(m.exports.vrText(top.conf, "4H"), "量是同時段的 0.85 倍、跟前 20 根比 2.99 倍（跟前 20 根比算爆量）");
+  assert.ok(an.zz.piv.some((p) => p.type === "H" && p.p === 27613.25 && p.t === "2026-12-01 14:00"), "12-01 27,613 是波段高點");
+  assert.ok(an.pos.div && an.pos.div.dir === -1 && an.pos.div.a.t === "2026-12-01 14:00" && an.pos.div.b.t === "2026-12-03 10:00", "4H 頂背離：" + r.pos.div);
+  // 1.5×ATR 也把 27,793 確認成波段高點、最後一個波段點變成進行中的低點 → D-17 多方受阻改看最近壓力（不是 27,793 那列）；這個交互作用待 Yoda 決定
+  assert.ok(an.zz.tent && an.zz.tent.type === "L" && an.block.R.row !== top, "目前：多方受阻不看 27,793 那列");
   assert.strictEqual(fmtPx(27792.75, an.px), "27,793");
   assert.strictEqual(fmtPx(612.345, 612), "612.35");
+});
+
+t("放量口徑只改 A2 時（4H 倍數暫時改回 2）：27,793 那根從「衰竭」變「被擋回」（前 20 根 2.99 倍、上影 54%、收在 46%），受阻句兩個量比都寫、標出哪個算爆量", () => {
+  const ZZ = m.exports.ZZ_ATR, keep = ZZ["4H"];
+  ZZ["4H"] = 2;
+  try {
+    const an = run("NQ11_4H"), r = renderAnalysis(an, { cats: CAT_DEF }), b = an.block.R;
+    assert.ok(b.row.lo <= 27792.75 && b.row.hi >= 27792.75 && b.cls === "reject" && b.at.hit === "bar20" && b.at.t === "2026-12-03 10:00", b.cls + " " + JSON.stringify(b.at));
+    assert.ok(Math.abs(b.at.up - 0.54) < 0.01 && Math.abs(b.at.pos - 0.46) < 0.01, "上影 " + b.at.up + "、收在 " + b.at.pos);
+    assert.ok(r.block.up.includes("量是同時段的 0.85 倍、跟前 20 根比 2.99 倍（跟前 20 根比算爆量）") && r.block.up.includes("被擋回，偏空"), r.block.up);
+  } finally { ZZ["4H"] = keep; }
+});
+
+t("多次測試區要從進來那一邊離開（12-04）：在 80～120 來回的三角波，中間 100 每次都是穿過 → 沒有測試區；80、120 兩端是碰了又回 → 有", () => {
+  const B = [];
+  for (let i = 0; i < 260; i++) { const ph = i % 40, c = ph < 20 ? 120 - 2 * ph : 80 + 2 * (ph - 20); B.push({ t: "2026-01-01 " + String(i).padStart(3, "0"), o: c, h: c + 1, l: c - 1, c, v: 100 }); }
+  const an = analyze(B, { tf: "D", k0: 200 }), tz = an.levels.filter((l) => l.cats.includes("test"));
+  assert.ok(an.ok && !tz.some((l) => l.hi >= 95 && l.lo <= 105), "100 一帶不該有測試區：" + tz.map((l) => l.lo + "～" + l.hi));
+  assert.ok(tz.some((l) => l.lo >= 118) && tz.some((l) => l.hi <= 82), "兩端有測試區：" + tz.map((l) => l.lo + "～" + l.hi + "×" + l.N));
+});
+
+t("尾段太短（根數 <3 或幅度 <1×ATR）：照列在力道那行最後、標「太短，不列入比較」，那一邊彙整用前面完整的三段", () => {
+  let n = 0;
+  for (const [c, an] of Object.entries(AN)) {
+    const r = renderAnalysis(an, { cats: CAT_DEF });
+    for (const g of an.legs.filter((x) => x.tail)) assert.strictEqual(g.short, g.bars < 3 || g.pts < an.ind.ATR[g.i1], c + " short");
+    for (const s of ["up", "dn"]) {
+      const f = an.force[s], sh = an.legs.find((g) => g.dir === (s === "up" ? 1 : -1) && g.short), txt = s === "up" ? r.force.up : r.force.dn;
+      assert.ok(f.short === (sh || null) && !f.legs.some((g) => g.short), c + " 彙整不含太短的尾段");
+      assert.deepStrictEqual(f.legs, an.legs.filter((g) => g.dir === (s === "up" ? 1 : -1) && !g.short).slice(-3), c + " 前面完整的最近三段");
+      assert.strictEqual(txt.endsWith("（太短，不列入比較）"), !!sh, c + " " + txt);
+      if (sh) { n++; assert.strictEqual(txt.split(" → ").length, f.legs.length + 1, c + " 照列"); }
+    }
+  }
+  const d = AN["2330_D"];
+  assert.ok(n >= 1 && d.force.dn.short && d.force.dn.short.bars === 1, "樣本裡至少一個太短的尾段（2330 日K 12-02→12-03 一根就跌）");
 });
 
 t("受阻（12-04 審查）：每次攻擊只取一根、兩次攻擊至少隔 3 根；假突破／突破有效那根前一根收在另一邊；被吃掉的回檔深度都 >0；文字沒有 −0、—、NaN", () => {
