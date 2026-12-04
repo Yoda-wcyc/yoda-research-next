@@ -575,5 +575,5 @@ html[data-theme="light"] .ta-tipbox.sr{border-left-color:#4b5563}
 .ta-an .an-lv td:nth-child(2){white-space:nowrap}
 .ta-an .an-lv tr.now td{text-align:center;color:var(--text);font-weight:700;background:var(--surface2)}
 .ta-an .an-star{color:#e0a800;margin-left:4px}
-.ta-an .an-c1,.ta-an .an-tw{white-space:nowrap}   /* 1280 寬類別欄窄：【多次測試區＋互換】只在＋前面折行，不把「互換】」「正在測」拆開 */
+.ta-an .an-c1,.ta-an .an-tw{white-space:nowrap} .ta-an .an-tw{display:inline-block;margin-left:4px}   /* 1280 寬類別欄窄：【多次測試區＋互換】只在＋前面折行，不把「互換】」「正在測」拆開 */
 .ta-an .an-foot{margin:6px 0 0;font-size:calc(12px*var(--scale))}

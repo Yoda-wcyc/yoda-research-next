@@ -2049,7 +2049,7 @@ function AnView({ an, cats }) {
                 <tr key={i} className={x.side === "R" ? "res" : "sup"}>
                   <td><b className={x.side === "R" ? "dn" : "up"}>{x.side === "R" ? "壓" : "撐"}</b></td>
                   <td className="mono">{x.px}</td>
-                  <td>{x.cat.split("＋").map((c, j, A) => <span key={j} className="an-c1">{(j ? "＋" : "【") + c + (j === A.length - 1 ? "】" : "")}</span>)}{x.star ? <span className="an-star" title="最關鍵">★</span> : null}{x.tw ? <span className="mut an-tw"> {x.tw}</span> : null}</td>
+                  <td>{x.cat.split("＋").map((c, j, A) => <span key={j} className="an-c1">{(j ? "＋" : "【") + c + (j === A.length - 1 ? "】" : "")}</span>)}{x.star ? <span className="an-star" title="最關鍵">★</span> : null}{x.tw ? <span className="mut an-tw">{x.tw}</span> : null}</td>
                   <td className="mut">{x.src}</td>
                 </tr>))}
             </tbody></table>
