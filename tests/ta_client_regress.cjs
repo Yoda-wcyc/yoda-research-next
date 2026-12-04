@@ -1949,6 +1949,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const h = renderToString(React.createElement(P.AnView, { an, cats: ["swing", "test", "pattern", "switch", "ma"] })).replace(/<!-- -->/g, "");
     for (const k of ["concl", "force", "block", "pos", "levels", "bear", "bull", "next", "foot"]) assert.ok(h.includes('data-an="' + k + '"'), "面板段落 " + k);
     assert.ok(h.includes("── 現價 ") && h.includes("這是依規則自動整理，不是投資建議"), "現價一列＋註腳");
+    assert.ok(/<span class="nw">→ (偏多|偏空|中性)<\/span>/.test(h) && !/<li>[^<]*偏[多空]<\/li>/.test(h), "「→ 偏X」包 nowrap span、不會斷行");
     const tb = renderToString(React.createElement(P.SrLevels, { an, rows: an.levels.slice(0, 3) })).replace(/<!-- -->/g, "");
     assert.ok(tb.includes(">類別<") && tb.includes(">出處<") && tb.includes("只列〔圖層▾〕勾選的類別"), "圖下表有類別、出處欄");
     // D-35：期交所即時價那根，註腳只寫一句「資料：期交所（圖上最後一根是即時價）」，不再同時寫「最後一根還沒收」；沒有即時價照舊

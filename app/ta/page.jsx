@@ -2169,21 +2169,25 @@ function SrLevels({ an, rows, cats }) {
   );
 }
 
+// 「→ 偏多／偏空／中性」整段不斷行（只包 span 排版，字不動）
+const NW_RE = /(→ (?:偏多|偏空|中性)|偏多|偏空|中性)/g;
+const nw = (s) => (typeof s === "string" ? s.split(NW_RE).map((x, i) => (i % 2 ? <span key={i} className="nw">{x}</span> : x)) : s);
+
 // 〔分析線圖〕面板（12-04）：指令-分析 第八節統整格式；字全部由 lib/ta-analyze renderAnalysis 產生，這裡只排版
 function AnView({ an, cats, src }) {
   const r = useMemo(() => (an ? renderAnalysis(an, { cats, src }) : null), [an, cats, src]);
   if (!an) return <div className="ta-ph">還沒有 K 線資料</div>;
   if (!r.ok) return <div className="ta-empty">{r.why}</div>;
   const sec = (k, h, body) => <div className="an-sec" data-an={k}><h3>{h}</h3>{body}</div>;   // 不用 <section>：站內全域 section 有上下大留白
-  const li = (a, emp) => (a.length ? <ul>{a.map((x, i) => <li key={i}>{x}</li>)}</ul> : <p className="mut">{emp}</p>);
+  const li = (a, emp) => (a.length ? <ul>{a.map((x, i) => <li key={i}>{nw(x)}</li>)}</ul> : <p className="mut">{emp}</p>);
   return (
     <div className="ta-an">
-      <p className="an-concl" data-an="concl"><b>結論</b>{r.concl}</p>
+      <p className="an-concl" data-an="concl"><b>結論</b>{nw(r.concl)}</p>
       <div className="an-grid">
         <div>
-          {sec("force", "力道變化", <><ul><li>{r.force.up}</li><li>{r.force.dn}</li></ul><p>{r.force.sum}</p></>)}
-          {sec("block", "受阻判讀", <ul><li>{r.block.up}</li><li>{r.block.dn}</li></ul>)}
-          {sec("pos", "位階", <ul><li>{r.pos.dist}</li><li>{r.pos.macd}</li><li>{r.pos.kd}</li>{r.pos.div ? <li>{r.pos.div}</li> : null}<li>{r.pos.pf}</li><li>{r.pos.sum}</li></ul>)}
+          {sec("force", "力道變化", <><ul><li>{nw(r.force.up)}</li><li>{nw(r.force.dn)}</li></ul><p>{nw(r.force.sum)}</p></>)}
+          {sec("block", "受阻判讀", <ul><li>{nw(r.block.up)}</li><li>{nw(r.block.dn)}</li></ul>)}
+          {sec("pos", "位階", <ul><li>{nw(r.pos.dist)}</li><li>{nw(r.pos.macd)}</li><li>{nw(r.pos.kd)}</li>{r.pos.div ? <li>{nw(r.pos.div)}</li> : null}<li>{nw(r.pos.pf)}</li><li>{nw(r.pos.sum)}</li></ul>)}
           {sec("bear", "偏空", li(r.bear, "目前沒有明顯偏空的量價證據"))}
           {sec("bull", "偏多", li(r.bull, "目前沒有明顯偏多的量價證據"))}
         </div>
@@ -2201,7 +2205,7 @@ function AnView({ an, cats, src }) {
             {r.levels.length < 2 ? <p className="mut" data-an="nocat">沒有勾選的類別；在〔圖層▾〕支撐壓力底下勾要看的類別</p> : null}</>))}
           {sec("next", "接下來看", (
             <table className="an-next"><thead><tr><th>量價情況</th><th>代表什麼</th></tr></thead>
-              <tbody>{r.next.map((x, i) => <tr key={i}><td>{x[0]}</td><td>{x[1]}</td></tr>)}</tbody></table>))}
+              <tbody>{r.next.map((x, i) => <tr key={i}><td>{nw(x[0])}</td><td>{nw(x[1])}</td></tr>)}</tbody></table>))}
         </div>
       </div>
       <p className="an-foot mut" data-an="foot">{r.foot}</p>
