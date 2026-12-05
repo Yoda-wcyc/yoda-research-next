@@ -2154,7 +2154,7 @@ function SrLevels({ an, rows, cats }) {
   const cols = [
     { label: "種類", render: (x) => <b className={x.side === "R" ? "dn" : "up"}>{x.side === "R" ? "壓力" : "支撐"}</b>, sort: (x) => x.side },
     { label: "價位", num: true, render: (x) => <b>{rg(x)}</b>, sort: (x) => x.hi },
-    { label: "類別", cls: "wrap", render: (x) => catName(x, false, cats) + alsoText(x, cats), sort: (x) => x.cats.length + (x.conf ? 1 : 0) },
+    { label: "類別", cls: "wrap", render: (x) => <>{catName(x, false, cats)}{alsoNw(alsoText(x, cats))}</>, sort: (x) => x.cats.length + (x.conf ? 1 : 0) },
     { label: "距現價", num: true, render: (x) => (x.dist ? fpct(x.side === "R" ? x.distPct : -x.distPct) : "0%"), sort: (x) => (x.side === "R" ? x.distPct : -x.distPct) },
     { label: "出處", cls: "wrap", render: (x) => srcText(x, an.tf, an.t, cats), sort: (x) => x.last },
     { label: "註", cls: "wrap warn", render: (x) => [x.star ? "★ 最關鍵" : "", x.conf ? "◆ 量價確認" : "", testWord(x)].filter(Boolean).join("、"), sort: (x) => (x.star ? 4 : 0) + (x.conf ? 2 : 0) + (x.testing ? 1 : 0) },
@@ -2172,6 +2172,8 @@ function SrLevels({ an, rows, cats }) {
 // 「→ 偏多／偏空／中性」整段不斷行（只包 span 排版，字不動）
 const NW_RE = /(→ (?:偏多|偏空|中性)|偏多|偏空|中性)/g;
 const nw = (s) => (typeof s === "string" ? s.split(NW_RE).map((x, i) => (i % 2 ? <span key={i} className="nw">{x}</span> : x)) : s);
+// 「（也是 雙底／雙頂頸線・測試×7）」每項各自不斷行，分隔符跟在前一項尾巴：只在「／」「・」後面斷，不會「雙／頂」或新行用「／」開頭（只包 span，字不動）
+const alsoNw = (s) => (s ? s.split(/(?<=[／・])/).map((x, i) => <span key={i} className="nw">{x}</span>) : null);
 
 // 〔分析線圖〕面板（12-04）：指令-分析 第八節統整格式；字全部由 lib/ta-analyze renderAnalysis 產生，這裡只排版
 function AnView({ an, cats, src }) {
@@ -2198,7 +2200,7 @@ function AnView({ an, cats, src }) {
                 <tr key={i} className={x.side === "R" ? "res" : "sup"}>
                   <td><b className={x.side === "R" ? "dn" : "up"}>{x.side === "R" ? "壓" : "撐"}</b></td>
                   <td className="mono">{x.px}</td>
-                  <td>{x.cat.split("＋").map((c, j, A) => <span key={j} className="an-c1">{(j ? "＋" : "【") + c + (j === A.length - 1 ? "】" : "")}</span>)}{x.also ? <span className="mut">{x.also}</span> : null}{x.star ? <span className="an-star" title="最關鍵">★</span> : null}{x.tw ? <span className="mut an-tw">{x.tw}</span> : null}</td>
+                  <td>{x.cat.split("＋").map((c, j, A) => <span key={j} className="an-c1">{(j ? "＋" : "【") + c + (j === A.length - 1 ? "】" : "")}</span>)}{x.also ? <span className="mut">{alsoNw(x.also)}</span> : null}{x.star ? <span className="an-star" title="最關鍵">★</span> : null}{x.tw ? <span className="mut an-tw">{x.tw}</span> : null}</td>
                   <td className="mut">{x.src}</td>
                 </tr>))}
             </tbody></table>

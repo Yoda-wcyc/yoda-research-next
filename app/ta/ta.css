@@ -569,7 +569,7 @@ html[data-theme="light"] .ta-tipbox.sr{border-left-color:#4b5563}
 .ta-an .an-sec{margin:0 0 10px}
 .ta-an h3{margin:0 0 4px;font-size:calc(13.5px*var(--scale));color:var(--dim);font-weight:700}
 .ta-an ul{margin:0;padding-left:1.2em} .ta-an li{margin:2px 0} .ta-an p{margin:4px 0}
-.ta-an .nw{white-space:nowrap}
+.ta-an .nw,.ta-dt .nw{white-space:nowrap}
 .ta-an table{border-collapse:collapse;width:100%;font-size:calc(13px*var(--scale))}
 .ta-an td,.ta-an th{padding:3px 6px;border-bottom:1px solid var(--border);vertical-align:top;text-align:left}
 .ta-an th{color:var(--dim);font-weight:600}
