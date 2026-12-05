@@ -1660,6 +1660,14 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(on.includes("每根都收在") && ca({ d: dOf("D", n - 1), p: sma, crOn: true }).includes("之後每天都收在") && ca({ d: dOf("W", n - 1), p: sma, crOn: true }).includes("之後每週都收在"), "日K 天、週K 週、4H 根");
     assert.ok(on.includes("每次都算") && /aria-pressed="true" class="ta-tab on" data-nd="1">N 根內不重複計/.test(on) && on.includes("目前是「N 根內不重複計」"), "回看統計預設 N 根內不重複計（12-01 Yoda）");
     assert.ok(on.includes("全部 K") && !on.includes("全部日子") && ca({ d: dOf("D", n - 1), p: sma, crOn: true }).includes("全部日子"), "回看統計：日K 全部日子、其他全部 K");
+    { // 驗證 blocking（12-05）：說明字跟顯示位數一致——整數檔寫「進位／捨去到整數」、不寫「到 2 位」「再加 0.01」；兩位檔維持原句
+      const nt = (h) => { const m = h.match(/<p class="ta-crnote">([^<]*)<\/p>/); assert.ok(m, "說明段在"); return m[1]; };
+      const pI = nt(on), B2 = B.map((x) => [x[0], ...x.slice(1, 5).map((v) => +(v / 100).toFixed(2)), x[5]]);
+      const d2 = { ...d, history: { t: B2.map((x) => x[0]), o: B2.map((x) => x[1]), h: B2.map((x) => x[2]), l: B2.map((x) => x[3]), c: B2.map((x) => x[4]), v: B2.map((x) => x[5]) }, chart: { bars: B2.slice(-120).map((x) => ({ t: x[0], o: x[1], h: x[2], l: x[3], c: x[4], v: x[5] })) } };
+      const p2 = ca({ d: d2, p: sma, crOn: true }), pD = nt(p2);
+      assert.ok(FP(0.4) === "0" && pI.includes("b 已無條件進位到整數") && pI.includes("（捨去到整數）") && !pI.includes("到 2 位") && !pI.includes("再加 0.01"), "ref ≥1000：說明寫進位／捨去到整數，不出現「到 2 位」");
+      assert.ok(P.pxBy(P.pxRefOf(d2))(0.4) !== "0" && pD.includes("b 已無條件進位到 2 位（剛好落在門檻上再加 0.01）") && pD.includes("（捨去到 2 位）") && !pD.includes("到整數"), "ref <1000：說明維持到 2 位");
+    }
     const he = ca({ d, p: ema, crOn: true });
     assert.ok(!he.includes('class="cr-v"') && !he.includes("data-crsum") && !he.includes("data-crgo"), "EMA：不硬算");
     assert.strictEqual((he.match(/<div class="ta-scfoot" data-ddnote="">EMA 沒有抵扣價（改 SMA 才會顯示）<\/div>/g) || []).length, 1, "EMA：一行說明");

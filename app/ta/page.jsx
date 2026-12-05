@@ -1592,7 +1592,8 @@ function CritSum({ r, u, bars, sim, scn, onGo, onPause, onRe, sref, fp = pxBy(nu
 }
 // 抵扣價推演圖下：可收合回看統計（計法切換：每次都算／N 根內不重複計，不記）＋說明
 const CR_LB = [5, 10, 20];
-function CritPanel({ cr, u, bars, tf }) {
+function CritPanel({ cr, u, bars, tf, fp = pxBy(null) }) {
+  const p2 = fp(0.4) !== "0";   // 這檔價位寫 2 位小數（否則寫整數，b／c 照方向取整，見 crFp）
   const [nd, setNd] = useState(true);   // 12-01 Yoda：預設 N 根內不重複計（觀察期不重疊）
   const { r, lb } = cr, l = r.ns[2], f = nd ? "nd" : "ev";
   const pct = (a, b) => (b ? ((100 * a) / b).toFixed(1) + "%" : "—"), tAt = (i) => String((bars[i] || {}).t || "");
@@ -1623,7 +1624,7 @@ function CritPanel({ cr, u, bars, tf }) {
         <b className="u">收盤站上三個抵扣價的最高價之後</b>{tb(1)}
         <b className="d">收盤跌破三個抵扣價的最低價之後</b>{tb(-1)}
       </details>
-      <p className="ta-crnote">多頭排列＝收盤＞短均線＞中均線＞長均線，且三條都往上彎（跟「排」徽章同一個定義），空頭排列反過來。a＝最後一根已收完的 K 的收盤；b＝假設之後每{u}都收在同一價，{CR_H} {u}內會出現多頭排列的最低價，b 已無條件進位到 2 位（剛好落在門檻上再加 0.01），寫的「第幾{u}」是每{u}都收在 b 時第一次出現多頭排列的那{u}，收得更高可能更早；c 對稱：會出現空頭排列的最高價（捨去到 2 位）。往後數到短均線週期那一根起，短均線裡全是同一價、等於收盤，排列只可能出現在前面幾根。黃點＝每條均線下一根要扣掉的那根 K（抵扣價）；按〔▶ a／b／c〕播放：假設之後每{u}都收在現價／b／c，黃點跟著連續往右移，扣到推演出來的 K 時就落在那個價上。只用已收完的 K，只描述價位與排列條件。</p>
+      <p className="ta-crnote">多頭排列＝收盤＞短均線＞中均線＞長均線，且三條都往上彎（跟「排」徽章同一個定義），空頭排列反過來。a＝最後一根已收完的 K 的收盤；b＝假設之後每{u}都收在同一價，{CR_H} {u}內會出現多頭排列的最低價，b 已無條件進位到{p2 ? " 2 位（剛好落在門檻上再加 0.01）" : "整數"}，寫的「第幾{u}」是每{u}都收在 b 時第一次出現多頭排列的那{u}，收得更高可能更早；c 對稱：會出現空頭排列的最高價（捨去到{p2 ? " 2 位" : "整數"}）。往後數到短均線週期那一根起，短均線裡全是同一價、等於收盤，排列只可能出現在前面幾根。黃點＝每條均線下一根要扣掉的那根 K（抵扣價）；按〔▶ a／b／c〕播放：假設之後每{u}都收在現價／b／c，黃點跟著連續往右移，扣到推演出來的 K 時就落在那個價上。只用已收完的 K，只描述價位與排列條件。</p>
     </div>
   );
 }
@@ -2033,7 +2034,7 @@ function ChartArea({ d, p = DEF_P, mkOn = true, sr = null, ksOn = false, kkOn = 
       {crOn && p.ma === "sma" && !crR ? <div className="ta-scfoot" data-crnote="">已收完的 K 不到 {p.ma_n[2] + 1} 根，算不出抵扣價推演</div> : null}
       {(ovFoot || []).map((t) => <div key={t} className="ta-scfoot" data-ovnote="">{t}</div>)}
       {NX > NAV_MIN ? <RangeNav bars={fullX.bars} a={a} b={b} onChange={setR} /> : null}
-      {crR ? <CritPanel cr={crR} u={crU} bars={full.bars} tf={d.tf} /> : null}
+      {crR ? <CritPanel cr={crR} u={crU} bars={full.bars} tf={d.tf} fp={fp} /> : null}
       {scr && !po ? <ScPlan scr={scr} cur={cur} no={scr.nos && scr.nos[scK]} fp={fp} /> : null}
       {blk ? <BlockTabs d={d} view={view} /> : null}
       {info ? (
