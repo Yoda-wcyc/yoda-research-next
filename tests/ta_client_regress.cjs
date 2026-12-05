@@ -131,7 +131,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     .replace('"../../lib/ta-smc-scen"', JSON.stringify(path.join(ROOT, "lib", "ta-smc-scen.js").replace(/\\/g, "/")))
     .replace('"./WaveView"', JSON.stringify(path.join(ROOT, "app", "ta", "WaveView.jsx").replace(/\\/g, "/")))
     .replace('"./ShortView"', JSON.stringify(path.join(ROOT, "app", "ta", "ShortView.jsx").replace(/\\/g, "/")))
-    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readMarks, readPo, ScBtns, TbMenu, MnRow, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readCr, CritPanel, CritSum, crInfo, crStat, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, KeyKList, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readKk, readKs, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS, rfViews, SUB_H, ksInfo, kfInfo, ksNear, SrLevels, AnView, readSr2, readSrCat, anOf, chartLv, dataSrc, readSmcCat, SMC_CATS, SMC_NOTE, smcOf, smcScFmt, smcWord, smcLvRows, smcStateTxt, smcPanel, smcProtTxt, SmcView };\n";
+    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readMarks, readPo, ScBtns, TbMenu, MnRow, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readCr, CritPanel, CritSum, crInfo, crStat, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, KeyKList, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readKk, readKs, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS, rfViews, SUB_H, ksInfo, kfInfo, ksNear, SrLevels, AnView, readSr2, readSrCat, anOf, chartLv, dataSrc, readSmcCat, SMC_CATS, SMC_NOTE, smcOf, smcScFmt, smcWord, smcLvRows, smcStateTxt, smcPanel, smcProtTxt, SmcView, Gaps, pxBy, pxRefOf, pxYue, pxTxt, crFp, kwMeasure };\n";
   const Mod = require("module");
   const libSrc = transformSync(fs.readFileSync(path.join(ROOT, "lib", "ta-trade.js"), "utf8"), opts).code;
   const lib = new Mod(path.join(ROOT, "lib", "ta-trade.js")); lib.paths = Mod._nodeModulePaths(ROOT); lib._compile(libSrc, lib.id);
@@ -441,9 +441,9 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.strictEqual(lib3.volMult(V, 30), 9, "量倍數＝÷前 20 根均量");
     const kc = (o) => renderToString(React.createElement(P.KChart, { d, full, smas: [], a: 0, b: n, gaps: [], islands: [], rolls: [], ...o })).replace(/<!-- -->/g, "");
     const on = kc({ kk }), off = kc({});
-    assert.ok(/class="kk-box"[^>]*data-j="30"/.test(on) && on.includes("02/03 大量 K 最高 104 最低 98（量 9.0 倍）"), "第 30 根白框＋hover");
-    assert.ok(/class="kk-b up"[^>]*data-k="36"[^>]*>破①↑<title>突破 02\/03 大量 K 最高 104（量 9.0 倍）<\/title>/.test(on), "第 36 根破①↑（紅）＋hover");
-    assert.ok(/class="kk-b dn"[^>]*data-k="45"[^>]*>破①↓<title>跌破 02\/03 大量 K 最低 98（量 9.0 倍）<\/title>/.test(on), "第 45 根破①↓（綠）");
+    assert.ok(/class="kk-box"[^>]*data-j="30"/.test(on) && on.includes("02/03 大量 K 最高 104.00 最低 98.00（量 9.0 倍）"), "第 30 根白框＋hover（12-05 B1：現價 97＜1000 寫 2 位）");
+    assert.ok(/class="kk-b up"[^>]*data-k="36"[^>]*>破①↑<title>突破 02\/03 大量 K 最高 104\.00（量 9\.0 倍）<\/title>/.test(on), "第 36 根破①↑（紅）＋hover");
+    assert.ok(/class="kk-b dn"[^>]*data-k="45"[^>]*>破①↓<title>跌破 02\/03 大量 K 最低 98.00（量 9.0 倍）<\/title>/.test(on), "第 45 根破①↓（綠）");
     assert.ok(!off.includes("kk-box") && !off.includes("kk-b"), "關掉不畫");
     // 進場選項：同一份事件 → 第 36 根多進（keyk），預設（均線排列）結果不變
     const pk = lib3.normParams({ entry: "keyk", stop: "pct", exit_ma: false, vol_exit: false }).p, r = lib3.backtest(d.history, n, pk);
@@ -567,7 +567,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(raw.includes("...ksGroup(kstopSignals(kb, o).filter((e) => e.high)), ...ksGroup(kfallSignals(kb, o).filter((e) => e.low))"), "ksGroup 兩方向各自算、只畫高檔止漲／低檔止跌");
     const info = P.kfInfo({ ...S(5, "long_red", "長紅", "confirm", 9, 1), hi: 123.4, lo: 110.5 }, full.bars, "D", N);
     const rows = Object.fromEntries(info.rows);
-    assert.ok(info.title === full.bars[a + 5].t + "｜止跌訊號・長紅" && info.status === "確認" && info.cls === "kf-confirm" && rows["確認門檻"] === "訊號日最高 123.4" && rows["推翻門檻"] === "組合最低 110.5"
+    assert.ok(info.title === full.bars[a + 5].t + "｜止跌訊號・長紅" && info.status === "確認" && info.cls === "kf-confirm" && rows["確認門檻"] === "訊號日最高 123.40" && rows["推翻門檻"] === "組合最低 110.50"
       && rows["訊號日"].includes("長紅") && rows["注意"] === "止跌訊號只是 K 線出現可能止跌的型態，提醒該開始注意；過去回測確認後的表現跟一般低檔日差不多，不能當買進訊號。", JSON.stringify(info));
     assert.strictEqual(P.kfInfo({ ...S(20, "piercing", "貫穿線", "pending", null, 1) }, full.bars, "D", N).status, "等待中");
     assert.strictEqual(P.kfInfo({ ...S(25, "engulf_bull", "多頭吞噬", "release", 27, 1) }, full.bars, "D", N).status, "被推翻");
@@ -1296,7 +1296,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(g && renderToString(g).includes(">13／34</text>"), "合併小字");
     g.props.onMouseEnter({ clientX: 1, clientY: 1 });
     assert.strictEqual(tip[0], "dd"); assert.strictEqual(tip[1].rows.length, 2);
-    const px = lib3.fpx(B[n - 13][4]);
+    const px = P.pxBy(P.pxRefOf(d))(B[n - 13][4]);   // 12-05 B1：全頁價位寫法（現價 ≥1000 寫整數）
     assert.deepStrictEqual(tip[1].rows[1], ["34 均線", "抵扣價 " + px + "（下一根扣掉這根；下一根收盤高於 " + px + "，均線上彎）"]);
   });
   await t("劇本點位一個數字（11-24）：同一點的價位虛線、右側標籤、點位表都是成交價；觸發價寫在條件欄（NQ 4H 兩個方向，進場成交價≠觸發價）", async () => {
@@ -1306,9 +1306,9 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const FB = NB.map(([t0, o, h, l, c, v]) => [t0, K - o, K - l, K - h, K - c, v]);
     const dOf = (B) => { const n = B.length, col = (j) => B.map((x) => x[j]); return { tf: "4H", symbol: { yahoo: "NQ=F", code: "NQ1!", market: "fut", timezone: "America/New_York" }, bars_completed: n,
       history: { t: col(0), o: col(1), h: col(2), l: col(3), c: col(4), v: col(5) }, chart: { bars: B.slice(-120).map((x) => ({ t: x[0], o: x[1], h: x[2], l: x[3], c: x[4], v: x[5] })) } }; };
-    const fp = (x) => Number(x).toLocaleString("en-US", { maximumFractionDigits: 4 });
     for (const ma_n of [[5, 10, 20], [8, 13, 34]]) for (const [sc, dir] of [["up", 1], ["dn", -1]]) {
       const p = lib3.normParams({ ma: "sma", ma_n }).p, nm = ma_n.join("/") + " " + sc, B = dir === 1 ? NB : FB, d = dOf(B);
+      const fp = P.pxBy(P.pxRefOf(d));   // 12-05 B1：點位表、標籤、條件字裡的價位都是全頁價位寫法
       const h = renderToString(React.createElement(P.ChartArea, { d, p, srOn: false, kkOn: false, sc })).replace(/<!-- -->/g, "");
       const lines = Object.fromEntries([...h.matchAll(/<line class="sc-lv (\w+)"[^>]*data-p="([^"]+)"/g)].map((x) => [x[1], +x[2]]));
       // 11-24 稽核：右側標籤寫「劇本進場／劇本停損／劇本出場1／劇本出場2」（跟策略的停損、進場分開）；點位表欄名不變
@@ -1407,7 +1407,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.deepStrictEqual(g4, [2], "被拒只退一次（1.5 秒內按離開不會又跳回鋪滿）");
     assert.ok(/if \(e\.key === "Escape"\) setFs\(0\);/.test(raw), "退路 Esc 離開");
     assert.ok(/\(W - KL - KR\)/.test(raw) && /live\.current = \{ a, b, N: NX, W: kw, ext \}/.test(raw), "框選換算用目前的圖寬（12-01 加未來區 ext；12-02 抵扣價推演模擬沿用）");
-    assert.ok(/setKw\(Math\.min\(fs \? Infinity : KW_FIT, Math\.max\(KW, Math\.round\(\(\(fs \? kh : KH\) \* el\.clientWidth\) \/ h\)\)\)\)/.test(raw) && raw.includes('const box = !pane ? null : fs ? pane : narrow() ? null : pane.classList.contains("ta-sp") ? el.closest(".ta-kreg") : pane;') && raw.includes("if (!box) { setKw(KW); return undefined; }"), "全螢幕量寬高反推圖寬；桌機平常／開面板縮進第一個畫面（12-05 主對話：所有面板一致量上面那格，SMC 不例外）；手機回 KW");
+    assert.ok(raw.includes("return Math.min(fs ? Infinity : KW_FIT, Math.max(KW, Math.round(((fs ? kh : KH) * el.clientWidth) / h)));") && raw.includes("const box = !pane ? null : fs ? pane : narrow() ? null : pane;") && raw.includes("const fit = () => setKw(kwMeasure(el, box, fs, kh));") && raw.includes("if (!box) { setKw(KW); return undefined; }"), "全螢幕量寬高反推圖寬；桌機平常縮進第一個畫面、開任何面板照整欄算（12-05 B2，圖不縮）；手機回 KW");
     const kh = (w) => renderToString(React.createElement(P.KChart, { d: { tf: "D", symbol: { yahoo: "X", market: "us" }, chart: {} }, full: { bars: [{ t: "2026-01-01", o: 1, h: 2, l: 0.5, c: 1.5, v: 1 }, { t: "2026-01-02", o: 1.5, h: 2.5, l: 1, c: 2, v: 1 }], c: [1.5, 2], k0: 0 }, smas: [], yr: null, a: 0, b: 2, gaps: [], islands: [], rolls: [], w }));
     assert.ok(kh(undefined).includes('viewBox="0 0 1000 526"') && kh(1600).includes('viewBox="0 0 1600 526"'), "KChart 依量到的寬重畫（高 526＝KH）");
   });
@@ -1640,11 +1640,13 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(!off.includes('class="cr-v"') && !off.includes("data-crsum") && !off.includes("data-crpanel") && !off.includes("dd-dot") && !off.includes("data-crgo"), "關：不畫線、沒摘要、沒模擬鈕、不畫黃點");
     const on = ca({ d, p: sma, crOn: true });
     const C = B.slice(0, n - 1).map((x) => x[4]), r = crLib.exports.crit(C, n - 2, [5, 10, 20]);
-    assert.ok(on.includes("data-crsum") && on.includes(B[n - 2][0] + " 收盤 " + lib3.fpx(B[n - 2][4]) + "（最後一根已收完的 K）"), "摘要的「今天」＝最後一根已收完的 K");
+    const FP = P.pxBy(P.pxRefOf(d)), CF = P.crFp(r, FP);   // 12-05 B1：全頁價位寫法；b／c 整數時照方向取整（b 進位、c 捨去）
+    assert.ok(on.includes("data-crsum") && on.includes(B[n - 2][0] + " 收盤 " + FP(B[n - 2][4]) + "（最後一根已收完的 K）"), "摘要的「今天」＝最後一根已收完的 K");
     assert.ok(on.indexOf("data-crsum") < on.indexOf('<svg class="ta-k"') && on.indexOf("data-crpanel") > on.indexOf('<svg class="ta-k"'), "摘要在圖上方、回看統計在圖下");
-    assert.ok(!on.includes(lib3.fpx(B[n - 1][4])), "盤中未定那根不進");
-    const tx = crLib.exports.crText(r, "根", lib3.fpx), vs = [["b", tx.bv], ["a", r.close], ["c", tx.cv]].filter((z) => z[1] != null);   // b 進位、c 捨去
-    assert.ok(vs.length >= 2 && vs.every(([k, v]) => on.includes(">" + k + " " + lib3.fpx(v) + "</text>") && on.includes('data-abc="' + k + '"')), "右軸 a／b／c 大標籤＋摘要三列：" + vs.map((z) => z.join(" ")).join("、"));
+    assert.ok(!on.includes(lib3.fpx(B[n - 1][4])) && !on.includes(FP(B[n - 1][4])), "盤中未定那根不進");
+    const tx = crLib.exports.crText(r, "根", CF), vs = [["b", tx.bv], ["a", r.close], ["c", tx.cv]].filter((z) => z[1] != null);   // b 進位、c 捨去
+    assert.ok(vs.length >= 2 && vs.every(([k, v]) => on.includes(">" + k + " " + (k === "a" ? FP : CF)(v) + "</text>") && on.includes('data-abc="' + k + '"')), "右軸 a／b／c 大標籤＋摘要三列：" + vs.map((z) => z.join(" ")).join("、"));
+    assert.ok(vs.every(([k, v]) => k === "a" || +CF(v).replace(/,/g, "") === (k === "b" ? Math.ceil(v) : Math.floor(v))), "12-05 B1：b／c 寫成整數時 b 進位、c 捨去（收在寫出來的價一定越過門檻）：" + vs.map(([k, v]) => k + " " + v + "→" + CF(v)).join("、"));
     assert.deepStrictEqual([...on.matchAll(/<tr data-abc="(\w)"/g)].map((x) => x[1]), ["b", "a", "c"], "摘要三列 b／a／c");
     assert.ok(on.includes(tx.b) && on.includes(tx.a) && on.includes(tx.c), "摘要三列＝crText");
     assert.ok(!/以上|以下|負價/.test(on.slice(on.indexOf("data-crsum"), on.indexOf('<svg class="ta-k"'))) && /收在(高於|低於|比現價)/.test(tx.b + tx.c), "白話一律高於／低於（12-02 審查）");
@@ -1691,12 +1693,12 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const sbh = kc(5, sb);
     assert.strictEqual((sbh.match(/class="cr-hit"/g) || []).length, 5, "b／c 情境：感應區照走過的根數");
     assert.ok(sbh.includes('data-p="' + sb.close + '"') && Math.abs(G.ya - G.dots[0][1][20][1]) < 1e-6, "b／c 情境：扣到推演 K 的黃點落在情境價（SVG 與 canvas）");
-    assert.ok(sbh.includes("推演出來的 K（假設每根都收在 " + sb.sc + " " + lib3.fpx(sb.close) + "）") || !sbh.includes("推演出來的 K"), "b／c 情境：推演黃點浮框寫收在 b／c 價（12-02 審查）");
+    assert.ok(sbh.includes("推演出來的 K（假設每根都收在 " + sb.sc + " " + CF(sb.close) + "）") || !sbh.includes("推演出來的 K"), "b／c 情境：推演黃點浮框寫收在 b／c 價（12-02 審查）");
     const cs = fs.readFileSync(path.join(ROOT, "app", "ta", "ta.css"), "utf8");
     assert.ok(cs.includes(".ta-crst{flex-basis:100%;min-height:2.9em}") && raw.includes('disabled={end} data-crpause=""'), "狀態字獨佔一列、暫停鈕播完只停用：播放中圖不上下跳（12-02 審查）");
-    assert.strictEqual(P.crInfo(sb, 5, "根").title, "第 5 根（假設每根都收在 " + sb.sc + " " + lib3.fpx(sb.close) + "）", "b／c 浮框寫收在 b／c 價");
-    const st = P.crStat(sb, 5, "根");
-    assert.ok(st[0] === "第 5 根／20" && st[1].startsWith(sb.sc + " 每根都收在 " + sb.sc + " " + lib3.fpx(sb.close) + "：") && st[1].includes("｜短 " + lib3.fpx(sb.path[4].ma[0])), "播放狀態字：第幾根＋三條均線值");
+    assert.strictEqual(P.crInfo(sb, 5, "根", FP).title, "第 5 根（假設每根都收在 " + sb.sc + " " + CF(sb.close) + "）", "b／c 浮框寫收在 b／c 價");
+    const st = P.crStat(sb, 5, "根", FP);
+    assert.ok(st[0] === "第 5 根／20" && st[1].startsWith(sb.sc + " 每根都收在 " + sb.sc + " " + CF(sb.close) + "：") && st[1].includes("｜短 " + FP(sb.path[4].ma[0])), "播放狀態字：第幾根＋三條均線值");
     const info = P.crInfo(r, 10, "根");
     assert.strictEqual(P.crInfo(r, 20, "根").sub, "三條均線疊在現價上、都走平", "第 20 根（長均線 20）：照實寫疊在現價上、走平");
     assert.ok(info.title.startsWith("第 10 根") && info.rows.length === 3 && [info.sub, ...info.rows.map(([, v]) => v)].every((v) => !/買|賣|做多|做空/.test(v)), "浮動說明只描述均線值與狀態");
@@ -1825,8 +1827,12 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(/\.ta-blktab\{min-height:64px\}/.test(mob) && /\.ta-rstt-bar \.ta-tab,\.ta-opt-sub \.ta-tab\{min-height:56px;padding:6px 14px\}/.test(mob), "手機 @media 裡子分頁鈕要 min-height:56px");
     assert.ok(/label: "最高", num: true, render: \(x\) => px\(x\.high\)/.test(raw) && /label: "最低", num: true, render: \(x\) => px\(x\.low\)/.test(raw) && /minimumFractionDigits: nd, maximumFractionDigits: nd/.test(raw), "③ 價位用補零的 px");
     const kk = { n: 3, t: ["2026-11-01", "2026-11-02", "2026-11-03"], H: [46565.7, 45972.26, 1], L: [46000, 45000.5, 1], C: [1, 1, 1], V: [1, 1, 1], cur: [{ j: 0, rank: 1 }, { j: 1, rank: 2 }], ev: [] };
-    const h = renderToString(React.createElement(P.KeyKList, { view: { a: 0, b: 3, from: "a", to: "b", kk } }));
-    for (const v of ["46,565.70", "45,972.26", "46,000.00", "45,000.50"]) assert.ok(h.includes(">" + v + "<"), v + " 沒照同一位數：" + h);
+    // 12-05 B1：改全頁價位寫法（現價 ≥1000 寫整數、其他 2 位；ref＝view.ref＝現價），不再看整張表補零
+    const h = renderToString(React.createElement(P.KeyKList, { view: { a: 0, b: 3, from: "a", to: "b", kk, ref: 46100 } }));
+    for (const v of ["46,566", "45,972", "46,000", "45,001"]) assert.ok(h.includes(">" + v + "<"), v + " 沒照全頁價位寫法：" + h);
+    assert.ok(!/>4[56],\d{3}\.\d/.test(h), "≥1000 沒有小數：" + h);
+    const hs = renderToString(React.createElement(P.KeyKList, { view: { a: 0, b: 3, from: "a", to: "b", kk: { ...kk, H: [152.3, 150, 1], L: [148, 147.456, 1] }, ref: 150.1 } }));
+    for (const v of ["152.30", "150.00", "148.00", "147.46"]) assert.ok(hs.includes(">" + v + "<"), v + " ＜1000 寫 2 位：" + hs);
     // 全部整數（台指期）不補 .00
     const ki = { ...kk, H: [23456, 23400, 1], L: [23000, 22950, 1] };
     const hi = renderToString(React.createElement(P.KeyKList, { view: { a: 0, b: 3, from: "a", to: "b", kk: ki } }));
@@ -1899,9 +1905,11 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     }
     // 4. 支撐／壓力價位：千分位、同一位數；全整數不補 .00
     const lv = (side, lo, hi) => ({ side, lo, hi, cats: ["swing"], N: 0, conf: null, score: 2, dist: 1, distPct: 1, testing: false, star: false, src: [{ k: side === "R" ? "high" : "low", t: "2026-12-01" }], last: 1 });
-    const sr = (r, s) => renderToString(React.createElement(P.SrLevels, { an: { ok: true, tf: "D", t: "2026-12-03", tol: 1, atr: 2 }, rows: [lv("R", r, r), lv("S", s, s)] }));
-    const h1 = sr(45563.44, 44000);
-    assert.ok(h1.includes("<b>45,563.44</b>") && h1.includes("<b>44,000.00</b>"), "千分位＋同一位數：" + h1);
+    const sr = (r, s, px) => renderToString(React.createElement(P.SrLevels, { an: { ok: true, tf: "D", t: "2026-12-03", tol: 1, atr: 2, px }, rows: [lv("R", r, r), lv("S", s, s)] }));
+    const h1 = sr(45563.44, 44000, 44800);   // 12-05 B1：全頁價位寫法（an.px ≥1000 寫整數），不再整張表補零
+    assert.ok(h1.includes("<b>45,563</b>") && h1.includes("<b>44,000</b>") && !h1.includes(".00"), "千分位＋現價 ≥1000 寫整數：" + h1);
+    const h3 = sr(152.5, 148, 150);
+    assert.ok(h3.includes("<b>152.50</b>") && h3.includes("<b>148.00</b>"), "現價＜1000 寫 2 位：" + h3);
     const h2 = sr(23456, 22950);
     assert.ok(h2.includes("<b>23,456</b>") && h2.includes("<b>22,950</b>") && !h2.includes(".00"), "整數不補 .00：" + h2);
   });
@@ -2290,7 +2298,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(!/!free && smc/.test(kcSrc) && kcSrc.indexOf("for (const g of glAt)") < kcSrc.indexOf("for (const z of smMust) smPut(z, true)"), "關鍵K 字不因 SMC 改點；缺字重排在 SMC 字之前");
     const caSrc = raw.slice(raw.indexOf("function ChartArea("), raw.indexOf("function Legend("));
     // 12-05 主對話撤回：所有面板一致（12-03 兩格版面量上面那格），SMC 不另算；KChart 裡兩個排字根因（關鍵K 字照畫、缺字先排）保留
-    assert.ok(!raw.includes("smcV") && caSrc.includes('pane.classList.contains("ta-sp") ? el.closest(".ta-kreg") : pane;') && /\[fs, !!scr, blk, kh,/.test(caSrc), "SMC 跟分析線圖等面板同一套 kw 算法（量上面那格）");
+    assert.ok(!raw.includes("smcV") && caSrc.includes("setKw(kwMeasure(el, box, fs, kh))") && !caSrc.includes('el.closest(".ta-kreg") : pane') && /\[fs, !!scr, blk, kh,/.test(caSrc), "SMC 跟分析線圖等面板同一套 kw 算法（12-05 B2：一律照整欄 .ta-pane 算＝跟線圖同一個圖寬）");
     // 12-05 審查：「一半約」用原始值 (起點＋推進)/2、照面板位數四捨五入（不准先取整再補零）
     { const h = smcTx(F2330, 66); assert.ok(h.includes("假設推進到 2,645，一半約 2,413（示意）") && !h.includes("2,413.0"), "2330@-66 一半＝(2,180＋2,645)/2＝2,412.5，整數面板四捨五入成約 2,413（不補 .0）"); }
     assert.ok(smcTx(FNQ, 48).includes("假設推進到 28,840，一半約 27,420（示意）"), "NQ@-48 整數面板：27,419.75 四捨五入成約 27,420（不帶動整面板位數）");
@@ -2319,6 +2327,72 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     // 樣式：不加依螢幕寬度換版
     const css = fs.readFileSync(path.join(ROOT, "app", "ta", "ta.css"), "utf8");
     assert.ok(css.includes("svg.ta-k .smc-t{") && css.includes(".ta-smccats{") && css.includes(".ta-smcnote{") && !/@media[^{]*\{[^}]*smc/.test(css) && !css.includes(".ta-scm{"), "樣式");
+  });
+  await t("12-05 B1 全頁價位寫法：跟〔分析線圖〕〔SMC〕同一套（現價 ≥1000 寫整數、其他 2 位）；同一個價位全頁一種寫法；回測、選擇權、頁首、刻度、距離、量不動；B2 開面板 kw 不變", async () => {
+    const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
+    // 1. 規則＝lib fmtPx；ref＝最後一根已收完 K 的收盤（盤中未定那根不算）
+    const f4 = P.pxBy(27119.25), f2 = P.pxBy(150.57);
+    assert.deepStrictEqual([f4(27627.5), f4(26443.75), f4(999.996), f4(null), f4("x")], ["27,628", "26,444", "1,000", "—", "—"], "≥1000 寫整數");
+    assert.deepStrictEqual([f2(123.4), f2(1234.5), f2(0)], ["123.40", "1,234.50", "0.00"], "＜1000 寫 2 位（看現價，不看這個數自己）");
+    assert.strictEqual(P.pxRefOf({ bars_completed: 2, history: { c: [10, 1200.5, 900] }, chart: { bars: [] } }), 1200.5, "ref＝第 bars_completed 根的收盤（盤中未定那根不算）");
+    assert.strictEqual(P.pxRefOf({ chart: { bars: [{ c: 5 }, { c: 6 }] } }), 6, "沒有 history 用 chart.bars");
+    assert.deepStrictEqual([P.pxYue(f4)(27419.75), P.pxYue(f4)(27420), P.pxYue(f2)(652.125), P.pxYue(f2)(652.13)], ["約 27,420", "27,420", "約 652.13", "652.13"], "衍生的中點不是剛好＝四捨五入加「約」");
+    // 2. lib 印好的字裡的價位：換寫法；出場1、SMA20、第 1 條、倍、ATR、根、%、日期時間不動
+    const s0 = "收盤站上反彈頂 27,792.75 且量 ≥ 前 20 根均量 1.5 倍；出場1 之後收盤跌破 SMA20（進場那根 SMA20 27,628.49）；最低價觸及進場 − 5 ATR 26,436.5（回落底 24,976.5 太遠）；第 1 條交易均線（11-20 14:00，量 3.6 倍、實體 2.8 ATR）；停損 157.91（10.6%）比出場1 遠太多；最近 60 根";
+    assert.strictEqual(P.pxTxt(s0, f4), "收盤站上反彈頂 27,793 且量 ≥ 前 20 根均量 1.5 倍；出場1 之後收盤跌破 SMA20（進場那根 SMA20 27,628）；最低價觸及進場 − 5 ATR 26,437（回落底 24,977 太遠）；第 1 條交易均線（11-20 14:00，量 3.6 倍、實體 2.8 ATR）；停損 158（10.6%）比出場1 遠太多；最近 60 根", "≥1000");
+    assert.strictEqual(P.pxTxt("收盤站上反彈頂 152.3 且量 ≥ 前 20 根均量 1.5 倍；出場2 之後收盤跌破 SMA10；停損 148（3.1%）", f2), "收盤站上反彈頂 152.30 且量 ≥ 前 20 根均量 1.5 倍；出場2 之後收盤跌破 SMA10；停損 148.00（3.1%）", "＜1000");
+    // 3. 同一個價位在撐壓表、③ 關鍵K、② 缺口、劇本（標籤浮框、點位表、條件字、由來）、止漲止跌、抵扣價全頁同一種寫法
+    const strip = (h) => h.replace(/<!-- -->/g, "");
+    for (const [ref, v, want, bad] of [[2300, 2350.5, "2,351", "2,350.5"], [150, 123.4, "123.40", "123.4<"]]) {
+      const fp = P.pxBy(ref), lvR = { side: "R", lo: v, hi: v, cats: ["swing"], N: 0, conf: null, score: 2, dist: 1, distPct: 1, testing: false, star: false, src: [{ k: "high", t: "2026-12-01" }], last: 1 };
+      const kk = { n: 2, t: ["2026-11-01", "2026-11-02"], H: [v, 1], L: [v - 10, 1], C: [1, 1], V: [1, 1], cur: [{ j: 0, rank: 1 }], ev: [] };
+      const view = { a: 0, b: 2, from: "a", to: "b", kk, ref, gaps: [{ i: 0, date: "2026-11-01", dir: "up", bottom: v - 20, top: v, fill: "none", open_bottom: v - 20, open_top: v }], islands: [] };
+      const plan = { kind: "entry", name: "進場", cond: "收盤站上反彈頂 " + v.toLocaleString("en-US", { maximumFractionDigits: 4 }), p: v, t: "", level: v };
+      const scr = { lv: [{ k: "T", name: "反彈頂", p: v, why: "低點之後的最高點" }, { k: "ATR", name: "ATR20", p: 28.29, why: "近 20 根" }, { k: "V20", name: "前 20 根均量", p: 110872, why: "量" }] };
+      const out = {
+        sr: strip(renderToString(React.createElement(P.SrLevels, { an: { ok: true, tf: "D", t: "2026-12-03", tol: 1, atr: 2, px: ref }, rows: [lvR] }))),
+        kk: strip(renderToString(React.createElement(P.KeyKList, { view }))),
+        gap: strip(renderToString(React.createElement(P.Gaps || (() => null), { view }))),
+        plan: strip(renderToString(React.createElement(P.ScPlan, { scr, cur: { plan: [plan] }, fp }))),
+        tip: JSON.stringify(P.scInfo({ name: "x", dir: 1 }, plan, fp).rows),
+        ks: JSON.stringify(P.ksInfo({ t: "2026-11-01", i: 0, si: 1, stage: "release", label: "x", type: "doji", hi: v, lo: v - 10 }, [{ t: "a" }, { t: "b" }], "D", 2, fp).rows),
+      };
+      for (const [k, h] of Object.entries(out)) if (k !== "gap" || P.Gaps) assert.ok(h.includes(want) && !h.includes(bad), k + " 要寫 " + want + "：" + h.slice(0, 600));
+      assert.ok(out.plan.includes(">28.29<") && out.plan.includes(">110,872<"), "ATR20（距離）、前 20 根均量（量）照舊寫法：" + out.plan);
+    }
+    // 4. 實際資料整頁掃：NQ 4H（現價 ≥1000）劇本＋抵扣價推演＋關鍵K＋撐壓表＋分析線圖，千分位的價位一律沒有小數；同一份資料縮成百分之一（＜1000）一律 2 位
+    const fx = JSON.parse(fs.readFileSync(path.join(ROOT, "tests", "ta_5stage_nq4h.json"), "utf8"));
+    const dOf = (B) => { const n = B.length, col = (j) => B.map((x) => x[j]); return { tf: "4H", symbol: { yahoo: "NQ=F", code: "NQ1!", market: "fut", timezone: "America/New_York" }, bars_completed: n,
+      history: { t: col(0), o: col(1), h: col(2), l: col(3), c: col(4), v: col(5) }, chart: { bars: B.slice(-120).map((x) => ({ t: x[0], o: x[1], h: x[2], l: x[3], c: x[4], v: x[5] })), overlays: { gaps: { cols: [], rows: [] }, islands: [] } } }; };
+    const ce = console.error;
+    const page = (B) => { const d = dOf(B), p = lib3.normParams({ ma: "sma", ma_n: [5, 10, 20] }).p, an = P.anOf(d, p); console.error = () => {};
+      try { return [d, strip(renderToString(React.createElement(P.ChartArea, { d, p, srOn: false, kkOn: true, sc: "up", crOn: true, sr: an ? { rows: an.levels, tf: an.tf, t: an.t, px: an.px, cats: P.readSrCat() } : null })))
+        + strip(renderToString(React.createElement(P.SrLevels, { an, rows: an.levels.slice(0, 8) }))) + strip(renderToString(React.createElement(P.AnView, { an, cats: ["swing", "vol", "gap", "test", "pat"] })))]; } finally { console.error = ce; } };
+    const txt = (h) => h.replace(/<text class="ax"[^>]*>[^<]*<\/text>/g, " ").replace(/<[^>]+>/g, " ").replace(/&[a-z]+;/g, " ");   // 縱軸刻度不走這套
+    const [d4, h4] = page(fx.bars), t4 = txt(h4.replace(/容差 [^）]*）/g, ""));
+    const dec4 = [...t4.matchAll(/(?<![\d.,])\d{1,3}(?:,\d{3})+\.\d+/g)].map((m) => t4.slice(m.index - 12, m.index + m[0].length + 4));
+    assert.ok(t4.includes("劇本") && h4.includes("data-crsum") && h4.includes("data-scplan") && dec4.length === 0, "≥1000 的價位沒有小數（" + P.pxRefOf(d4) + "）：" + JSON.stringify(dec4.slice(0, 8)));
+    const SB = fx.bars.map(([t0, o, h, l, c, v]) => [t0, o / 100, h / 100, l / 100, c / 100, v]), lo = Math.min(...SB.map((x) => x[3])) * 0.8, hi = Math.max(...SB.map((x) => x[2])) * 1.2;
+    const [, h2] = page(SB), t2 = txt(h2.replace(/容差 [^）]*）/g, ""));
+    const bad2 = [...t2.matchAll(/(?<![\d.,:\-A-Za-z])\d[\d,]*(?:\.\d+)?(?![\d.,:\-]| ?(?:倍|%|根|天|ATR|點|x))/g)].filter((m) => { const v = +m[0].replace(/,/g, ""); return v >= lo && v <= hi && !/^\d[\d,]*\.\d\d$/.test(m[0]); }).map((m) => t2.slice(m.index - 12, m.index + m[0].length + 4));
+    assert.ok(t2.includes("劇本") && bad2.length === 0, "＜1000 的價位一律 2 位小數：" + JSON.stringify(bad2.slice(0, 8)));
+    // 5. 不走這套的：回測（圖上進出場字、持倉標籤、表）、選擇權、頁首報價、縱軸刻度、刺破點數、損益點數
+    assert.ok(raw.includes('(s === 1 ? "多進 " : "空進 ") + fpx(t.entry)') && raw.includes('t: w + fpx(v), col, nt: "", tip') && raw.includes('{ label: "進場價", num: true, render: (t) => fnum(t.entry)') && raw.includes('fpx(it.p)') && raw.includes("{fnum(lastB && lastB.c)}")
+      && raw.includes('{fnum(p, hi - lo < 50 ? 1 : 0)}') && raw.includes('["刺破", fpx(q.pen) + " 點"') && raw.includes('fpx(Math.abs(r.pnl)) + " 點（"'), "回測、選擇權、頁首、刻度、距離照舊");
+    { const a0 = raw.indexOf("function smcProtTxt("), a1 = raw.indexOf("function SmcView(");   // SMC 面板的字由 smcPanel 整段改寫成面板位數（另有測試）
+      let o = 0; const left = raw.split("\n").map((l) => { const z = [l, o]; o += l.length + 1; return z; }).filter(([l, o0]) => l.includes("fpx(") && !(o0 >= a0 && o0 < a1) && !l.startsWith("import "))
+        .filter(([l]) => l.split("fpx(").slice(1).some((x) => !/^(?:q\.pen\)|Math\.abs\(r\.pnl\)\)|t\.entry\)|t\.exit_px\)|it\.p\)|v\), col|x\.p\) : fp\(x\.p\))/.test(x)));
+      assert.ok(!raw.includes("pxFmt(") && left.length === 0, "顯示用的價位不再直接用 fpx／pxFmt（只剩回測、持倉、選擇權、刺破／損益點數、ATR20／均量）：" + left.map(([l]) => l.trim().slice(0, 120)).join(" ｜ ")); }
+    // 6. B2：開面板（兩格）也照整欄 .ta-pane 的高算＝跟線圖同一個 kw（上面那格自己捲），全螢幕照舊
+    const box = (top, extra = {}) => ({ getBoundingClientRect: () => ({ top }), scrollTop: 0, clientHeight: 600, ...extra });
+    const sib = { className: "ta-navw", offsetHeight: 40, nextElementSibling: null };
+    const mk = (sp, kTop, kScroll) => { const kreg = box(100, { scrollTop: kScroll }), pane = box(100, { classList: { contains: (c) => sp && c === "ta-sp" } });
+      return [{ getBoundingClientRect: () => ({ top: kTop }), clientWidth: 1200, nextElementSibling: sib, closest: (q) => (q === ".ta-kreg" ? kreg : null) }, pane]; };
+    const [elL, paneL] = mk(false, 160, 0), kwL = P.kwMeasure(elL, paneL, false, 526);
+    for (const sc of [0, 37, 120]) { const [el, pane] = mk(true, 160 - sc, sc); assert.strictEqual(P.kwMeasure(el, pane, false, 526), kwL, "開面板（上面那格捲 " + sc + "）kw＝線圖 " + kwL); }
+    assert.strictEqual(kwL, Math.min(1600, Math.max(1000, Math.round((526 * 1200) / (600 - 60 - 40 - 28)))), "kw＝KH×寬÷（欄高−上方−圖下−28）");
+    assert.ok(kwL > 1000 && kwL < 1600, "假資料的 kw 不能卡在上下限（不然測不出差別）：" + kwL);
+    const [elF, paneF] = mk(false, 160, 0); assert.strictEqual(P.kwMeasure(elF, paneF, true, 632), Math.max(1000, Math.round((632 * 1200) / (600 - 60 - 40 - 28))), "全螢幕照舊（kh、不封頂）");
   });
   console.log(fails ? "FAILED " + fails : "all passed");
   process.exit(fails ? 1 : 0);
