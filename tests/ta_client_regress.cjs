@@ -2297,6 +2297,11 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     // 12-05 審查：小表分界跟劇本成立條件同一段推進（比起訖價，不比一半）→ 同一個字串；不同段不硬套
     { const h = smcTx(FTW, 1); assert.ok(h.includes("收盤跌回 50% 平衡價約 42,706 以下") && h.includes("溢價／折價分界 約 42,706 ") && !h.includes("42,705"), "TWII@-1 劇本跟小表同一個數、同一種寫法（約 42,706）"); }
     { const h = smcTx(F2330, 222); assert.ok(h.includes("溢價／折價分界 約 1,463 ") && h.includes("一半約 1,460（示意）"), "2330@-222 劇本那段（1,360～1,560）跟分界那段（1,375～1,550）不同：分界照自己的 1,462.5（約 1,463）"); }
+    // 12-05 C5：出場＝這段推進的最低（高）點、極值在示意段 → 寫假設（實際 K 別處剛好同價也算示意，不能只比價位）；② 50% 平衡價兩端都是實際 K → 不寫示意
+    { const F12 = FXS.find((x) => x.name === "NQ_4h_n12"), dd = mkD(F12, 454, "1H"), h = text(renderToString(React.createElement(P.SmcView, { d: dd, s: P.smcOf(dd), cats: [], onCat: () => {} })).replace(/<!-- -->/g, "")).replace(/ +/g, " ");
+      assert.ok(h.includes("假設推進到 29,122，一半約 29,733（示意）") && h.includes("對面的流動性：最低價碰到下方流動性（這段推進的最低點）；假設推進到 29,122（示意）") && !h.includes("下方流動性 29,122"), "NQ 1H@-454 成立條件跟對面的流動性同一個示意價，兩行都寫假設"); }
+    { const h = smcTx(F2330, 444); assert.ok(h.includes("最低價碰到下方流動性（這段推進的最低點）；假設推進到 960（示意）") && !h.includes("下方流動性 960"), "2330@-444 推進最低點 960 在示意段（實際 K 別處也有 960）"); }
+    { const h = smcTx(F2330, 419); assert.ok(h.includes("收盤跌回 50% 平衡價 1,058.00 以下") && h.includes("下方流動性 955.00（外部低點）") && !h.includes("1,058.00（示意）"), "2330@-419 50% 平衡價＝(1,160＋955)/2，兩端都是實際 K，不寫示意"); }
     // 12-05 B2／B4：門檻補註三種句子（假的偵測結果直接餵 smcProtTxt）：劇本走法寫明是假設的走法、另外兩種不提根數
     { const dd = (prot, b0) => ({ state: { prot: prot == null ? null : { p: prot } }, breaks: { ext: b0 ? [b0] : [] } });
       assert.strictEqual(P.smcProtTxt(dd(105, { i: 330, swing_i: 300, type: "BOS", dir: "down", level: 90 }), 320, true, 105, 1, 1, " 105"), "（照這條劇本的走法，會先收盤跌破 90、結構往下延續一次，受保護的高點就換成 105）", "① 示意段裡往下延續一次（被跌破的低點是實際 K）");

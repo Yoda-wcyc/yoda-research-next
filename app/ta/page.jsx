@@ -2524,7 +2524,9 @@ function smcItem(x, r, tf, bars, det) {
     else if (pe && near(pe.p, B) && st[0]) fail += "（收盤" + (dir === 1 ? "站上外部高點" : "跌破外部低點") + (simPx(st[0].p) ? "" : " " + smcFp(st[0].p)) + "、結構延續後，受保護的" + (dir === 1 ? "低" : "高") + "點換成" + (st[1] && st[1].sim ? "這個價位" : " " + smcFp(B)) + "；" + cr + "它就是" + turn + "）";
   }
   const tl = (x.lv || []).find((l) => l.name === "對面的流動性");
-  if ((tl && String(tl.why).includes("示意")) || simPx(pl("ex1").level)) tgt = String(tgt).replace(/ ([\d,.]+)（([^）]+)）$/, (m, p, w) => (w.startsWith("這段推進") ? "（" + w + "）；假設推進到 " : "（之後出現的" + w + "）；假設在 ") + p + "（示意）");
+  // 12-05 C5：出場＝這段推進的最高（低）點時，看推進那段（起點～成立那根）的實際 K 有沒有碰到這個價：沒有＝極值在示意段（simPx 只比價位，實際 K 別處剛好同價會漏判）
+  const s0 = st[si === 1 ? 1 : 0], legSim = !!src && !!s0 && /（這段推進的最[高低]點）$/.test(tgt) && !(!s0.sim && src.slice(s0.k, Math.min(NA, pl("entry").k + 1)).some((b) => near(dir === 1 ? b.h : b.l, pl("ex1").level)));
+  if ((tl && String(tl.why).includes("示意")) || simPx(pl("ex1").level) || legSim) tgt = String(tgt).replace(/ ([\d,.]+)（([^）]+)）$/, (m, p, w) => (w.startsWith("這段推進") ? "（" + w + "）；假設推進到 " : "（之後出現的" + w + "）；假設在 ") + p + "（示意）");
   const steps = st.map(step).map((t, j) => (hold && st[j].name === "回測" ? t.replace(/收盤守住(?:較高的低點|較低的高點)$/, hold) : t));
   return { steps, when: smcWord(when), fail: smcWord(fail), tgt: smcWord(tgt) };
 }
