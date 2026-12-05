@@ -2507,6 +2507,10 @@ function smcProtTxt(dd, NA, sim, p, dir, tick, pw) {
   if (!same && sim) return "（照這條劇本假設的走法，走到這一步受保護的" + hiW + "點會是" + pw + "）";
   return "（劇本只看近期走勢，近期的受保護" + hiW + "點是" + pw + "）";
 }
+// 劇本② lv「50% 平衡價」寫的推進起訖（取到跳動的實際價）seg 與一半 v（toFixed(6) 去浮點尾巴：(704.93＋704.98)/2 不能變 704.95499…）；沒有回 null
+const smcEqSeg = (x) => { const l = (x.lv || []).find((v) => v.name === "50% 平衡價" && String(v.why).includes("進場那根")), m = l && String(l.why).match(/推進 ([\d,.]+)～([\d,.]+) 的一半/);
+  const seg = m ? [+m[1].replace(/,/g, ""), +m[2].replace(/,/g, "")] : null;
+  return seg && { seg, v: +((seg[0] + seg[1]) / 2).toFixed(6) }; };
 function smcItem(x, r, tf, bars, det) {
   const st = x.steps || [], si = ["sweep_ob", "discount", "cont"].indexOf(x.id), dir = r && r.dir === -1 ? -1 : 1, tick = (r && r.tick) || 0;
   const src = bars ? bars.slice(-SMC_WIN) : null, NA = src ? src.length : Infinity, sims = x.sim || [];
@@ -2544,6 +2548,10 @@ function smcItem(x, r, tf, bars, det) {
     if (og && !og.sim) for (let j = og.k; j < NA; j++) mA = Math.max(mA, ex(src[j]));
     for (let j = NA; j <= ek && j - NA < sims.length; j++) mS = Math.max(mS, ex(sims[j - NA]));
     if (ek >= NA && mS > mA) when = asm(when, /(?<= 50% 平衡價) ([\d,.]+)(?= 以[上下]$)/, () => "假設推進到 " + smcFp(dir === 1 ? mS : -mS) + "，一半約 " + smcFp((+og.p + (dir === 1 ? mS : -mS)) / 2)).replace(/平衡價 以([上下])；/, "平衡價以$1；");
+  }
+  if (si === 1 && !/一半約/.test(when)) {   // 12-05：實際段的 50% 平衡價用起訖原始值的一半（劇本庫先取到跳動、面板再補零＝假精確：(1,160＋955)/2＝1,057.5 不是 1,058.00）；面板照位數印、除不盡加「約」
+    const sg = smcEqSeg(x);
+    if (sg) when = when.replace(/(?<= 50% 平衡價 )[\d,.]+(?= 以[上下]$)/, smcFp(sg.v));
   }
   if (si === 2 && st[2] && st[2].sim) when = asm(when, / ([\d,.]+)$/, (m) => "假設那根" + (dir === 1 ? "高點" : "低點") + "在 " + m[1]);
   if ((si === 0 && st[0] && simPx(st[0].p)) || ((si === 1 || si === 2) && st[1] && st[1].sim)) fail = asm(fail, / ([\d,.]+)$/, (m) => "假設這個價位在 " + m[1]);
@@ -2631,7 +2639,7 @@ function SmcView({ d, s, cats, onCat }) {
     try {
       const o = { tf: s.tf, mkt: g(d, "symbol", "market"), tz: g(d, "symbol", "timezone"), ext: s.ext };
       const ups = [1, -1].map((dir) => smcScenarios(s.bars, { ...o, dir }));
-      const eqs = ups.flatMap((r) => r.list.flatMap((x) => (x && x.lv ? x.lv.filter((l) => l.name === "50% 平衡價" && String(l.why).includes("進場那根")).map((l) => ({ v: +l.p, tick: r.tick, seg: (String(l.why).match(/推進 ([\d,.]+)～([\d,.]+) 的一半/) || []).slice(1).map((v) => +v.replace(/,/g, "")) })) : [])));
+      const eqs = ups.flatMap((r) => r.list.flatMap((x) => { const sg = x && smcEqSeg(x); return sg ? [{ v: sg.v, tick: r.tick, seg: sg.seg }] : []; }));   // v＝劇本成立條件印的那個數（起訖原始值的一半，12-05）
       return { ...smcScFmt(s.tf, ups, s.bars, s.det), eqs };
     } catch (e) { console.error("[ta] 市場結構劇本計算失敗", e); return { msg: "劇本這次算不出來。", dirs: [] }; }
   }, [s]);   // eslint-disable-line react-hooks/exhaustive-deps
