@@ -131,7 +131,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     .replace('"../../lib/ta-smc-scen"', JSON.stringify(path.join(ROOT, "lib", "ta-smc-scen.js").replace(/\\/g, "/")))
     .replace('"./WaveView"', JSON.stringify(path.join(ROOT, "app", "ta", "WaveView.jsx").replace(/\\/g, "/")))
     .replace('"./ShortView"', JSON.stringify(path.join(ROOT, "app", "ta", "ShortView.jsx").replace(/\\/g, "/")))
-    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readMarks, readPo, ScBtns, TbMenu, MnRow, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readCr, CritPanel, CritSum, crInfo, crStat, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, KeyKList, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readKk, readKs, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS, rfViews, SUB_H, ksInfo, kfInfo, ksNear, SrLevels, AnView, readSr2, readSrCat, anOf, chartLv, dataSrc, readSmcCat, SMC_CATS, SMC_NOTE, smcOf, smcScFmt, smcWord, smcLvRows, smcStateTxt, smcPanel, SmcView };\n";
+    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readMarks, readPo, ScBtns, TbMenu, MnRow, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readCr, CritPanel, CritSum, crInfo, crStat, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, KeyKList, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readKk, readKs, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS, rfViews, SUB_H, ksInfo, kfInfo, ksNear, SrLevels, AnView, readSr2, readSrCat, anOf, chartLv, dataSrc, readSmcCat, SMC_CATS, SMC_NOTE, smcOf, smcScFmt, smcWord, smcLvRows, smcStateTxt, smcPanel, smcProtTxt, SmcView };\n";
   const Mod = require("module");
   const libSrc = transformSync(fs.readFileSync(path.join(ROOT, "lib", "ta-trade.js"), "utf8"), opts).code;
   const lib = new Mod(path.join(ROOT, "lib", "ta-trade.js")); lib.paths = Mod._nodeModulePaths(ROOT); lib._compile(libSrc, lib.id);
@@ -1407,7 +1407,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.deepStrictEqual(g4, [2], "被拒只退一次（1.5 秒內按離開不會又跳回鋪滿）");
     assert.ok(/if \(e\.key === "Escape"\) setFs\(0\);/.test(raw), "退路 Esc 離開");
     assert.ok(/\(W - KL - KR\)/.test(raw) && /live\.current = \{ a, b, N: NX, W: kw, ext \}/.test(raw), "框選換算用目前的圖寬（12-01 加未來區 ext；12-02 抵扣價推演模擬沿用）");
-    assert.ok(/setKw\(Math\.min\(fs \? Infinity : KW_FIT, Math\.max\(KW, Math\.round\(\(\(fs \? kh : KH\) \* el\.clientWidth\) \/ h\)\)\)\)/.test(raw) && raw.includes('const sp = !!pane && pane.classList.contains("ta-sp"), kreg = sp ? el.closest(".ta-kreg") : null;') && raw.includes("const box = !pane ? null : fs ? pane : narrow() ? null : sp && !smcV ? kreg : pane;") && raw.includes("if (!box) { setKw(KW); return undefined; }"), "全螢幕量寬高反推圖寬；桌機平常／開面板縮進第一個畫面（SMC 除外：照整欄高，開關前後圖一樣）；手機回 KW");
+    assert.ok(/setKw\(Math\.min\(fs \? Infinity : KW_FIT, Math\.max\(KW, Math\.round\(\(\(fs \? kh : KH\) \* el\.clientWidth\) \/ h\)\)\)\)/.test(raw) && raw.includes('const box = !pane ? null : fs ? pane : narrow() ? null : pane.classList.contains("ta-sp") ? el.closest(".ta-kreg") : pane;') && raw.includes("if (!box) { setKw(KW); return undefined; }"), "全螢幕量寬高反推圖寬；桌機平常／開面板縮進第一個畫面（12-05 主對話：所有面板一致量上面那格，SMC 不例外）；手機回 KW");
     const kh = (w) => renderToString(React.createElement(P.KChart, { d: { tf: "D", symbol: { yahoo: "X", market: "us" }, chart: {} }, full: { bars: [{ t: "2026-01-01", o: 1, h: 2, l: 0.5, c: 1.5, v: 1 }, { t: "2026-01-02", o: 1.5, h: 2.5, l: 1, c: 2, v: 1 }], c: [1.5, 2], k0: 0 }, smas: [], yr: null, a: 0, b: 2, gaps: [], islands: [], rolls: [], w }));
     assert.ok(kh(undefined).includes('viewBox="0 0 1000 526"') && kh(1600).includes('viewBox="0 0 1600 526"'), "KChart 依量到的寬重畫（高 526＝KH）");
   });
@@ -2036,7 +2036,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     delete globalThis.localStorage;
     assert.ok(raw.includes('const SMCCAT_KEY = "yoda_ta_smccat";') && raw.includes("lsSet(SMCCAT_KEY, JSON.stringify(v))"), "勾選存 yoda_ta_smccat");
     // 面板開著才算、才畫
-    assert.ok(raw.includes('const smcD = useMemo(() => (view === "smc" ? smcOf(dv) : null), [view, dv]);') && raw.includes('smc={smcX} smcV={view === "smc"} sub={ov.sub}'), "面板開著才算，圖吃 smcX");
+    assert.ok(raw.includes('const smcD = useMemo(() => (view === "smc" ? smcOf(dv) : null), [view, dv]);') && raw.includes("smc={smcX} sub={ov.sub}") && !raw.includes("smcV"), "面板開著才算，圖吃 smcX");
     assert.ok(raw.includes('<SmcView d={dv} s={smcD} cats={smcCat} onCat={pickSmcCat} />'), "面板內容");
     // 〔圖層▾〕沒有 SMC、圖層數字不算；〔劇本〕沒有〔型態｜SMC〕
     const l0 = raw.indexOf("  const layers = ["), lay = raw.slice(l0, raw.indexOf("\n  ];", l0));
@@ -2151,15 +2151,15 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
       assert.ok(/data-smc-lv="(ob|liq|pd)"/.test(h) || h.includes("目前沒有還沒失效的訂單塊") || h.includes("離現價 6 倍平均波動以內沒有關鍵價位"), tag + " 關鍵價位表");
       // 主對話 12-04 S2-3：小表只列離現價 6 倍平均波動以內（跟劇本同一把尺：最後 320 根的平均波動）；有省略才寫那句
       const wb = s.bars.slice(-320), A = atr14(wb.map((b) => b.h), wb.map((b) => b.l), wb.map((b) => b.c)).pop(), c0 = s.bars[s.bars.length - 1].c;
-      for (const m of h.matchAll(/data-smc-lv="[^"]+"><td>[^<]*<\/td><td class="mono">([^<]+)</g)) { const [lo, hi = lo] = m[1].split("～").map(num);
-        assert.ok((c0 >= lo && c0 <= hi ? 0 : Math.min(Math.abs(c0 - lo), Math.abs(c0 - hi))) <= 6 * A + 1e-9, tag + " 小表價位離現價在 6 倍平均波動內：" + m[1] + "（現價 " + c0 + "，平均波動 " + A + "）"); }
+      for (const m of h.matchAll(/data-smc-lv="[^"]+"><td>[^<]*<\/td><td class="mono">([^<]+)</g)) { const [lo, hi = lo] = m[1].replace(/^約 /, "").split("～").map(num), rd = 0.5 * Math.pow(10, -((m[1].split(".")[1] || "").length));   // 12-05 B1：價位照面板位數四捨五入（≥1000 整數），差在半個尾數內
+        assert.ok((c0 >= lo && c0 <= hi ? 0 : Math.min(Math.abs(c0 - lo), Math.abs(c0 - hi))) <= 6 * A + rd + 1e-9, tag + " 小表價位離現價在 6 倍平均波動內：" + m[1] + "（現價 " + c0 + "，平均波動 " + A + "）"); }
       const all0 = s.det.obs.length + Math.min(3, s.det.liquidity.sweeps.length) + (s.det.pd ? 1 : 0), shown = (h.match(/data-smc-lv=/g) || []).length;
       assert.strictEqual(h.includes(">離現價超過 6 倍平均波動的不列<"), shown < all0 && shown > 0, tag + " 有省略（" + shown + "/" + all0 + "）、還有剩才寫那句；一列都沒有只寫一句");
       if (shown < all0) nHid++;
       // 分界那列寫明是哪一段推進（起訖日期），跟劇本裡的 50% 平衡價分得開
       const pdr = h.match(/data-smc-lv="pd"><td>[^<]*<\/td><td class="mono">[^<]+<\/td><td class="mut">([^<]+)</);
       if (pdr) assert.ok(/^(\d{4}-\d\d-\d\d|\d\d-\d\d \d\d:\d\d)～(\d{4}-\d\d-\d\d|\d\d-\d\d \d\d:\d\d) 那段推進（[\d,.]+～[\d,.]+）的一半；現價 [\d,.]+ 在(溢價區|折價區)|剛好在一半/.test(pdr[1]), tag + " 分界列出處有推進起訖：" + pdr[1]);
-      for (const m of h.matchAll(/data-smc-lv="[^"]+"><td>[^<]*<\/td><td class="mono">([^<]+)</g)) assert.ok(/^[\d,.]+(～[\d,.]+)?$/.test(m[1]) && (!/\d{4}/.test(m[1].split("～")[0].split(".")[0]) || m[1].includes(",")), tag + " 價位千分位：" + m[1]);
+      for (const m of h.matchAll(/data-smc-lv="[^"]+"><td>[^<]*<\/td><td class="mono">([^<]+)</g)) assert.ok(/^(約 )?[\d,.]+(～[\d,.]+)?$/.test(m[1]) && (!/\d{4}/.test(m[1].replace(/^約 /, "").split("～")[0].split(".")[0]) || m[1].includes(",")), tag + " 價位千分位（衍生值除不盡帶「約」，12-05 B1）：" + m[1]);
       const dc = [...h.matchAll(/data-smc-lv="[^"]+"><td>[^<]*<\/td><td class="mono">([^<]+)</g)].flatMap((m) => m[1].split("～").map((v) => (v.split(".")[1] || "").length));
       assert.ok(new Set(dc).size <= 1, tag + " 小表價位補零到同一位數：" + dc);
     }
@@ -2205,25 +2205,35 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const smcTx = (c, cut) => { const dd = mkD(c, cut), s = P.smcOf(dd); return text(renderToString(React.createElement(P.SmcView, { d: dd, s, cats: [], onCat: () => {} })).replace(/<!-- -->/g, "")).replace(/ +/g, " "); };
     const F2330 = FXS.find((x) => x.name === "2330_1d_n10"), FQQQ = FXS.find((x) => x.name === "QQQ_1d_n8"), FTW = FXS.find((x) => x.name === "TWII_1d_n10"), FNQ = FXS.find((x) => x.name === "NQ_4h_n10");
     { const h = smcTx(F2330, 45);
-      assert.ok(h.includes("要收盤站上受保護高點 2,535 才是結構轉多") && h.includes("結構轉多（還沒發生）：收盤站上受保護的高點 2,510，有力的突破（先收盤跌破外部低點 2,375、結構延續後，受保護的高點換成 2,510）"), "2330@-45 門檻 2,535→2,510 補實際原因：" + h.slice(h.indexOf("結構轉多（還沒發生）"), h.indexOf("結構轉多（還沒發生）") + 90)); }
+      assert.ok(h.includes("要收盤站上受保護高點 2,535 才是結構轉多") && h.includes("結構轉多（還沒發生）：收盤站上受保護的高點 2,510，有力的突破（照這條劇本的走法，會先收盤跌破 2,375、結構往下延續一次，受保護的高點就換成 2,510）"), "2330@-45 門檻 2,535→2,510 補實際原因：" + h.slice(h.indexOf("結構轉多（還沒發生）"), h.indexOf("結構轉多（還沒發生）") + 90)); }
     { const h = smcTx(FQQQ, 240);
-      assert.ok(h.includes("要收盤跌破受保護低點 558.84 才是結構轉空") && h.includes("結構轉空（還沒發生）：收盤跌破受保護的低點 600.28，有力的突破（先收盤站上外部高點 629.21、結構延續後，受保護的低點換成 600.28）"), "QQQ@-240 空方鏡像"); }
+      assert.ok(h.includes("要收盤跌破受保護低點 558.84 才是結構轉空") && h.includes("結構轉空（還沒發生）：收盤跌破受保護的低點 600.28，有力的突破（照這條劇本的走法，會先收盤站上 629.21、結構往上延續一次，受保護的低點就換成 600.28）"), "QQQ@-240 空方鏡像"); }
     { const h = smcTx(FNQ, 322);   // 換成的門檻本身是示意價位：不寫數字（數字已經在「假設 …（示意）」裡）
-      assert.ok(/結構轉多（還沒發生）：收盤站上受保護的高點，有力的突破；假設這個價位在 [\d,.]+（示意）（先收盤跌破外部低點 29,053\.00、結構延續後，受保護的高點換成這個價位）/.test(h), "NQ@-322 示意門檻不寫數字"); }
+      assert.ok(/結構轉多（還沒發生）：收盤站上受保護的高點，有力的突破；假設這個價位在 [\d,.]+（示意）（照這條劇本的走法，會先收盤跌破 29,053、結構往下延續一次，受保護的高點就換成這個價位）/.test(h), "NQ@-322 示意門檻不寫數字"); }
     let nNote = 0, nSame = 0;
     for (const [c, cuts] of [[F2330, [0, 20, 43, 44, 46, 60, 90, 441]], [FQQQ, [0, 166, 167, 192, 193, 239, 241]], [FTW, [0, 45, 47]], [FNQ, [0, 321, 323, 324, 346, 347, 348]]]) for (const cut of cuts) {
       const h = smcTx(c, cut), hd = h.match(/要收盤(站上|跌破)受保護(高|低)點 ([\d,.]+) 才是結構(轉多|轉空)/);
       for (const m of h.matchAll(/\n?(結構(轉多|轉空))（[^）]*）：收盤(站上|跌破)受保護的(高|低)點( [\d,.]+)?，[^\n]*?(?=失效條件|成立條件|多方訂單塊|空方訂單塊|推進起點|$)/g)) {
-        const y = m[5] ? num(m[5]) : num((m[0].match(/假設這個價位在 ([\d,.]+)（示意）/) || [])[1]), same = !hd || hd[4] !== m[2] || num(hd[3]) === y, has = m[0].includes("受保護的" + m[4] + "點換成");
+        const y = m[5] ? num(m[5]) : num((m[0].match(/假設這個價位在 ([\d,.]+)（示意）/) || [])[1]), same = !hd || hd[4] !== m[2] || num(hd[3]) === y, has = /（照這條劇本的走法，會先收盤|（照這條劇本假設的走法，|（劇本只看近期走勢，/.test(m[0]);
         assert.strictEqual(has, !same, c.name + "@-" + cut + " " + m[1] + " 門檻 " + y + " vs 標頭 " + (hd && hd[3]) + "：不同才補一句｜" + m[0].slice(0, 120));
         if (has) nNote++; else nSame++;
       }
     }
     assert.ok(nNote >= 15 && nSame >= 5, "門檻不同 " + nNote + " 處、相同 " + nSame + " 處");
     // 12-05 B5：回測較高的低點（較低的高點）的失效價在標頭門檻外側：成立時受保護點還是 A＝改寫成先到的 A；受保護點已換成 B（示意段才結構延續）＝照實際原因補一句，不改寫
-    assert.ok(smcTx(F2330, 90).includes("失效條件：成立後收盤跌破 2,210.0 就失效（跌破 2,210.0 已經是結構轉空；較高的低點 2,185.0 在更下面）"), "2330@-90 失效價取先到的 2,210");
+    { const h = smcTx(F2330, 90);
+      assert.ok(h.includes("失效條件：成立後收盤跌破 2,210 就失效（跌破 2,210 已經是結構轉空；較高的低點 2,185 在更下面）"), "2330@-90 失效價取先到的 2,210");
+      assert.ok(h.includes("回測（還沒發生）：最低價回到較高的低點之上半個平均波動之內，收盤守住 2,210（較高的低點 2,185 在更下面）") && !h.includes("收盤守住較高的低點"), "12-05 B3：回測守的也是 2,210（收在 2,185～2,210 已經結構轉空），整條劇本只有一個要守的價位"); }
+    // B3 掃過所有改寫成 A 的切點（多方 2330、空方鏡像 TWII／NQ 有就驗）：回測那步守的價＝失效價
+    for (const [c, cuts] of [[F2330, [87, 88, 89, 90, 91, 92]], [FTW, [0, 40, 41, 42, 43, 44, 45, 46, 47, 48]], [FNQ, [318, 319, 320, 321, 322]]]) for (const cut of cuts) {
+      const h = smcTx(c, cut);
+      for (const m of h.matchAll(/失效條件：成立後收盤(跌破|站上) ([\d,.]+) 就失效（/g)) {
+        const blk = h.slice(h.lastIndexOf("回測（", m.index), m.index);
+        assert.ok(blk.includes("收盤守住 " + m[2] + "（較") && !/收盤守住較(高的低|低的高)點/.test(blk), c.name + "@-" + cut + " 回測守 " + m[2] + "｜" + blk.slice(0, 120));
+      }
+    }
     { const h = smcTx(FTW, 45);
-      assert.ok(h.includes("失效條件：成立後收盤站上較低的高點 48,601.53（收盤跌破外部低點 45,398.43、結構延續後，受保護的高點換成 48,601.53；站上它就是結構轉多）") && !h.includes("就失效（"), "TWII@-45 結構延續還沒發生：失效價 48,601.53 本身就是新門檻，不改寫成 48,218.87"); }
+      assert.ok(h.includes("失效條件：成立後收盤站上較低的高點 48,602（收盤跌破外部低點 45,398、結構延續後，受保護的高點換成 48,602；站上它就是結構轉多）") && !h.includes("就失效（") && h.includes("收盤守住較低的高點"), "TWII@-45 結構延續還沒發生：失效價 48,602 本身就是新門檻，不改寫成 48,219（回測照舊守較低的高點）"); }
     // 12-05 B6：整個 SMC 面板（目前結構、劇本每一行、小表）價位補到同一位數
     const PXRE = /(?<![\d.,:\-])(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?![\d.,:\-A-Za-z]| ?(?:倍|%|根|小時))/g;
     for (const [c, cut] of [[F2330, 90], [F2330, 0], [FTW, 47], [FNQ, 0], [FNQ, 323], [FQQQ, 158]]) {
@@ -2231,7 +2241,22 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
       const ds = new Set((body.match(PXRE) || []).filter((m) => m !== "0.62" && m !== "0.79").map((m) => (m.split(".")[1] || "").length));
       assert.ok(ds.size === 1, c.name + "@-" + cut + " 面板價位位數一致：" + [...ds]);
     }
-    assert.ok(smcTx(F2330, 90).includes("要收盤跌破受保護低點 2,210.0 才是結構轉空") && smcTx(FNQ, 323).includes("假設這個價位在 29,847.50（示意）"), "目前結構句、劇本內文補零（2,210 → 2,210.0；29,847.5 → 29,847.50）");
+    // 12-05 B1：位數跟〔分析線圖〕同一套（lib fmtPx：現價 ≥1000 寫整數、其他 2 位），由現價決定，不被 50% 分界、一半帶動：2330 不會一天 2,210、隔天 2,210.0，也不補出 1,970.00
+    assert.ok(smcTx(F2330, 90).includes("要收盤跌破受保護低點 2,210 才是結構轉空") && !/\d,\d{3}\.\d/.test(smcTx(F2330, 90).replace(/\d{4}-\d\d-\d\d/g, "")), "2330@-90 整數（不因分界 2,372.5 補成 2,210.0）");
+    assert.ok(smcTx(FNQ, 323).includes("假設這個價位在 29,848（示意）") && smcTx(FQQQ, 240).includes("收盤跌破受保護的低點 600.28"), "NQ 現價 ≥1000 寫整數；QQQ 現價 <1000 寫 2 位");
+    { const ND = (c, cut, tf) => { const dd = mkD(c, cut, tf), s2 = P.smcOf(dd); return P.smcPanel(s2, { msg: "", dirs: [], eqs: [] }).nd; };
+      for (const [c, cuts] of [[F2330, [0, 45, 60, 66, 87, 90, 222]], [FTW, [0, 1, 45]], [FNQ, [0, 48, 323]], [FQQQ, [0, 158, 240]]]) for (const cut of cuts) {
+        const bs = c.bars.slice(0, c.bars.length - cut), c0 = bs[bs.length - 1][4];
+        assert.strictEqual(ND(c, cut), c0 >= 1000 ? 0 : 2, c.name + "@-" + cut + " 位數只看現價 " + c0);
+      } }
+    // 衍生值（50% 平衡價、分界、一半）在這個位數下不是剛好＝四捨五入加「約」；同一個數整個面板同一種寫法
+    { const h = smcTx(F2330, 90); assert.ok(h.includes("溢價／折價分界 約 2,373 ") && h.includes("一半約 2,285（示意）"), "2330@-90 分界 (2,210＋2,535)/2＝2,372.5 → 約 2,373"); }
+    for (const [c, cuts] of [[F2330, [0, 45, 66, 90, 222]], [FTW, [0, 1, 45, 87]], [FNQ, [0, 48, 322]], [FQQQ, [0, 158, 240]]]) for (const cut of cuts) {
+      const h = smcTx(c, cut), seen = {}, rest = h.replace(/約 [\d,.]+/g, "").replace(/\d{4}-\d\d-\d\d|\d\d-\d\d \d\d:\d\d/g, "");
+      for (const m of h.matchAll(/約 ([\d,.]+)/g)) seen[m[1]] = 1;
+      const bare = (t, v) => { for (let i = t.indexOf(v); i >= 0; i = t.indexOf(v, i + 1)) if (!/[\d,.]/.test(t[i - 1] || "") && !/[\d,.]/.test(t[i + v.length] || "")) return true; return false; };
+      for (const v in seen) assert.ok(!bare(rest, v), c.name + "@-" + cut + " " + v + " 有「約」也有不帶約的寫法");
+    }
     // 12-05 B7：開 SMC 不動其他東西——SMC 開關前後，非 SMC 的元素（刻度、縱軸、關鍵K 字、缺口字、撐壓標籤…）完全一樣（缺字重排在 SMC 字之前；關鍵K 字不因 SMC 改畫小點）
     const gapsOf = (c, cut) => { const bs = c.bars.slice(0, c.bars.length - cut), rows = [];
       for (let i = 1; i < bs.length; i++) { const up = bs[i][3] > bs[i - 1][2], dn = bs[i][2] < bs[i - 1][3]; if (!up && !dn) continue;
@@ -2255,16 +2280,26 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(nCmp >= 30 && nGl > 30, "比了 " + nCmp + " 組、缺字 " + nGl + " 個");
     const kcSrc = raw.slice(raw.indexOf("function KChart("), raw.indexOf("function ChartArea("));
     assert.ok(!/!free && smc/.test(kcSrc) && kcSrc.indexOf("for (const g of glAt)") < kcSrc.indexOf("for (const z of smMust) smPut(z, true)"), "關鍵K 字不因 SMC 改點；缺字重排在 SMC 字之前");
-    // 12-05 B7 根因（審查）：開 SMC 進兩格版面時 K 線區只剩約六成高，fit() 改量 .ta-kreg → kw 被推大、整張圖縮小、橫軸刻度換一組。SMC 照整欄高算 kw（K 線區自己捲）
     const caSrc = raw.slice(raw.indexOf("function ChartArea("), raw.indexOf("function Legend("));
-    assert.ok(/smcV = false \}\) \{/.test(caSrc) && caSrc.includes("sp && !smcV ? kreg : pane") && caSrc.includes("(box === pane && kreg ? kreg.scrollTop : 0)") && /\[fs, !!scr, blk, smcV, kh,/.test(caSrc), "SMC 開著 kw 照整欄高算，不改量上面那格");
-    assert.ok(raw.includes('smcV={view === "smc"}'), "頁面把 SMC 開關傳進 ChartArea");
+    // 12-05 主對話撤回：所有面板一致（12-03 兩格版面量上面那格），SMC 不另算；KChart 裡兩個排字根因（關鍵K 字照畫、缺字先排）保留
+    assert.ok(!raw.includes("smcV") && caSrc.includes('pane.classList.contains("ta-sp") ? el.closest(".ta-kreg") : pane;') && /\[fs, !!scr, blk, kh,/.test(caSrc), "SMC 跟分析線圖等面板同一套 kw 算法（量上面那格）");
     // 12-05 審查：「一半約」用原始值 (起點＋推進)/2、照面板位數四捨五入（不准先取整再補零）
-    { const h = smcTx(F2330, 66); assert.ok(h.includes("假設推進到 2,645.0，一半約 2,412.5（示意）") && !h.includes("一半約 2,413"), "2330@-66 一半＝(2,180＋2,645)/2＝2,412.5"); }
-    assert.ok(smcTx(FNQ, 48).includes("假設推進到 28,839.5，一半約 27,419.8（示意）"), "NQ@-48 面板一位小數：27,419.75 四捨五入成 27,419.8（不帶動整面板位數）");
+    { const h = smcTx(F2330, 66); assert.ok(h.includes("假設推進到 2,645，一半約 2,413（示意）") && !h.includes("2,413.0"), "2330@-66 一半＝(2,180＋2,645)/2＝2,412.5，整數面板四捨五入成約 2,413（不補 .0）"); }
+    assert.ok(smcTx(FNQ, 48).includes("假設推進到 28,840，一半約 27,420（示意）"), "NQ@-48 整數面板：27,419.75 四捨五入成約 27,420（不帶動整面板位數）");
     // 12-05 審查：小表分界跟劇本成立條件同一段推進（比起訖價，不比一半）→ 同一個字串；不同段不硬套
-    { const h = smcTx(FTW, 1); assert.ok(h.includes("收盤跌回 50% 平衡價 42,705.66 以下") && h.includes("溢價／折價分界 42,705.66 ") && !h.includes("42,705.67"), "TWII@-1 劇本跟小表都 42,705.66"); }
-    { const h = smcTx(F2330, 222); assert.ok(h.includes("溢價／折價分界 1,462.5 ") && h.includes("一半約 1,460.0（示意）"), "2330@-222 劇本那段（1,360～1,560）跟分界那段（1,375～1,550）不同：分界照自己的 1,462.5"); }
+    { const h = smcTx(FTW, 1); assert.ok(h.includes("收盤跌回 50% 平衡價約 42,706 以下") && h.includes("溢價／折價分界 約 42,706 ") && !h.includes("42,705"), "TWII@-1 劇本跟小表同一個數、同一種寫法（約 42,706）"); }
+    { const h = smcTx(F2330, 222); assert.ok(h.includes("溢價／折價分界 約 1,463 ") && h.includes("一半約 1,460（示意）"), "2330@-222 劇本那段（1,360～1,560）跟分界那段（1,375～1,550）不同：分界照自己的 1,462.5（約 1,463）"); }
+    // 12-05 B2／B4：門檻補註三種句子（假的偵測結果直接餵 smcProtTxt）：劇本走法寫明是假設的走法、另外兩種不提根數
+    { const dd = (prot, b0) => ({ state: { prot: prot == null ? null : { p: prot } }, breaks: { ext: b0 ? [b0] : [] } });
+      assert.strictEqual(P.smcProtTxt(dd(105, { i: 330, swing_i: 300, type: "BOS", dir: "down", level: 90 }), 320, true, 105, 1, 1, " 105"), "（照這條劇本的走法，會先收盤跌破 90、結構往下延續一次，受保護的高點就換成 105）", "① 示意段裡往下延續一次（被跌破的低點是實際 K）");
+      assert.strictEqual(P.smcProtTxt(dd(95, { i: 330, swing_i: 325, type: "BOS", dir: "up", level: 120 }), 320, true, 95, -1, 1, "這個價位"), "（照這條劇本的走法，會先收盤站上示意走法裡的一個高點、結構往上延續一次，受保護的低點就換成這個價位）", "① 空方鏡像、被站上的高點也是示意（不寫數字）");
+      const t2 = P.smcProtTxt(dd(110, { i: 300, swing_i: 290, type: "BOS", dir: "down", level: 90 }), 320, true, 105, 1, 1, " 105");
+      assert.strictEqual(t2, "（照這條劇本假設的走法，走到這一步受保護的高點會是 105）", "② 還沒發生、偵測的受保護點對不上");
+      const t3 = P.smcProtTxt(dd(105, { i: 300, swing_i: 290, type: "BOS", dir: "down", level: 90 }), 320, false, 105, 1, 1, " 105");
+      assert.strictEqual(t3, "（劇本只看近期走勢，近期的受保護高點是 105）", "③ 結構延續在實際 K 裡（不是劇本走法）＝近期走勢");
+      assert.strictEqual(P.smcProtTxt(dd(null, null), 320, false, 95, -1, 1, " 95"), "（劇本只看近期走勢，近期的受保護低點是 95）", "③ 空方、已發生的步驟");
+      assert.strictEqual(P.smcProtTxt(dd(105, { i: 330, swing_i: 300, type: "CHoCH", dir: "down", level: 90 }), 320, true, 105, 1, 1, " 105"), "（劇本只看近期走勢，近期的受保護高點是 105）", "示意段裡是結構轉空（不是延續）不套①");
+      for (const t of [t2, t3]) assert.ok(!/\d+ 根|最近 \d|320/.test(t), "不提根數：" + t); }
     // 距離上限：三個週期一律 6 倍平均波動
     const scSrc = fs.readFileSync(path.join(ROOT, "lib", "ta-smc-scen.js"), "utf8");
     assert.ok(scSrc.includes('const FARTF = { "1H": 6, "4H": 6, D: 6 }'), "距離上限 6 倍平均波動");

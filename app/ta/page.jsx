@@ -10,7 +10,7 @@ import { scenarios, deductionPoints } from "../../lib/ta-scenario";
 import { crit, dedAt, lookback, stateTxt, pathTxt, crText, crScen, lerpPts, crStart } from "../../lib/ta-critical";
 import { kstopSignals, kfallSignals, ksGroup } from "../../lib/ta-kstop";
 import { US_IDX, ttMkOf, isoDay, align, runStarts, barAt } from "../../lib/ta-overlay";
-import { analyze, pickLevels, renderAnalysis, catName, catShort, catOther, alsoText, srcText, testWord, fmtRange, vrText, dt as anDt, CATS, CAT_DEF, CAT_KEYS, capRows, mustRows } from "../../lib/ta-analyze";
+import { analyze, pickLevels, renderAnalysis, catName, catShort, catOther, alsoText, srcText, testWord, fmtPx, fmtRange, vrText, dt as anDt, CATS, CAT_DEF, CAT_KEYS, capRows, mustRows } from "../../lib/ta-analyze";
 import { smc as smcDetect, SMC_EXT, atr14 } from "../../lib/ta-smc";
 import { smcScenarios, WIN as SMC_WIN } from "../../lib/ta-smc-scen";
 
@@ -1667,7 +1667,7 @@ function RangeNav({ bars, a, b, onChange }) {
 // 圖＋導覽列＋圖下三個分頁：區間狀態放這裡（② 缺口的表跟著區間變；③ 關鍵K 固定最近 120 根）；父層用 key＝代號|週期，換代號或週期就重新掛載＝回到預設區間
 const KChartM = memo(KChart);
 const NO_ARR = [];
-function ChartArea({ d, p = DEF_P, mkOn = true, sr = null, ksOn = false, kkOn = true, sc = null, crOn = false, fsBtn = null, fs = false, blk = true, sub = null, lad = null, ol = null, ovFoot = null, smc = null, smcV = false }) {
+function ChartArea({ d, p = DEF_P, mkOn = true, sr = null, ksOn = false, kkOn = true, sc = null, crOn = false, fsBtn = null, fs = false, blk = true, sub = null, lad = null, ol = null, ovFoot = null, smc = null }) {
   const ch = d.chart || {};
   const full = useMemo(() => fullSeries(d), [d.history, ch.bars, d.bars_completed]);   // eslint-disable-line react-hooks/exhaustive-deps
   const N = full.bars.length;
@@ -1850,12 +1850,11 @@ function ChartArea({ d, p = DEF_P, mkOn = true, sr = null, ksOn = false, kkOn = 
   useEffect(() => {
     // 12-03 審查起桌機平常也縮進第一個畫面（只縮不放大：大螢幕照舊 KW）；開圖下面板時縮進上面那格 K 線區；手機整頁捲＝固定 KW
     const el = kref.current, pane = el && el.closest(".ta-pane");
-    // 12-05 B7 根因：開 SMC 改量上面那格（約六成高）→ kw 變大、整張圖跟橫軸刻度換一組。SMC 照沒開面板時的整欄高算（兩格的 K 線區自己捲），非 SMC 的東西開關前後一模一樣
-    const sp = !!pane && pane.classList.contains("ta-sp"), kreg = sp ? el.closest(".ta-kreg") : null;
-    const box = !pane ? null : fs ? pane : narrow() ? null : sp && !smcV ? kreg : pane;
+    // 12-05 主對話：所有面板（分析線圖、SMC…）一律量上面那格（12-03 兩格版面）；線圖 → 任何面板都重算一次圖寬，面板之間互切不會
+    const box = !pane ? null : fs ? pane : narrow() ? null : pane.classList.contains("ta-sp") ? el.closest(".ta-kreg") : pane;
     if (!box) { setKw(KW); return undefined; }
     const fit = () => {
-      const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop + (box === pane && kreg ? kreg.scrollTop : 0);   // 兩格時 .ta-pane 不捲、.ta-kreg padding-top 跟 .ta-pane 一樣 14px
+      const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
       let below = 0;
       for (let s = el.nextElementSibling; s && /ta-scfoot|ta-navw/.test(s.className); s = s.nextElementSibling) below += s.offsetHeight;
       const h = Math.max(fs ? 300 : 160, box.clientHeight - top - below - 28);
@@ -1866,7 +1865,7 @@ function ChartArea({ d, p = DEF_P, mkOn = true, sr = null, ksOn = false, kkOn = 
     if (ro) ro.observe(box);
     window.addEventListener("resize", fit);
     return () => { if (ro) ro.disconnect(); window.removeEventListener("resize", fit); };
-  }, [fs, !!scr, blk, smcV, kh, (ovFoot || []).length]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [fs, !!scr, blk, kh, (ovFoot || []).length]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {   // 開面板（兩格）時 K 線區放不下價格區：K 線區捲到價格區剛好整塊露出（標題列往上捲得回來）；算絕對位置，第一次開跟第二次開一樣
     const el = kref.current, box = el && !fs && el.closest(".ta-sp > .ta-kreg"), sv = el && (el.querySelector("svg.ta-k") || el);
     if (!box) return;
@@ -2462,6 +2461,16 @@ const smcWord = (s) => SMC_WORDS.reduce((z, [re, to]) => z.replace(re, to), Stri
 // 劇本裡還沒發生的步驟只寫條件、不寫示意 K 自己的統計；只能靠示意段算出的價位寫「假設 …（示意）」（主對話 12-04 S2-1）
 //   bars＝實際 K（劇本庫取最後 SMC_WIN 根，步驟的 k ≥ 根數＝示意段）；沒給 bars（測試假資料）＝只照 s.sim 換字，價位不判示意
 const smcFp = (x) => Number(x).toLocaleString("en-US", { maximumFractionDigits: 4 });   // 跟劇本庫印價位同一個格式
+// 劇本裡結構轉多（轉空）的門檻 p 跟面板最上面那句不同時補的一句（12-05 B2／B4；純函式，測試直接餵假的偵測結果）
+//   dd＝劇本看的實際 K＋示意 K 走到這一步的偵測，NA＝實際 K 根數，sim＝這一步還沒發生，pw＝價位字（示意價位＝「這個價位」）
+//   ① 示意段裡先往反方向結構延續一次＝這條劇本假設的走法（不是成立條件）；② 這一步還沒發生、受保護點跟偵測對不上＝照劇本假設的走法；③ 其他＝劇本只看近期走勢
+function smcProtTxt(dd, NA, sim, p, dir, tick, pw) {
+  const hiW = dir === 1 ? "高" : "低", pr = dd.state.prot, b0 = dd.breaks.ext[dd.breaks.ext.length - 1], same = !!pr && Math.abs(pr.p - p) <= tick / 2 + 1e-9;
+  if (same && b0 && b0.i >= NA && b0.type === "BOS" && b0.dir === (dir === 1 ? "down" : "up"))
+    return "（照這條劇本的走法，會先收盤" + (dir === 1 ? "跌破" : "站上") + (b0.swing_i < NA ? " " + fpx(b0.level) : "示意走法裡的一個" + (dir === 1 ? "低" : "高") + "點") + "、結構往" + (dir === 1 ? "下" : "上") + "延續一次，受保護的" + hiW + "點就換成" + pw + "）";
+  if (!same && sim) return "（照這條劇本假設的走法，走到這一步受保護的" + hiW + "點會是" + pw + "）";
+  return "（劇本只看近期走勢，近期的受保護" + hiW + "點是" + pw + "）";
+}
 function smcItem(x, r, tf, bars, det) {
   const st = x.steps || [], si = ["sweep_ob", "discount", "cont"].indexOf(x.id), dir = r && r.dir === -1 ? -1 : 1, tick = (r && r.tick) || 0;
   const src = bars ? bars.slice(-SMC_WIN) : null, NA = src ? src.length : Infinity, sims = x.sim || [];
@@ -2474,15 +2483,8 @@ function smcItem(x, r, tf, bars, det) {
   // 12-05 B4／B5：面板最上面那句的門檻 A＝整段歷史的受保護點（det.state.prot）。劇本裡的門檻跟 A 差超過半個跳動時照實際原因補一句（實際 K＋示意 K 重跑偵測找是哪一次突破換掉的，不硬套）
   const hd = src && det && det.state && det.state.prot ? det.state : null, A0 = hd ? hd.prot.p : null, ext = SMC_EXT[tf] || SMC_EXT.D;
   const detTo = (k) => smcDetect(src.concat(sims).slice(0, k), { ext, lite: true });
-  const hiW = dir === 1 ? "高" : "低", loW = dir === 1 ? "低" : "高", pxW = (p) => (simPx(p) ? "這個價位" : " " + smcFp(p));
-  const protNote = (k, p) => {   // 第 k 根之前受保護的 hiW 點已換成 p：原因＝示意段裡先出現同方向的結構延續（收盤越過外部 loW 點）
-    const dd = detTo(k), b0 = dd.breaks.ext[dd.breaks.ext.length - 1], pr = dd.state.prot;
-    if (!pr || !near(pr.p, p)) return "（照劇本前面的走法，走到這一步受保護的" + hiW + "點是" + pxW(p) + "）";
-    if (b0 && b0.i >= NA && b0.type === "BOS" && b0.dir === (dir === 1 ? "down" : "up"))
-      return "（先收盤" + (dir === 1 ? "跌破" : "站上") + "外部" + loW + "點" + (b0.swing_i < NA ? " " + fpx(b0.level) : "") + "、結構延續後，受保護的" + hiW + "點換成" + pxW(p) + "）";
-    return "（劇本只看最近 " + SMC_WIN + " 根，這段裡受保護的" + hiW + "點是 " + smcFp(p) + "）";
-  };
-  const chNote = (s) => (hd && hd.dir === (dir === 1 ? "down" : "up") && /^結構轉(?:多|空)$/.test(s.name) && s.p != null && !near(s.p, A0) ? protNote(s.k, +s.p) : "");
+  const pxW = (p) => (simPx(p) ? "這個價位" : " " + smcFp(p));
+  const chNote = (s) => (hd && hd.dir === (dir === 1 ? "down" : "up") && /^結構轉(?:多|空)$/.test(s.name) && s.p != null && !near(s.p, A0) ? smcProtTxt(detTo(s.k), NA, !!s.sim, +s.p, dir, tick, pxW(+s.p)) : "");
   const step = (s) => {
     let c0 = String(s.cond).replace("用推進起點那根的區間", obW);
     if (!s.sim) {
@@ -2511,14 +2513,20 @@ function smcItem(x, r, tf, bars, det) {
   if ((si === 0 && st[0] && simPx(st[0].p)) || ((si === 1 || si === 2) && st[1] && st[1].sim)) fail = asm(fail, / ([\d,.]+)$/, (m) => "假設這個價位在 " + m[1]);
   // 12-05 B5：回測較高的低點（較低的高點）的失效價 B 落在 A 外側：成立那根時受保護點還是 A＝收盤越過 A 一定先發生 → 改寫成先到的 A；
   //   受保護點已換成 B（結構延續還沒發生、示意段裡才發生）＝B 本身就是新的門檻，照實際原因補一句。只改字，劇本庫的失效價、5 倍上限判斷不動
+  let hold = null;
   if (si === 2 && hd && hd.dir === (dir === 1 ? "up" : "down") && (dir === 1 ? +pl("stop").level < A0 - tick / 2 : +pl("stop").level > A0 + tick / 2)) {
     const B = +pl("stop").level, pe = detTo(pl("entry").k + 1).state.prot, cr = dir === 1 ? "跌破" : "站上", turn = dir === 1 ? "結構轉空" : "結構轉多";
-    if (pe && near(pe.p, A0)) fail = "成立後收盤" + cr + " " + fpx(A0) + " 就失效（" + cr + " " + fpx(A0) + " 已經是" + turn + "；" + (dir === 1 ? "較高的低點" : "較低的高點") + (st[1] && st[1].sim ? "" : " " + smcFp(B)) + " 在更" + (dir === 1 ? "下" : "上") + "面）";
+    if (pe && near(pe.p, A0)) {
+      const bw = (dir === 1 ? "較高的低點" : "較低的高點") + (st[1] && st[1].sim ? "" : " " + smcFp(B)) + " 在更" + (dir === 1 ? "下" : "上") + "面";
+      fail = "成立後收盤" + cr + " " + fpx(A0) + " 就失效（" + cr + " " + fpx(A0) + " 已經是" + turn + "；" + bw + "）";
+      hold = "收盤守住 " + fpx(A0) + "（" + bw + "）";   // 12-05 B3：回測那步要守的也是 A（收在 B～A 之間已經結構轉空），整條劇本只有一個要守的價位
+    }
     else if (pe && near(pe.p, B) && st[0]) fail += "（收盤" + (dir === 1 ? "站上外部高點" : "跌破外部低點") + (simPx(st[0].p) ? "" : " " + smcFp(st[0].p)) + "、結構延續後，受保護的" + (dir === 1 ? "低" : "高") + "點換成" + (st[1] && st[1].sim ? "這個價位" : " " + smcFp(B)) + "；" + cr + "它就是" + turn + "）";
   }
   const tl = (x.lv || []).find((l) => l.name === "對面的流動性");
   if ((tl && String(tl.why).includes("示意")) || simPx(pl("ex1").level)) tgt = String(tgt).replace(/ ([\d,.]+)（([^）]+)）$/, (m, p, w) => (w.startsWith("這段推進") ? "（" + w + "）；假設推進到 " : "（之後出現的" + w + "）；假設在 ") + p + "（示意）");
-  return { steps: st.map(step), when: smcWord(when), fail: smcWord(fail), tgt: smcWord(tgt) };
+  const steps = st.map(step).map((t, j) => (hold && st[j].name === "回測" ? t.replace(/收盤守住(?:較高的低點|較低的高點)$/, hold) : t));
+  return { steps, when: smcWord(when), fail: smcWord(fail), tgt: smcWord(tgt) };
 }
 // 兩個方向的劇本結果 → 面板要列的字（純函式，tests/ta_client_regress.cjs〔SMC〕那段直接餵假的結果測）
 function smcScFmt(tf, ups, bars, det) {
@@ -2536,7 +2544,7 @@ function smcScFmt(tf, ups, bars, det) {
 const smcAtr = (bars) => { const b = bars.slice(-SMC_WIN), a = atr14(b.map((x) => +x.h), b.map((x) => +x.l), b.map((x) => +x.c)); return a[a.length - 1]; };
 //   eqs＝劇本成立條件裡印的 50% 平衡價 [{ v, tick, seg: [起, 訖] }]：推進起訖跟分界那段一樣（各差不到半個跳動）＝同一段推進，用劇本印的那個數
 //   （劇本庫用取到跳動的起訖價算一半，跟分界的原始值最多差一個跳動，只比一半會配錯段或配不到；審查 12-05：TWII 42,705.66 vs 42,705.67）
-function smcLvRows(det, tf, bars, eqs = [], nd = null) {
+function smcLvRows(det, tf, bars, eqs = [], F0 = null) {
   const rows = [];
   for (const o of det.obs) rows.push({ k: "ob", nm: o.side === "bull" ? "多方訂單塊" : "空方訂單塊", p: o.hi, lo: o.lo, vs: [o.lo, o.hi], px: (F) => F(o.lo) + "～" + F(o.hi),
     why: (F) => smcT(o.t, tf) + " 那根，" + o.status + "；收盤" + (o.side === "bull" ? "跌破 " + F(o.lo) : "站上 " + F(o.hi)) + "＝失效" });
@@ -2550,23 +2558,26 @@ function smcLvRows(det, tf, bars, eqs = [], nd = null) {
   const A = bars && bars.length ? smcAtr(bars) : NaN, c = bars && bars.length ? +bars[bars.length - 1].c : NaN;
   const dist = (x) => (x.lo != null && c >= x.lo && c <= x.p ? 0 : Math.min(Math.abs(c - x.p), x.lo != null ? Math.abs(c - x.lo) : Infinity));
   const keep = A > 0 && Number.isFinite(c) ? rows.filter((x) => dist(x) <= 6 * A) : rows;
-  const F = nd == null ? pxFmt(keep.flatMap((x) => x.vs)) : pxNd(nd);   // 跟 ③ 關鍵K、支撐壓力表一樣：整張表補零到同一位數（nd＝整個 SMC 面板的位數，smcPanel 給）
+  const F = F0 || pxFmt(keep.flatMap((x) => x.vs));   // F0＝整個 SMC 面板的價位寫法（smcPanel 給）；沒給＝跟 ③ 關鍵K、支撐壓力表一樣整張表補零到同一位數
   return { rows: keep.sort((u, v) => v.p - u.p).map((x) => ({ ...x, px: x.px(F), why: x.why(F) })), hid: rows.length - keep.length };
 }
-// 整個 SMC 面板的價位補到同一位數（12-05 B6）：nd＝面板上所有價位（目前結構句、劇本每一行、小表）照 fpx 的最多小數位，再全部用同一支 pxNd(nd)。
+// 整個 SMC 面板的價位位數（12-05 B1）：跟同一檔的〔分析線圖〕同一套（lib fmtPx：現價 ≥1000 寫整數、其他 2 位）＝由現價決定，不被 50% 這類衍生值帶動、不因當天面板有哪些數字而變。
+//   衍生值（50% 平衡價、溢價／折價分界、一半）在這個位數下不是剛好＝四捨五入、前面加「約」；同一個數整個面板只有一種寫法（照數值判，不照出現的位置）
 //   字裡的價位＝千分位數字、後面不接 倍／%／根／小時／英文字、不在日期時間裡；0.62／0.79＝回檔區比例，不是價位
 const SMC_PXRE = /(?<![\d.,:\-])(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?![\d.,:\-A-Za-z]| ?(?:倍|%|根|小時))/g;
 const smcIsPx = (m) => m !== "0.62" && m !== "0.79";
 function smcPanel(s, sc) {
-  const eqs = (sc && sc.eqs) || [], head = smcStateTxt(s.det, s.tf, s.bars.length), lv0 = smcLvRows(s.det, s.tf, s.bars, eqs);
+  const eqs = (sc && sc.eqs) || [], head = smcStateTxt(s.det, s.tf, s.bars.length), c0 = +s.bars[s.bars.length - 1].c;
   const txt = (x) => (x.why != null ? [x.why] : [...x.steps, x.when, x.fail, x.tgt]);
-  const all = [head, sc.msg || "", ...sc.dirs.flatMap((g2) => g2.items.flatMap(txt))];
-  const dec = (m) => (m.split(".")[1] || "").length;
-  // 「一半約」＝原始值 (起點＋推進)/2，不帶動位數，照面板位數四捨五入（審查 12-05：先取整再補零＝假精確）
-  const nd = Math.max(0, ...all.flatMap((t) => (String(t).replace(/一半約 [\d,.]+/g, "").match(SMC_PXRE) || []).filter(smcIsPx).map(dec)), ...lv0.rows.flatMap((x) => x.vs).map((v) => dec(fpx(v))));
-  const F = pxNd(nd), P = (t) => String(t).replace(SMC_PXRE, (m) => (smcIsPx(m) ? F(+m.replace(/,/g, "")) : m));
+  const all = [head, sc.msg || "", ...sc.dirs.flatMap((g2) => g2.items.flatMap(txt))], num = (m) => +m.replace(/,/g, "");
+  const nd = (fmtPx(c0, c0).split(".")[1] || "").length, F0 = pxNd(nd);
+  const der = new Set([...eqs.map((x) => +x.v), ...(s.det.pd ? [+s.det.pd.eq] : []), ...all.flatMap((t) => [...String(t).matchAll(/(?:平衡價|一半約) ([\d,.]+)/g)].map((m) => num(m[1])))]);
+  const inex = new Set([...der].filter((v) => Math.abs(num(F0(v)) - v) > 1e-9).map(F0));   // 印出來同一個字的衍生值（劇本庫取到跳動的 652.13、分界原始值 652.125）一起帶「約」
+  const yue = (v) => der.has(v) && inex.has(F0(v));
+  const F = (v) => (yue(+v) ? "約 " : "") + F0(v);
+  const P = (t) => String(t).replace(SMC_PXRE, (m, o, str) => (!smcIsPx(m) ? m : (yue(num(m)) && !str.slice(0, o).endsWith("約 ") ? "約 " : "") + F0(num(m)))).replace(/平衡價 約 /g, "平衡價約 ");
   const dirs = sc.dirs.map((g2) => ({ ...g2, items: g2.items.map((x) => (x.why != null ? { ...x, why: P(x.why) } : { ...x, steps: x.steps.map(P), when: P(x.when), fail: P(x.fail), tgt: P(x.tgt) })) }));
-  return { nd, head: P(head), msg: sc.msg ? P(sc.msg) : "", dirs, ...smcLvRows(s.det, s.tf, s.bars, eqs, nd) };
+  return { nd, head: P(head), msg: sc.msg ? P(sc.msg) : "", dirs, ...smcLvRows(s.det, s.tf, s.bars, eqs, F) };
 }
 function smcStateTxt(det, tf, n) {
   const e = det.breaks.ext[det.breaks.ext.length - 1], z = TF_ZH[tf] || tf;
@@ -3876,7 +3887,7 @@ export default function TaPage() {
                 ) : null}
                 <BadBanner d={d} />
                 <Boundary reset={bkey}><ChartArea key={(symInfo.yahoo || sym) + "|" + d.tf} d={d} p={applied} mkOn={mkOn} sr={srX} kkOn={kkOn} ksOn={ksOn} blk={view === "chart"} sc={SC_TFS.includes(d.tf) ? scOn : null} crOn={crOn}
-                  smc={smcX} smcV={view === "smc"} sub={ov.sub} lad={ov.lad} ol={ov.ol} ovFoot={ov.foot} fsBtn={fsBtn} fs={!!fs} /></Boundary>
+                  smc={smcX} sub={ov.sub} lad={ov.lad} ol={ov.ol} ovFoot={ov.foot} fsBtn={fsBtn} fs={!!fs} /></Boundary>
                 <Boundary reset={bkey}><Legend d={d} p={applied} /></Boundary>
                 {(d.notes || []).length ? <div className="ta-notes">資料註記：{d.notes.join("；")}</div> : null}
                 <Boundary reset={bkey}><SrLevels an={an} rows={srRows} cats={srCat} /></Boundary>
