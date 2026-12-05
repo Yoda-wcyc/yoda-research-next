@@ -3728,12 +3728,12 @@ export default function TaPage() {
   const nc = nt.chart || {}, nv = view === "chart" || fs ? {} : nt[view] || {};
   const ns = { n: (nc.n || 0) + (nv.n || 0), err: nc.err || "", at: nc.at };
   const pErr = !nc.err && nv.err ? nv.err : "";
+  const rfSt = ns.n ? "更新中…" : ns.err ? "更新失敗：" + ns.err : pErr ? "面板更新失敗：" + pErr : ns.at ? "已更新 " + hm(ns.at) + (rfNote ? "（" + rfNote + "）" : "") : nv.at ? "面板已更新 " + hm(nv.at) : "";   // 單行截斷、完整字放 title（12-05）
   const rfBtn = (
     <div className="ta-rf">
       <button type="button" className="ta-tab ta-rfbtn" data-rf="" aria-label="立刻更新 K 線與目前面板的資料" title="重抓 K 線與目前面板的資料"
         disabled={!!ns.n || (view === "chart" && !sym)} onClick={() => { for (const v of rfViews(view)) refresh(v, true); }}>⟳ 立刻更新</button>
-      <span className={"ta-rfst" + ((ns.err || pErr) && !ns.n ? " warn" : "")} role="status" aria-live="polite"
-        title={(ns.err || pErr) && !ns.n ? ns.err || pErr : undefined}>{ns.n ? "更新中…" : ns.err ? "更新失敗：" + ns.err : pErr ? "面板更新失敗：" + pErr : ns.at ? "已更新 " + hm(ns.at) + (rfNote ? "（" + rfNote + "）" : "") : nv.at ? "面板已更新 " + hm(nv.at) : ""}</span>
+      <span className={"ta-rfst" + ((ns.err || pErr) && !ns.n ? " warn" : "")} role="status" aria-live="polite" title={rfSt || undefined}>{rfSt}</span>
     </div>
   );
   const mktSeg = (

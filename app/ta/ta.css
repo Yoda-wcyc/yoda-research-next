@@ -522,12 +522,13 @@ html[data-theme="light"] .ta-sh{--sh-purple:#8944ab}
 .ta-sh-bc p{margin:4px 0} .ta-sh-bc ul{margin:4px 0;padding-left:18px} .ta-sh-bc li{margin:3px 0}
 .ta-sh-bc .src{font-size:calc(12px*var(--scale));color:var(--dim);margin-top:6px}
 /* 〔立刻更新〕（12-01）：工具列最右；旁邊小字＝更新中…／已更新 HH:MM／更新失敗：原因（太長截斷，滑過看全文）。手機寬換行照排、不截字 */
-.ta-rf{display:flex;align-items:center;gap:4px;margin-left:auto;min-width:0}
+/*   桌機（12-05）：狀態字不把〔立刻更新〕擠到下一行（面板讀取失敗的長字會讓工具列變高、圖寬重算）——grid 第 2 欄 minmax(0,max-content)＝最小寬 0，只有鈕放不下才換行；照字寬靠右、放不下截斷 */
+.ta-rf{display:grid;grid-template-columns:auto minmax(0,max-content);justify-content:end;align-items:center;column-gap:4px;margin-left:auto;min-width:0;flex:1 1 0}
 .ta-tabs .ta-tab.ta-rfbtn{border-color:var(--border);background:var(--surface2);color:var(--text);padding:3px 8px;white-space:nowrap}
 .ta-tabs .ta-tab.ta-rfbtn:hover:not(:disabled){border-color:var(--accent)}
 .ta-rfst{color:var(--dim);font-size:calc(12px*var(--scale));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:18em}
 @media (max-width:760px),(max-device-width:760px){
-  .ta-rf{margin-left:0;flex-wrap:wrap;max-width:100%}
+  .ta-rf{display:flex;flex:0 1 auto;margin-left:0;flex-wrap:wrap;max-width:100%}
   .ta-rfst{white-space:normal;max-width:100%}
 }
 /* 同一張 K 線第二期（12-03）：副圖、波段訊號梯子、選擇權價位 */

@@ -1602,6 +1602,11 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(fs.readFileSync(path.join(ROOT, "app", "ta", "WaveView.jsx"), "utf8").includes("（新一期報告發佈後才會更新）") && fs.readFileSync(path.join(ROOT, "app", "ta", "SwingView.jsx"), "utf8").includes("資料到 {x.through} 收盤（美股報告做完後上傳）"), "波浪／波段訊號");
     const css = fs.readFileSync(path.join(ROOT, "app", "ta", "ta.css"), "utf8"), mob = css.slice(css.lastIndexOf("@media (max-width:760px)"));
     assert.ok(/\.ta-rf\{[^}]*margin-left:0;flex-wrap:wrap;max-width:100%\}/.test(mob) && /\.ta-rfst\{white-space:normal;max-width:100%\}/.test(mob), "手機寬換行、不撐出水平捲動");
+    // 12-05：桌機狀態字不換行——「面板更新失敗：…」長字不能把〔立刻更新〕擠到第 3 行（工具列變高、.ta-pane 變矮、圖寬重算）；單行截斷、完整字放 title；手機照舊 flex 換行
+    { const csx = fs.readFileSync(path.join(ROOT, "app", "ta", "ta.css"), "utf8");
+      assert.ok(/\n\.ta-rf\{display:grid;grid-template-columns:auto minmax\(0,max-content\);justify-content:end;[^}]*flex:1 1 0\}/.test(csx) && /\.ta-rfst\{[^}]*white-space:nowrap;overflow:hidden;text-overflow:ellipsis/.test(csx), "桌機：狀態欄最小寬 0、靠右、截斷加省略號");
+      assert.ok(/\.ta-rf\{display:flex;flex:0 1 auto;margin-left:0;flex-wrap:wrap/.test(mob), "手機寬改回 flex 換行");
+      assert.ok(raw.includes('role="status" aria-live="polite" title={rfSt || undefined}>{rfSt}</span>') && raw.includes('pErr ? "面板更新失敗：" + pErr'), "狀態字完整字放 title"); }
   });
   await t("抵扣價推演（12-02 Yoda，原均線臨界點）：改名、無三層線與 ② 勾選；a／b／c 線＋右軸大標籤＋摘要；〔▶ a／b／c〕三情境播放（rAF 平滑）；只用已收完的 K；EMA 不硬算；不綁劇本", async () => {
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
