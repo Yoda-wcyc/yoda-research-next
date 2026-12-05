@@ -227,25 +227,9 @@ t("多次測試區要從進來那一邊離開（12-04）：在 80～120 來回�
   assert.ok(tz.some((l) => l.lo >= 118) && tz.some((l) => l.hi <= 82), "兩端有測試區：" + tz.map((l) => l.lo + "～" + l.hi + "×" + l.N));
 });
 
-t("每邊最近那一段太短（1H／4H 根數 <3 或幅度 <1×那段最後一根 ATR、日K／週K 兩個都不到（D-32）；尾段、走到進行中極值那段、已確認段都算；D-29）：照列在力道那行最後、標「太短，不列入比較」，那一邊彙整用前面完整的三段；更早的段不套", () => {
-  let n = 0;
-  for (const [c, an] of Object.entries(AN)) {
-    const r = renderAnalysis(an, { cats: CAT_DEF });
-    for (const d of [1, -1]) {
-      const own = an.legs.filter((g) => g.dir === d), lg = own[own.length - 1];
-      if (lg) assert.strictEqual(!!lg.short, an.tf === "1H" || an.tf === "4H" ? lg.bars < 3 || lg.pts < an.ind.ATR[lg.i1] : lg.bars < 3 && lg.pts < an.ind.ATR[lg.i1], c + " 最近那段 short");
-      assert.ok(own.slice(0, -1).every((g) => !g.short), c + " 更早的段不套");
-    }
-    for (const s of ["up", "dn"]) {
-      const f = an.force[s], sh = an.legs.find((g) => g.dir === (s === "up" ? 1 : -1) && g.short), txt = s === "up" ? r.force.up : r.force.dn;
-      assert.ok(f.short === (sh || null) && !f.legs.some((g) => g.short), c + " 彙整不含太短的尾段");
-      assert.deepStrictEqual(f.legs, an.legs.filter((g) => g.dir === (s === "up" ? 1 : -1) && !g.short).slice(-3), c + " 前面完整的最近三段");
-      assert.strictEqual(txt.endsWith("（太短，不列入比較）"), !!sh, c + " " + txt);
-      if (sh) { n++; assert.strictEqual(txt.split(" → ").length, f.legs.length + 1, c + " 照列"); }
-    }
-  }
+t("太短的段（D-29／D-32）：2330 日K 尾段一根、NQ 4H 走到進行中極值那段、4H 一根 781 點仍太短；日K 少根大幅的段不算太短", () => {
   const d = AN["2330_D"];
-  assert.ok(n >= 1 && d.force.dn.short && d.force.dn.short.bars === 1, "樣本裡至少一個太短的尾段（2330 日K 12-02→12-03 一根就跌）");
+  assert.ok(d.force.dn.short && d.force.dn.short.bars === 1, "樣本裡至少一個太短的尾段（2330 日K 12-02→12-03 一根就跌）");
   assert.ok(AN.NQ11_4H.force.dn.short && AN.NQ11_4H.force.dn.short.live && !AN.NQ11_4H.force.dn.short.tail, "走到進行中極值那段也套（NQ 4H 12-03 10:00→18:00 2 根）");
   // D-32：4H 一根 781 點（≥1 ATR）仍算太短；日K 少於 3 根但幅度 ≥1 ATR 的大段不算太短
   const u4 = AN.NQ11_4H.force.up.short;
@@ -253,7 +237,7 @@ t("每邊最近那一段太短（1H／4H 根數 <3 或幅度 <1×那段最後一
   let nD = 0;
   for (const back of [5, 45, 60, 65, 90, 100]) {   // ^TWII 日K 往回切：每邊最近那段 1～2 根、幅度 ≥1 ATR
     const B = bars("IDX_TWII_D").slice(0, 400 - back), an = analyze(B, { tf: "D", k0: Math.min(FX.IDX_TWII_D.k0, B.length - 1), ma: "sma", ma_n: [5, 10, 20], mkt: FX.IDX_TWII_D.mkt });
-    for (const d of [1, -1]) { const own = an.legs.filter((g) => g.dir === d), lg = own[own.length - 1]; if (lg && lg.bars < 3 && lg.pts >= an.ind.ATR[lg.i1]) { nD++; assert.ok(!lg.short && an.force[d === 1 ? "up" : "dn"].legs.includes(lg), "日K " + lg.t0 + "→" + lg.t1 + " " + lg.bars + " 根不算太短、進彙整"); } }
+    for (const d of [1, -1]) { const own = an.legs.filter((g) => g.dir === d); for (const lg of own.slice(-3)) if (lg.bars < 3 && lg.pts >= an.ind.ATR[lg.i1]) { nD++; assert.ok(!lg.short && an.force[d === 1 ? "up" : "dn"].legs.includes(lg), "日K " + lg.t0 + "→" + lg.t1 + " " + lg.bars + " 根不算太短、進彙整"); } }
   }
   assert.ok(nD >= 3, "日K 少根大幅的段至少 3 個：" + nD);
 });
@@ -402,10 +386,15 @@ const AN5 = Object.fromEntries(Object.entries(FX5).map(([c, x]) => [c, analyze(x
 const FW = { 遞增: 1, 轉強: 1, 遞減: -1, 轉弱: -1 }, UNIT = { fut: "點", idx: "點", tw: "元", us: "美元" };
 const isN = (x) => typeof x === "number" && x === x, numOf = (s) => Number(s.replace(/,/g, ""));
 // D-41 力道證據句：「力道X：最近一段[太短不比，往前一段][，]項目 → 偏X」
-const EV_RE = /^(多方|空方)力道(遞增|遞減|轉強|轉弱)：最近一段(太短不比，往前一段)?(，)?(.*?) ?→ (偏多|偏空)$/;
+const EV_RE = /^(多方|空方)力道(遞增|遞減|轉強|轉弱)：最近(?:([一兩三四五六七八九\d]+)段太短不比，往前一段|一段)(，)?(.*?) ?→ (偏多|偏空)$/;
+const CN = { 一: 1, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+// D-42：kk＝最近那個不太短的段之後太短的段數、mm＝比較的兩段中間太短的段數（另寫，不叫 lib）
+const skipOf = (f) => { const g = f.legs[f.legs.length - 1], g0 = f.legs[f.legs.length - 2], own = f.seq; return { kk: own.length - 1 - own.indexOf(g), mm: g0 ? own.indexOf(g) - own.indexOf(g0) - 1 : 0 }; };
+const pwOf = (f) => { const { kk, mm } = skipOf(f); return mm ? "再往前一段" : kk ? "再前一段" : "前一段"; };
+const noteOf = (f) => { const { kk, mm } = skipOf(f); return mm ? (kk ? "再前" : "前") + "零一兩三四五六七八九"[mm] + "段太短不比，" : ""; };
 // 多根段的三項（獨立照 D-36／D-41 規則寫）：前一段 1 根時幅度寫「（前一段一根就漲／跌 Y 單位）」、每根不帶括號；最近段太短時括號寫「再前一段」
-const evItems = (an, f, g, g0, u, up, vol) => { const P = (x) => fmtPx(x, an.px), pw = f.short ? "再前一段" : "前一段", one = g0 && g0.bars === 1;
-  return "幅度 " + P(g.pts) + " " + u + (!g0 ? "" : one ? "（" + pw + "一根就" + (up ? "漲 " : "跌 ") + P(g0.pts) + " " + u + "）" : "（" + pw + " " + P(g0.pts) + "）")
+const evItems = (an, f, g, g0, u, up, vol) => { const P = (x) => fmtPx(x, an.px), pw = pwOf(f), nt = noteOf(f), one = g0 && g0.bars === 1;
+  return "幅度 " + P(g.pts) + " " + u + (!g0 ? "" : one ? "（" + nt + pw + "一根就" + (up ? "漲 " : "跌 ") + P(g0.pts) + " " + u + "）" : "（" + nt + pw + " " + P(g0.pts) + "）")
     + "、每根 " + P(g.pb) + " " + u + (!g0 || one ? "" : "（" + pw + " " + P(g0.pb) + "）")
     + (vol ? "、量 " + g.vrAvg.toFixed(2) + " 倍" + (g0 && isN(g0.vrAvg) ? "（" + pw + " " + g0.vrAvg.toFixed(2) + "）" : "") : ""); };
 
@@ -419,7 +408,8 @@ t("偏多／偏空的力道證據句引三項（幅度、每根、量）各附�
       n++;
       const f = an.force[mm[1] === "多方" ? "up" : "dn"], g = f.legs[f.legs.length - 1], g0 = f.legs[f.legs.length - 2];
       if (g.bars === 1) continue;   // 一根的段改寫法（D-39／D-41），另一支測
-      assert.strictEqual(!!mm[3], !!f.short, c + " 最近一段太短才寫「太短不比，往前一段」（D-41）：" + s);
+      assert.strictEqual(mm[3] ? CN[mm[3]] || +mm[3] : 0, skipOf(f).kk, c + " 最近幾段太短就寫幾段「太短不比，往前一段」（D-41／D-42）：" + s);
+      assert.strictEqual(!!mm[3], !!f.short, c + " 最近那段太短才寫：" + s);
       assert.ok(!mm[4] && !/完整的/.test(s), c + " 多根段不加逗號、不寫「完整的」：" + s);
       assert.strictEqual(mm[5], evItems(an, f, g, g0, u, mm[1] === "多方", !(fx.noVol || !isN(g.vrAvg))), c + " 三項、各附前一段（前一段一根時幅度寫一根就漲／跌、每根不帶括號）：" + s);
       const w = FW[mm[2]] * (mm[1] === "多方" ? 1 : -1);
@@ -516,7 +506,7 @@ t("一根的段（D-39＋D-41）：「最近一段，一根就漲／跌 X（前�
     for (const s of r.bear.concat(r.bull)) {
       const mm = s.match(EV_RE);
       if (!mm) continue;
-      const up = mm[1] === "多方", f = an.force[up ? "up" : "dn"], g = f.legs[f.legs.length - 1], g0 = f.legs[f.legs.length - 2], P = (x) => fmtPx(x, an.px), pw = f.short ? "再前一段" : "前一段";
+      const up = mm[1] === "多方", f = an.force[up ? "up" : "dn"], g = f.legs[f.legs.length - 1], g0 = f.legs[f.legs.length - 2], P = (x) => fmtPx(x, an.px), pw = noteOf(f) + pwOf(f);
       if (g.bars === 1) {
         one++;
         const head = "一根就" + (up ? "漲 " : "跌 ") + P(g.pts) + " " + u + (!g0 ? "" : g0.bars === 1 ? "（" + pw + "也是一根 " + P(g0.pts) + " " + u + "）" : "（" + pw + " " + P(g0.pts) + " " + u + "、每根 " + P(g0.pb) + " " + u + "）");
@@ -532,7 +522,7 @@ t("一根的段（D-39＋D-41）：「最近一段，一根就漲／跌 X（前�
   // 合成：fixture 碰不到的分支（前一段也一根、沒有前一段、最近段太短＋一根、最近段多根＋前一段一根）
   const an = AN5.NQ11_D, side = ["up", "dn"].find((k) => /^(inc|up|dec|down)$/.test(an.force[k].sum)), F = an.force[side], L = F.legs, wv = side === "up" ? "漲 " : "跌 ";
   const g = { ...L[L.length - 1], bars: 1, pb: L[L.length - 1].pts }, g0 = { ...L[L.length - 2], bars: 1, pb: L[L.length - 2].pts }, gm = L[L.length - 1], g0m = { ...L[L.length - 2], bars: 3, pb: L[L.length - 2].pts / 3 };
-  const P = (x) => fmtPx(x, an.px), sent = (legs, short) => { const x = { ...an, force: { ...an.force, [side]: { ...F, legs, short } } }; const r = renderAnalysis(x, { cats: CAT_DEF }); return r.bull.concat(r.bear).find((s) => /力道.*最近/.test(s) && s.startsWith(side === "up" ? "多方" : "空方")); };
+  const P = (x) => fmtPx(x, an.px), sent = (legs, short, seq) => { const x = { ...an, force: { ...an.force, [side]: { ...F, legs, short, seq: seq || (short ? legs.concat([short]) : legs) } } }; const r = renderAnalysis(x, { cats: CAT_DEF }); return r.bull.concat(r.bear).find((s) => /力道.*最近/.test(s) && s.startsWith(side === "up" ? "多方" : "空方")); };
   const s2 = sent([g0, g]), s1 = sent([g]);
   assert.ok(s2.includes("：最近一段，一根就" + wv + P(g.pts) + " 點（前一段也是一根 " + P(g0.pts) + " 點）"), s2);
   assert.ok(s1.includes("：最近一段，一根就" + wv + P(g.pts) + " 點") && !/一根就[漲跌] [\d,.]+ 點（/.test(s1), "沒有前一段不帶括號：" + s1);
@@ -562,6 +552,52 @@ t("圖上標籤只有頸線的型態列寫「雙底頸線／雙頂頸線」（D-
     assert.ok(s.length <= 5, c + " " + s);
   }
   assert.ok(n >= 1, "fixture 裡只有頸線的型態列只有 " + n);
+});
+
+// ── 12-05 Yoda「全部做」A6（D-42）──
+t("每一段都用同一把尺判太短（D-42；1H／4H 根數 <3 或幅度 <1×那段最後一根 ATR、日K／週K 兩個都不到 D-32）：每個太短的段都在力道那行照時間列出、標「太短，不列入比較」；彙整只拿不太短的最近三段", () => {
+  let nMid = 0, nLast = 0;
+  for (const [c, an] of Object.entries({ ...AN, ...AN5 })) {
+    const r = renderAnalysis(an, { cats: CAT_DEF });
+    for (const g of an.legs) assert.strictEqual(!!g.short, an.tf === "1H" || an.tf === "4H" ? g.bars < 3 || g.pts < an.ind.ATR[g.i1] : g.bars < 3 && g.pts < an.ind.ATR[g.i1], c + " " + g.t0 + " short");
+    for (const s of ["up", "dn"]) {
+      const d = s === "up" ? 1 : -1, own = an.legs.filter((g) => g.dir === d), f = an.force[s], txt = s === "up" ? r.force.up : r.force.dn, lg = own[own.length - 1];
+      assert.deepStrictEqual(f.legs, own.filter((g) => !g.short).slice(-3), c + " 彙整＝不太短的最近三段");
+      assert.ok(f.short === (lg && lg.short ? lg : null), c + " short＝最近那段太短時是它");
+      const st = f.legs.length ? own.indexOf(f.legs[0]) : Math.max(0, own.length - 3);
+      assert.deepStrictEqual(f.seq, own.slice(st), c + " 力道那行：從比較用的第一段起照時間列");
+      const parts = txt.replace(/^(多方|空方)：/, "").split(" → ");
+      if (own.length) {
+        assert.strictEqual(parts.length, f.seq.length, c + " 照列：" + txt);
+        f.seq.forEach((g, j) => assert.strictEqual(parts[j].endsWith("（太短，不列入比較）"), !!g.short, c + " 每個太短的段都標：" + parts[j]));
+      }
+      if (f.legs.length >= 2 && f.seq.slice(f.seq.indexOf(f.legs[0])).some((g) => g.short && f.seq.indexOf(g) < f.seq.indexOf(f.legs[f.legs.length - 1]))) nMid++;
+      if (lg && lg.short) nLast++;
+    }
+  }
+  assert.ok(nLast >= 1, "fixture 裡最近那段太短 " + nLast);
+  // 往回切（fixture 最後一根碰不到的分支）：比較的兩段中間夾太短的段（mm）、最近好幾段太短（kk）；證據句照實際段數寫
+  const cut = (c, back) => { const B = bars(c).slice(0, 400 - back); return analyze(B, { tf: FX[c].tf, k0: Math.min(FX[c].k0, B.length - 1), ma: "sma", ma_n: [5, 10, 20], noVol: FX[c].noVol, mkt: FX[c].mkt }); };
+  const want = [["NQ11_4H", 50, "up", 0, 3], ["NQ11_4H", 45, "up", 1, 3], ["NQ11_4H", 135, "dn", 0, 1], ["IDX_TWII_1H", 50, "up", 2, 1], ["IDX_TWII_1H", 70, "up", 1, 1]];
+  for (const [c, back, s, kk, mm] of want) {
+    const an = cut(c, back), f = an.force[s], g = f.legs[f.legs.length - 1], g0 = f.legs[f.legs.length - 2], up = s === "up";
+    assert.deepStrictEqual(skipOf(f), { kk, mm }, c + "@-" + back + " " + s);
+    assert.ok(f.seq.slice(f.seq.indexOf(g0) + 1, f.seq.indexOf(g)).every((x) => x.short) && f.seq.slice(f.seq.indexOf(g) + 1).every((x) => x.short), "中間、後面跳過的都是太短的段");
+    const r = renderAnalysis(an, { cats: CAT_DEF }), ev = r.bull.concat(r.bear).find((x) => x.startsWith((up ? "多方" : "空方") + "力道") && /最近/.test(x)), mt = ev && ev.match(EV_RE);
+    assert.ok(mt, c + "@-" + back + " 有證據句：" + ev);
+    assert.strictEqual(mt[3] ? CN[mt[3]] : 0, kk, "句首照實際寫最近幾段太短：" + ev);
+    assert.ok(g.bars > 1 && mt[5] === evItems(an, f, g, g0, UNIT[FX[c].mkt], up, !FX[c].noVol && isN(g.vrAvg)), "三項：" + ev);
+    const n1 = "（" + (kk ? "再前" : "前") + "零一兩三四五六七八九"[mm] + "段太短不比，再往前一段 ";
+    assert.ok(ev.split(n1).length === 2 && !ev.includes("（前一段 ") && !ev.includes("（再前一段 "), "中間跳過的段在第一個括號講一次、之後括號都寫再往前一段：" + ev);
+    assert.strictEqual(r[ "force"][s].split("（太短，不列入比較）").length - 1, f.seq.filter((x) => x.short).length, "力道那行每個太短的段都標");
+    nMid++;
+  }
+  // 反例：沒跳過任何段 → 照舊「（前一段 Y）」
+  const plain = renderAnalysis(AN5.NQ11_D, { cats: CAT_DEF }).bull.find((x) => x.startsWith("空方力道"));
+  assert.ok(/：最近一段幅度 .*（前一段 [\d,]+）/.test(plain) && !/太短|再往前/.test(plain), plain);
+  // 反例：舊規則（只看最近那一段）會把中間太短的段拿去比；新規則不會
+  const d42 = Object.values(AN).concat(Object.values(AN5)).flatMap((an) => ["up", "dn"].map((s) => an.force[s])).filter((f) => f.legs.length);
+  assert.ok(d42.every((f) => !f.legs.some((g) => g.short)), "彙整裡不會有太短的段");
 });
 
 console.log(fails ? "FAILED " + fails : "all passed");
