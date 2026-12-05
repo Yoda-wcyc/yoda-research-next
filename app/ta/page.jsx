@@ -414,21 +414,23 @@ function crFp(r, fp) {
   if (fp(0.4) !== "0") return fp;   // 寫 2 位小數＝b／c 本來就是取到 0.01 的顯示價
   let bc = CR_BC.get(r.C);
   if (!bc) { const b = crShow(r, 1), c = crShow(r, -1); bc = [b && b.v, c && c.v]; CR_BC.set(r.C, bc); }
-  return (v) => fp(v != null && v === bc[0] ? Math.ceil(v) : v != null && v === bc[1] ? Math.floor(v) : v);
+  // 推演出來的均線（20 根同價的 SMA）有浮點誤差：差在 1e-6×|v| 內就算同一價，照方向取整（12-05 B 線驗證：同句「收在 b 27,492」三條均線不能寫 27,491）
+  const near = (v, t) => t != null && Math.abs(v - t) <= 1e-6 * Math.abs(v);
+  return (v) => fp(v == null ? v : near(v, bc[0]) ? Math.ceil(bc[0]) : near(v, bc[1]) ? Math.floor(bc[1]) : v);
 }
 const crWho = (r, u, fp = pxBy(null)) => "每" + u + "都收在" + (r.sc && r.sc !== "a" ? " " + r.sc + " " : "現價 ") + crFp(r, fp)(r.close);
 function crInfo(r, k, u, fp = pxBy(null)) {
   const q = r.path[k - 1];
   return { title: "第 " + k + " " + u + "（假設" + crWho(r, u, fp) + "）", sub: pathTxt(r, k), cls: "cr",
-    rows: r.ns.map((N, j) => ["短中長"[j] + "均線 SMA" + N, fp(q.ma[j])]) };
+    rows: r.ns.map((N, j) => ["短中長"[j] + "均線 SMA" + N, crFp(r, fp)(q.ma[j])]) };
 }
 
 // 播放中「第 k 根」與那根三條均線值／狀態（React 首畫與 rAF 直接改 DOM 共用同一份字）
 function crStat(s, k, u, fp = pxBy(null)) {
   const who = s.sc + " " + crWho(s, u, fp) + "：";
   if (!k) return ["第 0 " + u + "／" + CR_H, who + "從今天出發"];
-  const m = s.path[k - 1].ma;
-  return ["第 " + k + " " + u + "／" + CR_H, who + pathTxt(s, k) + "｜短 " + fp(m[0]) + "・中 " + fp(m[1]) + "・長 " + fp(m[2])];
+  const m = s.path[k - 1].ma, f = crFp(s, fp);
+  return ["第 " + k + " " + u + "／" + CR_H, who + pathTxt(s, k) + "｜短 " + f(m[0]) + "・中 " + f(m[1]) + "・長 " + f(m[2])];
 }
 
 // 止漲訊號（12-02）：說明浮框白話＋回測結論（五個標的八種型態都沒有「有效」）
@@ -805,7 +807,7 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
   const ddEls = [];
   for (const q of dd || []) {
     if (q.i < a || q.i >= bE) continue;   // 抵扣價推演模擬時黃點會走進未來區（推演出來、收在現價的那根）
-    const x = X(q.i - a), y = Y(q.c), s = q.lab || q.ns.join("／"), w = tw(s) * 0.88, px = fp(q.c);   // 推演時寫短／中／長（週期數字會被看成第幾天）
+    const x = X(q.i - a), y = Y(q.c), s = q.lab || q.ns.join("／"), w = tw(s) * 0.88, px = q.sim ? crFp(crS || cr.r, fp)(q.c) : fp(q.c);   // 推演 K 收在情境價：跟 crWho 同一個寫法   // 推演時寫短／中／長（週期數字會被看成第幾天）
     const info = { title: "均線抵扣價 " + px, sub: q.sim ? "推演出來的 K（假設" + crWho(crS || cr.r, cr.u, fp) + "）" : String(full.bars[q.i].t) + " 這根的收盤", cls: "dd",
       rows: q.ns.map((n) => [n + " 均線", "抵扣價 " + px + "（下一根扣掉這根；下一根收盤高於 " + px + "，均線上彎）"]) };
     const show = (pin) => (e) => { if (pin) e.stopPropagation(); onTip && onTip("dd", info, e, pin); };

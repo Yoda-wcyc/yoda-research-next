@@ -1707,6 +1707,46 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.strictEqual(P.crInfo(sb, 5, "根", FP).title, "第 5 根（假設每根都收在 " + sb.sc + " " + CF(sb.close) + "）", "b／c 浮框寫收在 b／c 價");
     const st = P.crStat(sb, 5, "根", FP);
     assert.ok(st[0] === "第 5 根／20" && st[1].startsWith(sb.sc + " 每根都收在 " + sb.sc + " " + CF(sb.close) + "：") && st[1].includes("｜短 " + FP(sb.path[4].ma[0])), "播放狀態字：第幾根＋三條均線值");
+    { // 12-05 B 線第二次驗證 blocking：現價 ≥1000 播 b／c，同一句「收在 b X」的三條均線、推演 K 浮框的抵扣價都寫 X（不能 27,492 對 27,491）
+      // 原夾具 b＝27,695.76、c＝25,293.49 四捨五入跟照方向取整剛好同字；整份加 0.5（b ≈ .26、c ≈ .99）才會分岔＝改之前會錯的情況
+      const dl = (h) => [...h.matchAll(/data-i="(\d+)" data-ns="([\d,]+)" data-p="[^"]*"[^>]*aria-label="[^"]* 均線抵扣價 ([^"]+)"/g)];
+      let nb = 0, split = 0;
+      for (const off of [0, 0.5]) {
+        const Bo = B.map((x) => [x[0], ...x.slice(1, 5).map((v) => v + off), x[5]]), co = (j) => Bo.map((x) => x[j]);
+        const dO = { ...d, history: { t: co(0), o: co(1), h: co(2), l: co(3), c: co(4), v: co(5) }, chart: { bars: Bo.slice(-120).map((x) => ({ t: x[0], o: x[1], h: x[2], l: x[3], c: x[4], v: x[5] })) } };
+        const CO = Bo.slice(0, n - 1).map((x) => x[4]), rO = crLib.exports.crit(CO, n - 2, [5, 10, 20]), FO = P.pxBy(P.pxRefOf(dO)), CFO = P.crFp(rO, FO);
+        const fullO = P.fullSeries(dO), smasO = lib3.maLines(fullO.c, sma).map((arr, k) => [lib3.maName(sma, k + 1), arr]);
+        const kcO = (sk, s) => renderToString(React.createElement(P.KChart, { d: dO, full: fullO, smas: smasO, yr: null, a: nf - 40, b: fullO.bars.length, srOn: false,
+          dd: crLib.exports.dedAt(rO, sk).map(({ j, N, i }) => ({ i, c: i <= rO.t ? CO[i] : s.close, ns: [N], lab: "短中長"[j], sim: i > rO.t })),
+          cr: { at: nf, r: rO, u: "根", sk, on: true, s, g: { current: 1 } }, ext: Math.max(0, nf + 20 - fullO.bars.length) })).replace(/<!-- -->/g, "");
+        assert.strictEqual(FO(0.4), "0", "NQ 4H 夾具 ref ≥1000（印整數）");
+        for (const sc of ["b", "c"]) {
+          const s = crLib.exports.crScen(rO, sc);
+          if (!s) continue;
+          nb++;
+          const pv = CFO(s.close), who = s.sc + " 每根都收在 " + s.sc + " " + pv, tag = "+" + off + " " + sc;
+          if (FO(s.close) !== pv) split++;
+          const [, t20] = P.crStat(s, 20, "根", FO), mm = (t20.split("｜短 ")[1] || "").split(/・[中長] /);
+          assert.ok(t20.startsWith(who + "：") && mm.length === 3 && mm.every((x) => x === pv), tag + " 第 20 根：三條均線＝crWho 的價 " + pv + "：" + t20);
+          assert.ok(P.crInfo(s, 20, "根", FO).rows.every(([, v]) => v === pv), tag + " 第 20 根浮框均線列＝" + pv);
+          const simLab = dl(kcO(20, s)).filter((x) => +x[1] > rO.t);
+          assert.ok(simLab.length === 3 && simLab.every((x) => x[3] === pv), tag + " 第 20 根推演 K 浮框標題價＝" + pv + "：" + simLab.map((x) => x[3]).join("、"));
+          for (let k = 1; k < 20; k++) {   // 播放中途：等於情境價的均線一定寫情境價；狀態字跟浮框同一個寫法；推演 K 黃點寫情境價、實際 K 黃點照收盤
+            const q = s.path[k - 1], [, tk] = P.crStat(s, k, "根", FO), shown = tk.split("｜短 ")[1].split(/・[中長] /), inf = P.crInfo(s, k, "根", FO);
+            assert.ok(tk.startsWith(who + "：") && inf.title.includes("收在 " + s.sc + " " + pv), tag + " 第 " + k + " 根標題價");
+            q.ma.forEach((m, j) => {
+              if (Math.abs(m - s.close) <= 1e-6 * Math.abs(m)) assert.strictEqual(shown[j], pv, tag + " 第 " + k + " 根" + "短中長"[j] + "均線＝情境價");
+              assert.strictEqual(shown[j], inf.rows[j][1], tag + " 第 " + k + " 根狀態字跟浮框同一個寫法");
+            });
+            const lk = dl(kcO(k, s));
+            assert.ok(lk.length === 3 && lk.every((x) => (+x[1] > rO.t ? x[3] === pv : x[3] === FO(CO[+x[1]]))), tag + " 第 " + k + " 根黃點：" + lk.map((x) => x[1] + ":" + x[3]).join("、"));
+          }
+        }
+        const bs = crLib.exports.crScen(rO, "b"), f = P.crFp(rO, FO);
+        if (bs) assert.ok(f(bs.close * (1 + 5e-7)) === CFO(bs.close) && f(bs.close * (1 - 5e-7)) === CFO(bs.close), "crFp 容差：差 5e-7×v 也照 b 方向取整");
+      }
+      assert.ok(nb >= 3 && split >= 1, "夾具要有 b／c 情境，且至少一個四捨五入跟照方向取整分岔（nb " + nb + "、split " + split + "）");
+    }
     const info = P.crInfo(r, 10, "根");
     assert.strictEqual(P.crInfo(r, 20, "根").sub, "三條均線疊在現價上、都走平", "第 20 根（長均線 20）：照實寫疊在現價上、走平");
     assert.ok(info.title.startsWith("第 10 根") && info.rows.length === 3 && [info.sub, ...info.rows.map(([, v]) => v)].every((v) => !/買|賣|做多|做空/.test(v)), "浮動說明只描述均線值與狀態");
