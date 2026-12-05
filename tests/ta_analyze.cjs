@@ -290,7 +290,7 @@ t("類別勾選也管圖上短名與出處：只勾波段高低點時，標籤�
     if (l.cats.includes("test")) assert.ok(m2.catOther(l, on).includes("測試×"));
   }
   const r = renderAnalysis(an, { cats: on });
-  assert.ok(r.levels.filter((x) => x.side !== "now").every((x) => !/測試/.test(x.cat)));
+  assert.ok(r.levels.filter((x) => x.side !== "now" && x.l.cats.includes("swing")).every((x) => !/測試/.test(x.cat)));   // D-44：沒勾到類別、因為文字講到才列的列，類別欄照實際寫
 });
 
 t("圖上短名不會太長（12-04 審查：雙底、雙頂都有寫「型態」，不寫「雙底・雙頂」，不然右緣會切掉 ◆★）：所有 fixture、各種勾法 ≤ 5 字", () => {
@@ -488,7 +488,7 @@ t("型態短名照實際（D-40）：雙底／雙頂／雙底頸線／雙頂頸�
     const r = renderAnalysis(an, { cats: on });
     assert.ok(!JSON.stringify(r).includes("雙底・雙頂"), c + " " + on);
     for (const x of r.levels) {
-      if (x.side === "now" || !x.l.cats.includes("pattern") || on.includes("pattern")) continue;
+      if (x.side === "now" || !x.l.cats.includes("pattern") || on.includes("pattern") || !x.l.cats.some((k) => on.includes(k))) continue;   // D-44 強制列（沒勾到類別）類別欄照實際寫、沒有也是
       const NAT = { dbot: "S", dbot_neck: "R", dtop: "R", dtop_neck: "S" };   // D-43：反邊的補已站上的／已跌破的
       const want = Object.keys(PW).filter((k) => x.l.src.some((s) => s.k === k)).map((k) => (NAT[k] === x.l.side ? "" : x.l.side === "S" ? "已站上的" : "已跌破的") + PW[k]).join("／");
       assert.ok(x.also.includes(want) && !/型態/.test(x.also), c + " " + x.px + " 照實際型態 " + want + "：" + x.also);
@@ -636,6 +636,44 @@ t("型態出現在跟天然角色相反的一邊補「已站上的／已跌破�
     }
   }
   assert.ok(n >= 1, "fixture 裡反邊型態只有 " + n);
+});
+
+// ── 12-05 A4（D-44）文字講到的價位一定進表 ──
+const KEYS5 = ["swing", "test", "pattern", "switch", "ma"], ALL32 = Array.from({ length: 32 }, (_, b) => KEYS5.filter((_, i) => b & (1 << i)));
+// 文字裡出現的價位字（前後不接數字、逗點、小數點、～）對到哪幾列（另寫，不叫 textRows）
+const citedRows = (an, r) => {
+  const txt = [r.concl, r.block.up, r.block.dn, r.pos.dist, r.pos.pf, r.pos.sum, ...r.bear, ...r.bull, ...r.next.flat()].join("\n");
+  return an.levels.filter((l) => { const p = fmtRange(l.lo, l.hi, an.px), k = txt.indexOf(p); if (k < 0) return false;
+    for (let i = k; i >= 0; i = txt.indexOf(p, i + 1)) { const a = txt[i - 1] || " ", b = txt[i + p.length] || " "; if (!/[\d,.～]/.test(a) && !/[\d,.～]/.test(b)) return true; } return false; });
+};
+t("面板文字講到的支撐壓力一定在面板關鍵價位＝圖下表（D-44）：32 種勾法（含只勾均線、全不勾）都 0 漏；類別欄照實際寫；每邊 ≤6、強制列優先；圖上照舊只畫有勾的", () => {
+  let forced = 0, evict = 0;
+  for (const [c, an] of Object.entries({ ...AN, ...AN5 })) for (const on of ALL32) {
+    const r = renderAnalysis(an, { cats: on }), rows = r.levels.filter((x) => x.side !== "now"), ls = rows.map((x) => x.l), tbl = m.exports.tableLevels(an, on), plain = pickLevels(an, on);
+    assert.deepStrictEqual(ls, tbl, c + " 面板＝表");
+    const need = [an.R, an.S, an.starR, an.starS, an.block.R && an.block.R.row, an.block.S && an.block.S.row].filter(Boolean).concat(citedRows(an, r));
+    for (const l of need) assert.ok(ls.includes(l), c + " " + on.join("+") + " 文字講到 " + fmtRange(l.lo, l.hi, an.px) + " 卻不在表上");
+    for (const s of ["R", "S"]) assert.ok(ls.filter((l) => l.side === s).length <= SHOW_MAX, c + " 每邊 ≤6");
+    assert.ok(plain.every((l) => l.cats.some((k) => on.includes(k))), c + " 圖上用的那份只有勾到類別的列");
+    for (const x of rows) if (!x.l.cats.some((k) => on.includes(k))) {
+      forced++;
+      assert.ok(need.includes(x.l), c + " 沒勾到類別的列只能是文字講到的：" + x.px);
+      assert.strictEqual(x.cat, m.exports.catName(x.l, false, x.l.cats), c + " 類別欄照實際類別：" + x.cat);
+      assert.strictEqual(x.also, "", "照實際寫了就沒有也是");
+    }
+    for (const s of ["R", "S"]) {   // 強制列優先：被擠掉的只會是比留下來的非強制列更遠的非強制列
+      const cand = an.levels.filter((l) => l.side === s && l.cats.some((k) => on.includes(k))).sort((p, q) => p.dist - q.dist), kept = ls.filter((l) => l.side === s);
+      const out = cand.filter((l) => !kept.includes(l)), keptFree = kept.filter((l) => !need.includes(l));
+      if (out.length && kept.some((l) => need.includes(l) && !l.cats.some((k) => on.includes(k)))) evict++;
+      assert.ok(out.every((l) => !need.includes(l) && keptFree.every((k) => k.dist <= l.dist)), c + " " + s + " 擠掉的是最遠的非強制列");
+    }
+  }
+  assert.ok(forced >= 20, "沒勾到類別、因為文字講到才列的列 " + forced);
+  const nv = renderAnalysis(AN5.NVDA_D, { cats: ["ma"] });   // 12-05 審查例：只勾均線時「放量跌破 X」的 X 在表裡找得到、現價下面有支撐
+  const at = nv.levels.findIndex((x) => x.side === "now");
+  assert.ok(nv.levels.slice(at + 1).some((x) => x.l === AN5.NVDA_D.starS && !/^均線$/.test(x.cat)), "NVDA 只勾均線：★ 支撐在表上、類別照實際寫");
+  const none = renderAnalysis(AN.NQ11_4H, { cats: [] });
+  assert.ok(none.levels.length > 1 && pickLevels(AN.NQ11_4H, []).length === 0, "反例：全不勾時圖上一條都不畫，面板／表只列文字講到的");
 });
 
 console.log(fails ? "FAILED " + fails : "all passed");

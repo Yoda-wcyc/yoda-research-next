@@ -1912,7 +1912,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.deepStrictEqual(P.rfViews("an"), ["chart"], "〔立刻更新〕只重抓 K 線，分析跟著重算");
     assert.ok(!P.VIEWS.includes("an"), "不打 API，不進 calls／更新時間");
     assert.ok(raw.includes('["sr2", "支撐壓力", srOn, pickSr, an && !an.ok ? "K 線太少" : ""') && raw.includes('CATS.map(([ck, cn]) => <MnRow key={ck} cls="ta-mnsub" on={srCat.includes(ck)} why={why || (!on ? "支撐壓力關著" : "")} onPick={() => pickSrCat(ck)} nm={cn} data={{ "data-srcat": ck, "aria-label": "支撐壓力：" + cn }} />)'), "圖層：支撐壓力一列＋五個類別勾選（支撐壓力關著／用不了時五類灰掉寫原因）");
-    assert.ok(raw.includes('const SR2_KEY = "yoda_ta_sr2", SRCAT_KEY = "yoda_ta_srcat";') && raw.includes("<SrLevels an={an} rows={srRows} cats={srCat} />") && raw.includes("sr={srX}"), "localStorage key、圖下表、圖層接同一份 srRows");
+    assert.ok(raw.includes('const SR2_KEY = "yoda_ta_sr2", SRCAT_KEY = "yoda_ta_srcat";') && raw.includes("<SrLevels an={an} rows={srTbl} cats={srCat} />") && raw.includes("const srTbl = useMemo(() => tableLevels(an, srCat), [an, srCat]);") && raw.includes("sr={srX}"), "localStorage key、圖下表＝面板（pickLevels forText，D-44）、圖層接 srRows");
     const st = {}; globalThis.localStorage = { getItem: (k) => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: (k) => { delete st[k]; } };
     assert.strictEqual(P.readSr2(), true, "沒存過＝開");
     st.yoda_ta_sr2 = "0"; assert.strictEqual(P.readSr2(), false);
@@ -1997,8 +1997,11 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
       const an = A.analyze(x.bars.map(([t, o, h, l, c2, v]) => ({ t, o, h, l, c: c2, v })), { tf: x.tf, k0: x.k0, ma: "sma", ma_n: [5, 10, 20], noVol: x.noVol, mkt: x.mkt });
       for (const cats of [A.CAT_DEF, A.CAT_KEYS, ["swing"], ["ma"], []]) {
         const rows = A.pickLevels(an, cats), must = A.mustRows(an), ch = P.chartLv(rows, must), pan = A.renderAnalysis(an, { cats }).levels.filter((y) => y.side !== "now").map((y) => y.l);
-        assert.deepStrictEqual(pan, rows, c + " 面板關鍵價位＝圖下表（同一份 pickLevels）");
-        assert.ok(ch.every((l) => rows.includes(l)), c + " 圖上 ⊆ 表");
+        const tbl = A.tableLevels(an, cats);   // D-44：圖下表＝面板，文字講到的價位不管勾沒勾都列；圖上照舊只畫有勾的
+        assert.deepStrictEqual(pan, tbl, c + " 面板關鍵價位＝圖下表（同一份 pickLevels forText）");
+        assert.ok(ch.every((l) => tbl.includes(l)), c + " " + cats.join() + " 圖上 ⊆ 表");
+        assert.ok(A.textRows(an).every((l) => tbl.includes(l)), c + " " + cats.join() + " 文字講到的價位都在表上（D-44）");
+        assert.ok(ch.every((l) => l.cats.some((k) => cats.includes(k))), c + " 圖上只畫有勾的類別");
         for (const s of ["R", "S"]) {
           const rs = rows.filter((l) => l.side === s), cs = ch.filter((l) => l.side === s), ms = rs.filter((l) => must.includes(l)), byD = (p, q) => p.dist - q.dist;
           assert.ok(rs.length <= 6 && cs.length === Math.min(3, rs.length), c + " " + s + " 表 " + rs.length + "、圖 " + cs.length);
@@ -2016,7 +2019,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.deepStrictEqual(got.map((l) => l.dist), [5, 2, 1], "★ 在第 5 近 → 換掉第 3 條：" + got.map((l) => l.dist));
     assert.deepStrictEqual(P.chartLv(rs, [rs[3], rs[4]]).map((l) => l.dist), [5, 4, 1], "受阻列（第 4 近）＋★（第 5 近）→ 換掉第 3、第 2 條");
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
-    assert.ok(raw.includes("{ rows: chartLv(srRows, mustRows(an)), tf: an.tf") && raw.includes("<SrLevels an={an} rows={srRows} cats={srCat} />"), "圖層吃 chartLv(srRows, mustRows(an))、表吃 srRows");
+    assert.ok(raw.includes("{ rows: chartLv(srRows, mustRows(an)), tf: an.tf") && raw.includes("<SrLevels an={an} rows={srTbl} cats={srCat} />"), "圖層吃 chartLv(srRows, mustRows(an))、表吃 srTbl（D-44）");
     assert.strictEqual(P.dataSrc({ symbol: { market: "fut", exchange: "TAIFEX", source: "TAIFEX", yahoo: "TXF1!", session: "含夜盤（夜盤算到隔天）；最後一根含即時價 10:21" } }), "期交所（圖上最後一根是即時價）");
     assert.strictEqual(P.dataSrc({ symbol: { market: "fut", exchange: "TAIFEX", source: "TAIFEX", yahoo: "TXF1!", session: "含夜盤（夜盤算到隔天）" } }), "期交所");
     assert.strictEqual(P.dataSrc({ symbol: { market: "fut", exchange: "CME", yahoo: "NQ=F" } }), "Yahoo Finance");
