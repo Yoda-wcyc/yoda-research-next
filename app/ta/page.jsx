@@ -1298,12 +1298,15 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
     ys[ys.length - 1] -= over;   // 12-01：只把最底下那個往上推、上面的碰到才跟著推（原本整排一起上移，貼頂的標籤會被推出圖外）
     for (let k = ys.length - 2; k >= 0; k--) ys[k] = Math.min(ys[k], ys[k + 1] - hs[k]);
   }
+  // D-41：撐壓標籤實際量起來超出右緣才把字距壓進去（例：美股兩位小數＋雙頂頸線◆★）；沒超出的一律不動
+  const fitR = (el) => { if (!el) return; el.removeAttribute("textLength"); el.removeAttribute("lengthAdjust"); const room = R - 13;
+    if (el.getComputedTextLength() > room) { el.setAttribute("textLength", room); el.setAttribute("lengthAdjust", "spacingAndGlyphs"); } };
   lab.forEach((z, k) => {
     const ty = ys[k];
     els.push(<line key={"lk" + k} x1={xr} x2={xr + 7} y1={z.y} y2={ty} stroke={z.col} strokeWidth="1" strokeOpacity=".6" />);
     if (z.box || z.big) els.push(<rect key={"lb" + k} className={z.big ? "cr-tag" : "cr-box"} x={xr + 7} y={ty - 9} width={tw(z.t) * (z.cr ? 1 : 0.92) + 8} height={18} rx="3"
       fill={z.big ? z.col : "#0b0f15"} stroke={z.col} strokeDasharray={z.big ? undefined : "3 2"} />);
-    els.push(<text key={"lt" + k} className={"srl" + (z.cr ? " cr-tt" : "") + (z.tip ? " mk-lab" : "") + (z.sr ? " sr-t" : "")} {...z.tip} x={xr + 11} y={ty + 4} style={{ fill: z.big ? "#0b0f15" : z.col }} data-cr={z.cr}>{z.t}</text>);
+    els.push(<text key={"lt" + k} className={"srl" + (z.cr ? " cr-tt" : "") + (z.tip ? " mk-lab" : "") + (z.sr ? " sr-t" : "")} {...z.tip} x={xr + 11} y={ty + 4} style={{ fill: z.big ? "#0b0f15" : z.col }} data-cr={z.cr} ref={z.sr ? fitR : undefined}>{z.t}</text>);
     let sx = xr + 7 + tw(z.t) + 8 + 4;   // 跟 a 幾乎同價的 b／c：同一高度接在 a 標籤右邊
     for (const q of z.side || []) {
       els.push(<rect key={"lb" + k + q.cr} className="cr-tag" x={sx} y={ty - 9} width={tw(q.t) + 8} height={18} rx="3" fill={q.col} stroke={q.col} />);

@@ -401,35 +401,40 @@ const FX5 = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "ta_anal
 const AN5 = Object.fromEntries(Object.entries(FX5).map(([c, x]) => [c, analyze(x.bars.map(([t, o, h, l, c2, v]) => ({ t, o, h, l, c: c2, v })), { tf: x.tf, k0: x.k0, ma: "sma", ma_n: [5, 10, 20], noVol: x.noVol, mkt: x.mkt, partial: x.partial })]));
 const FW = { 遞增: 1, 轉強: 1, 遞減: -1, 轉弱: -1 }, UNIT = { fut: "點", idx: "點", tw: "元", us: "美元" };
 const isN = (x) => typeof x === "number" && x === x, numOf = (s) => Number(s.replace(/,/g, ""));
+// D-41 力道證據句：「力道X：最近一段[太短不比，往前一段][，]項目 → 偏X」
+const EV_RE = /^(多方|空方)力道(遞增|遞減|轉強|轉弱)：最近一段(太短不比，往前一段)?(，)?(.*?) ?→ (偏多|偏空)$/;
+// 多根段的三項（獨立照 D-36／D-41 規則寫）：前一段 1 根時幅度寫「（前一段一根就漲／跌 Y 單位）」、每根不帶括號；最近段太短時括號寫「再前一段」
+const evItems = (an, f, g, g0, u, up, vol) => { const P = (x) => fmtPx(x, an.px), pw = f.short ? "再前一段" : "前一段", one = g0 && g0.bars === 1;
+  return "幅度 " + P(g.pts) + " " + u + (!g0 ? "" : one ? "（" + pw + "一根就" + (up ? "漲 " : "跌 ") + P(g0.pts) + " " + u + "）" : "（" + pw + " " + P(g0.pts) + "）")
+    + "、每根 " + P(g.pb) + " " + u + (!g0 || one ? "" : "（" + pw + " " + P(g0.pb) + "）")
+    + (vol ? "、量 " + g.vrAvg.toFixed(2) + " 倍" + (g0 && isN(g0.vrAvg) ? "（" + pw + " " + g0.vrAvg.toFixed(2) + "）" : "") : ""); };
 
 t("偏多／偏空的力道證據句引三項（幅度、每根、量）各附前一段，而且至少一項的升降跟「遞增／遞減／轉強／轉弱」同向（D-36）", () => {
   let n = 0;
   for (const [c, an] of Object.entries({ ...AN, ...AN5 })) {
     const fx = FX[c] || FX5[c], r = renderAnalysis(an, { cats: CAT_DEF }), u = UNIT[fx.mkt];
     for (const s of r.bear.concat(r.bull)) {
-      const mm = s.match(/^(多方|空方)力道(遞增|遞減|轉強|轉弱)：最近(完整的)?一段(.*?) ?→ (偏多|偏空)$/);
+      const mm = s.match(EV_RE);
       if (!mm) continue;
       n++;
       const f = an.force[mm[1] === "多方" ? "up" : "dn"], g = f.legs[f.legs.length - 1], g0 = f.legs[f.legs.length - 2];
-      if (g.bars === 1) continue;   // 一根走完的段改寫法（D-39），另一支測
-      assert.strictEqual(!!mm[3], !!f.short, c + " 最近一段太短才寫「完整的」：" + s);
-      const items = [...mm[4].matchAll(/(幅度|每根|量) ([\d,.]+) (點|元|美元|倍)（前一段 ([\d,.]+)）/g)];
-      const want = ["幅度", "每根"].concat(fx.noVol || !isN(g.vrAvg) ? [] : ["量"]);
-      assert.deepStrictEqual(items.map((x) => x[1]), want, c + " 三項都在、各附前一段：" + s);
-      assert.strictEqual(items.map((x) => x[0]).join("、"), mm[4], c + " 沒有多餘的字：" + s);
-      for (const x of items) assert.strictEqual(x[3], x[1] === "量" ? "倍" : u, c + " 單位照商品：" + s);
-      assert.strictEqual(numOf(items[0][2]), numOf(fmtPx(g.pts, an.px)), c + " 幅度＝最近一段");
-      assert.strictEqual(numOf(items[1][4]), numOf(fmtPx(g0.pb, an.px)), c + " 每根的前一段＝前一段");
+      if (g.bars === 1) continue;   // 一根的段改寫法（D-39／D-41），另一支測
+      assert.strictEqual(!!mm[3], !!f.short, c + " 最近一段太短才寫「太短不比，往前一段」（D-41）：" + s);
+      assert.ok(!mm[4] && !/完整的/.test(s), c + " 多根段不加逗號、不寫「完整的」：" + s);
+      assert.strictEqual(mm[5], evItems(an, f, g, g0, u, mm[1] === "多方", !(fx.noVol || !isN(g.vrAvg))), c + " 三項、各附前一段（前一段一根時幅度寫一根就漲／跌、每根不帶括號）：" + s);
       const w = FW[mm[2]] * (mm[1] === "多方" ? 1 : -1);
-      assert.strictEqual(mm[5], w > 0 ? "偏多" : "偏空", c + " 方向：" + s);
-      assert.ok(items.some((x) => Math.sign(numOf(x[2]) - numOf(x[4])) === FW[mm[2]]), c + " 至少一項跟力道字同向：" + s);
+      assert.strictEqual(mm[6], w > 0 ? "偏多" : "偏空", c + " 方向：" + s);
+      const pairs = [[g.pts, g0.pts], [g.pb, g0.pb]].concat(isN(g.vrAvg) && isN(g0.vrAvg) && !fx.noVol ? [[g.vrAvg, g0.vrAvg]] : []);
+      assert.ok(pairs.some(([x, y]) => Math.sign(x - y) === FW[mm[2]]), c + " 至少一項跟力道字同向：" + s);
     }
   }
   assert.ok(n >= 4, "樣本裡力道證據句只有 " + n + " 句");
   const nq = renderAnalysis(AN5.NQ11_D, { cats: CAT_DEF });
   assert.ok(nq.bull.includes("空方力道遞減：最近一段幅度 2,110 點（前一段 3,721）、每根 1,055 點（前一段 532）、量 1.14 倍（前一段 1.20）→ 偏多"), nq.bull.join("\n"));
+  const nq4 = renderAnalysis(AN.NQ11_4H, { cats: CAT_DEF });
+  assert.ok(nq4.bear.includes("多方力道轉弱：最近一段太短不比，往前一段幅度 2,586 點（再前一段 2,161）、每根 144 點（再前一段 540）、量 0.81 倍（再前一段 1.39）→ 偏空"), "D-41 太短：" + nq4.bear.join("\n"));
   const nv = renderAnalysis(AN5.NVDA_D, { cats: CAT_DEF });
-  assert.ok(nv.bear.some((s) => /^多方力道轉弱：最近一段幅度 [\d.]+ 美元（前一段 [\d.]+）、每根 [\d.]+ 美元（前一段 [\d.]+）、量 [\d.]+ 倍（前一段 [\d.]+）→ 偏空$/.test(s)), nv.bear.join("\n"));
+  assert.ok(nv.bear.some((s) => /^多方力道轉弱：最近一段幅度 [\d.]+ 美元（前一段一根就漲 [\d.]+ 美元）、每根 [\d.]+ 美元、量 [\d.]+ 倍（前一段 [\d.]+）→ 偏空$/.test(s)), nv.bear.join("\n"));
 });
 
 t("類別欄補沒勾的類別（D-37）：只勾均線時，合併列寫「（也是 X・Y）」、純均線列不寫；全勾時都不寫；圖上短名不變", () => {
@@ -502,36 +507,61 @@ t("型態短名照實際（D-40）：雙底／雙頂／雙底頸線／雙頂頸�
   assert.ok(n >= 5, "fixture 裡沒勾型態的型態列只有 " + n);
 });
 
-t("一根走完的段（D-39）：幅度、每根合成「一根走完 X（前一段 Y、每根 Z）」；前一段也一根／沒有前一段；量照舊；前一段一根但最近段多根照常列每根", () => {
+t("一根的段（D-39＋D-41）：「最近一段，一根就漲／跌 X（前一段 Y、每根 Z）」；前一段也一根／沒有前一段；量照舊；不再寫「一根走完」「完整的」", () => {
   const U = (an, c) => UNIT[(FX[c] || FX5[c]).mkt];
   let one = 0, multi = 0;
   for (const [c, an] of Object.entries({ ...AN, ...AN5 })) {
     const r = renderAnalysis(an, { cats: CAT_DEF }), u = U(an, c);
+    assert.ok(!/一根走完|最近完整的/.test(JSON.stringify(r)), c + " 反例：舊說法不該再出現");
     for (const s of r.bear.concat(r.bull)) {
-      const mm = s.match(/^(多方|空方)力道(遞增|遞減|轉強|轉弱)：最近(完整的)?一段(.*?) ?→ (偏多|偏空)$/);
+      const mm = s.match(EV_RE);
       if (!mm) continue;
-      const f = an.force[mm[1] === "多方" ? "up" : "dn"], g = f.legs[f.legs.length - 1], g0 = f.legs[f.legs.length - 2], P = (x) => fmtPx(x, an.px);
+      const up = mm[1] === "多方", f = an.force[up ? "up" : "dn"], g = f.legs[f.legs.length - 1], g0 = f.legs[f.legs.length - 2], P = (x) => fmtPx(x, an.px), pw = f.short ? "再前一段" : "前一段";
       if (g.bars === 1) {
         one++;
-        const head = "一根走完 " + P(g.pts) + " " + u + (!g0 ? "" : g0.bars === 1 ? "（前一段也是一根 " + P(g0.pts) + " " + u + "）" : "（前一段 " + P(g0.pts) + " " + u + "、每根 " + P(g0.pb) + " " + u + "）");
-        assert.ok(mm[4].startsWith(head) && !/幅度|、每根 [\d,.]+ (點|元|美元)（/.test(mm[4]), c + " 正例：" + s);
-        const vol = !(FX[c] || FX5[c]).noVol && isN(g.vrAvg);
-        assert.strictEqual(/、量 [\d.]+ 倍/.test(mm[4]), vol, c + " 量那一項照舊：" + s);
+        const head = "一根就" + (up ? "漲 " : "跌 ") + P(g.pts) + " " + u + (!g0 ? "" : g0.bars === 1 ? "（" + pw + "也是一根 " + P(g0.pts) + " " + u + "）" : "（" + pw + " " + P(g0.pts) + " " + u + "、每根 " + P(g0.pb) + " " + u + "）");
+        assert.ok(mm[4] === "，" && mm[5].startsWith(head) && !/幅度|、每根 [\d,.]+ (點|元|美元)（/.test(mm[5]), c + " 正例：" + s);
+        assert.strictEqual(/、量 [\d.]+ 倍/.test(mm[5]), !(FX[c] || FX5[c]).noVol && isN(g.vrAvg), c + " 量那一項照舊：" + s);
       } else {
         multi++;
-        assert.ok(!mm[4].includes("一根走完") && mm[4].startsWith("幅度 ") && mm[4].includes("、每根 "), c + " 反例（最近段 ≥2 根照舊）：" + s);
-        if (g0 && g0.bars === 1) assert.ok(mm[4].includes("、每根 " + P(g.pb) + " " + u + "（前一段 " + P(g0.pb) + "）"), c + " 前一段 1 根、最近段多根：每根照常列前一段 " + s);
+        assert.ok(!mm[4] && mm[5].startsWith("幅度 ") && mm[5].includes("、每根 "), c + " 反例（最近段 ≥2 根照 D-36）：" + s);
       }
     }
   }
   assert.ok(one >= 1 && multi >= 1, "fixture 裡一根段 " + one + "、多根段 " + multi);
-  // 合成：前一段也一根、沒有前一段（fixture 碰不到的分支）
-  const an = AN5.NQ11_D, side = ["up", "dn"].find((k) => /^(inc|up|dec|down)$/.test(an.force[k].sum)), F = an.force[side];
-  const g = { ...F.legs[F.legs.length - 1], bars: 1, pb: F.legs[F.legs.length - 1].pts }, g0 = { ...F.legs[F.legs.length - 2], bars: 1, pb: F.legs[F.legs.length - 2].pts };
-  const P = (x) => fmtPx(x, an.px), sent = (legs) => { const x = { ...an, force: { ...an.force, [side]: { ...F, legs } } }; return renderAnalysis(x, { cats: CAT_DEF }).bull.concat(renderAnalysis(x, { cats: CAT_DEF }).bear).find((s) => /力道.*最近/.test(s) && s.startsWith(side === "up" ? "多方" : "空方")); };
+  // 合成：fixture 碰不到的分支（前一段也一根、沒有前一段、最近段太短＋一根、最近段多根＋前一段一根）
+  const an = AN5.NQ11_D, side = ["up", "dn"].find((k) => /^(inc|up|dec|down)$/.test(an.force[k].sum)), F = an.force[side], L = F.legs, wv = side === "up" ? "漲 " : "跌 ";
+  const g = { ...L[L.length - 1], bars: 1, pb: L[L.length - 1].pts }, g0 = { ...L[L.length - 2], bars: 1, pb: L[L.length - 2].pts }, gm = L[L.length - 1], g0m = { ...L[L.length - 2], bars: 3, pb: L[L.length - 2].pts / 3 };
+  const P = (x) => fmtPx(x, an.px), sent = (legs, short) => { const x = { ...an, force: { ...an.force, [side]: { ...F, legs, short } } }; const r = renderAnalysis(x, { cats: CAT_DEF }); return r.bull.concat(r.bear).find((s) => /力道.*最近/.test(s) && s.startsWith(side === "up" ? "多方" : "空方")); };
   const s2 = sent([g0, g]), s1 = sent([g]);
-  assert.ok(s2.includes("一根走完 " + P(g.pts) + " 點（前一段也是一根 " + P(g0.pts) + " 點）"), s2);
-  assert.ok(s1.includes("一根走完 " + P(g.pts) + " 點") && !/一根走完 [\d,.]+ 點（/.test(s1), "沒有前一段不帶括號：" + s1);
+  assert.ok(s2.includes("：最近一段，一根就" + wv + P(g.pts) + " 點（前一段也是一根 " + P(g0.pts) + " 點）"), s2);
+  assert.ok(s1.includes("：最近一段，一根就" + wv + P(g.pts) + " 點") && !/一根就[漲跌] [\d,.]+ 點（/.test(s1), "沒有前一段不帶括號：" + s1);
+  const sMulti1 = sent([g0, gm]);   // A3：最近段多根、前一段一根
+  assert.ok(gm.bars > 1 && sMulti1.includes("：最近一段幅度 " + P(gm.pts) + " 點（前一段一根就" + wv + P(g0.pts) + " 點）、每根 " + P(gm.pb) + " 點、"), "前一段一根：幅度寫一根就漲／跌、每根不帶括號：" + sMulti1);
+  assert.ok(!/每根 [\d,.]+ 點（/.test(sMulti1), "反例：每根不再帶前一段括號：" + sMulti1);
+  assert.ok(sent([g0m, gm]).includes("、每根 " + P(gm.pb) + " 點（前一段 " + P(g0m.pb) + "）"), "反例：前一段多根照常帶每根括號");
+  const sShort = sent([g0m, g], { ...g, bars: 1 });   // A2：最近段太短、往前一段是一根
+  assert.ok(sShort.includes("：最近一段太短不比，往前一段，一根就" + wv + P(g.pts) + " 點（再前一段 " + P(g0m.pts) + " 點、每根 " + P(g0m.pb) + " 點）") && !/完整的/.test(sShort), sShort);
+  const sShortM = sent([g0m, gm], { ...g, bars: 1 });
+  assert.ok(sShortM.includes("：最近一段太短不比，往前一段幅度 " + P(gm.pts) + " 點（再前一段 " + P(g0m.pts) + "）"), sShortM);
+});
+
+t("圖上標籤只有頸線的型態列寫「雙底頸線／雙頂頸線」（D-41）；有雙底本體的照舊寫雙底；底頂都有寫型態；≤5 字", () => {
+  const row = (ks) => ({ cats: ["pattern"], src: ks.map((k) => ({ k, t: "2026-11-01", t2: "2026-11-20" })), N: 0 });
+  assert.strictEqual(M.catShort(row(["dbot_neck"]), ["pattern"]), "雙底頸線");
+  assert.strictEqual(M.catShort(row(["dtop_neck"]), ["pattern"]), "雙頂頸線");
+  assert.strictEqual(M.catShort(row(["dbot"]), ["pattern"]), "雙底", "反例：雙底本體不加頸線");
+  assert.strictEqual(M.catShort(row(["dbot", "dbot_neck"]), ["pattern"]), "雙底", "反例：本體＋頸線照舊雙底");
+  assert.strictEqual(M.catShort(row(["dbot_neck", "dtop_neck"]), ["pattern"]), "型態", "反例：底頂都有照舊型態");
+  assert.strictEqual(M.catShort({ ...row(["dbot_neck"]), cats: ["test", "pattern"], N: 4 }, CAT_DEF), "測試×4", "反例：測試優先照舊");
+  let n = 0;
+  for (const [c, an] of Object.entries({ ...AN, ...AN5 })) for (const l of an.levels) {
+    if (!l.cats.includes("pattern")) continue;
+    const ps = l.src.filter((x) => /^dbot|^dtop/.test(x.k)), s = M.catShort(l, ["pattern"]);
+    if (ps.length && ps.every((x) => x.k.endsWith("_neck")) && new Set(ps.map((x) => x.k)).size === 1) { n++; assert.strictEqual(s, ps[0].k === "dbot_neck" ? "雙底頸線" : "雙頂頸線", c); }
+    assert.ok(s.length <= 5, c + " " + s);
+  }
+  assert.ok(n >= 1, "fixture 裡只有頸線的型態列只有 " + n);
 });
 
 console.log(fails ? "FAILED " + fails : "all passed");
