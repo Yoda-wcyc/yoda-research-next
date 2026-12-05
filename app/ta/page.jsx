@@ -1040,10 +1040,9 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
       for (let k = 0; k < 5; k++) for (const dx of [0, w * 0.6, -w * 0.6]) cands.push([Math.min(xr - w / 2, Math.max(L + w / 2, x + dx)), Math.min(T + PH - 2, Math.max(T + 12, y0 + (up ? -13 : 13) * k))]);
       const bx = ([cx, cy]) => [cx - w / 2, cy - 11, cx + w / 2, cy + 2];
       const free = cands.find((c) => !busyAt(bx(c)));
-      if (!free && smc) { kkEls.push(<circle key={"kd" + e.k + "_" + e.dir + "_" + e.j} className={"kk-b " + (up ? "up" : "dn")} cx={x} cy={up ? Y(bk.h) - 5 : Y(bk.l) + 5} r="2.5" fill={up ? K_UP : K_DN}>{tip}</circle>); continue; }
       const [lx, ly] = free || cands.reduce((u, c) => (hitArea(bx(c)) < hitArea(bx(u)) ? c : u), cands[0]);
       placed.push(bx([lx, ly]));
-      if (smc) kkTall.push([lx - w / 2, ly - 13, lx + w / 2, ly + 4]);   // 實際字形（12px 粗體加描邊，量過上 13、下 4）：SMC 字放之前才登記，別的字照舊
+      if (smc) kkTall.push([lx - w / 2, ly - 13, lx + w / 2, ly + 4]);   // 實際字形（12px 粗體加描邊，量過上 13、下 4）：只給 SMC 字避開用；關鍵K 字本身不管 SMC 開關都放在同一個位置（12-05 B7）
       kkEls.push(<text key={"kt" + e.k + "_" + e.dir + "_" + e.j} className={"kk-b " + (up ? "up" : "dn")} x={lx} y={ly} textAnchor="middle" data-k={e.k} data-dir={e.dir}>{s}{tip}</text>);
     }
   }
@@ -1268,13 +1267,6 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
     const f = (dd - 8) / dd;
     leads.push(<line key={"ld" + leads.length} className="mk-lead" x1={px} y1={py} x2={px + (mx - px) * f} y2={py + (my - py) * f} stroke={col} strokeWidth="1" />);
   }
-  if (scX != null && smTxt.length + smMust.length + smLate.length) {   // 劇本的「今天 …」「示意 K →」沒登記在 placed：SMC 的字要避開它們
-    const ts = sc.at > a ? "今天 " + md(full.bars[sc.at - 1].t) : "";
-    if (ts) placed.push([scX - 7 - tw(ts), T + 12, scX - 3, T + 30]);
-    placed.push([scX + 4, T + 12, scX + 8 + tw("示意 K →"), T + 30]);
-  }
-  for (const z of smMust) smPut(z, true);   // SMC 的字等別的字（盤中未定、進出場、缺口…）都放好了才找空位：結構線字、掃流動性一定畫
-  for (const z of smLate) smPut(z, false);   // 其他 SMC 字撞到就不畫
   // 12-02：缺字先放、後面的字（停損、進出場、島狀反轉…）擠不下時會壓到它 → 被壓到的缺字改到它別的候選位置（不壓 K、不撞任何字）；都沒空位就留原位
   for (const g of glAt) {
     const ov = (bx) => placed.some((p, j) => j !== g.pi && bx[0] < p[2] && bx[2] > p[0] && bx[1] < p[3] && bx[3] > p[1]);
@@ -1284,6 +1276,14 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
     placed[g.pi] = g.gb(c);
     els[els.findIndex((e) => e && e.key === g.key)] = g.mk(c);
   }
+  // 12-05 B7：缺字重排要在 SMC 字之前做完——SMC 字（和只為 SMC 登記的「今天／示意 K →」框）放進 placed 之後才重排，缺字會因 SMC 開關換位置
+  if (scX != null && smTxt.length + smMust.length + smLate.length) {   // 劇本的「今天 …」「示意 K →」沒登記在 placed：SMC 的字要避開它們
+    const ts = sc.at > a ? "今天 " + md(full.bars[sc.at - 1].t) : "";
+    if (ts) placed.push([scX - 7 - tw(ts), T + 12, scX - 3, T + 30]);
+    placed.push([scX + 4, T + 12, scX + 8 + tw("示意 K →"), T + 30]);
+  }
+  for (const z of smMust) smPut(z, true);   // SMC 的字等別的字（盤中未定、進出場、缺口…）都放好了才找空位：結構線字、掃流動性一定畫
+  for (const z of smLate) smPut(z, false);   // 其他 SMC 字撞到就不畫
   els.push(...smTxt, ...kkEls, ...islEls, ...ksEls, ...ladEls, ...unfEls, ...leads, ...tlab, ...scEls, ...ddEls);  // 右側標籤避讓（由上到下排、不重疊、不超出價格區）；圖外的價位貼邊、加 ↑／↓
   for (const z of lab) {
     if (z.y < T) { z.y = T; z.t = "↑" + z.t; }
@@ -2066,10 +2066,8 @@ function islandText(x) {
 }
 
 // 價位照圖上標籤（fpx）的位數，整張表補零到同一位數（46565.70 不寫成 46565.7）、千分位；全整數不補 .00（③ 關鍵K、支撐／壓力共用）
-function pxFmt(vals) {
-  const nd = Math.max(0, ...vals.map((v) => (fpx(v).split(".")[1] || "").length));
-  return (v) => (v == null || !Number.isFinite(Number(v)) ? "—" : Number(v).toLocaleString("en-US", { minimumFractionDigits: nd, maximumFractionDigits: nd }));
-}
+const pxNd = (nd) => (v) => (v == null || !Number.isFinite(Number(v)) ? "—" : Number(v).toLocaleString("en-US", { minimumFractionDigits: nd, maximumFractionDigits: nd }));
+function pxFmt(vals) { return pxNd(Math.max(0, ...vals.map((v) => (fpx(v).split(".")[1] || "").length))); }
 const rangeTxt = (v) => (v.from === v.to ? v.from : v.from + " ～ " + v.to) + "（" + (v.b - v.a) + " 根）";
 // ③ 關鍵K（12-03 取代前五大量）：圖上關鍵K 白框的那 5 根（最近 120 根已定案 K 量最大 5 根，keyKAll 的 cur＝lib/ta-trade bigVolIdx）；
 // 突破／跌破日＝圖上「破①↑／↓」同一份 kk.ev（＝回測 keyk 進場）；收盤已越過但當時不在前五＝沒有事件＝「—（越過時不在前五）」；真的還沒越過才寫「還沒有」
@@ -2462,7 +2460,7 @@ const smcWord = (s) => SMC_WORDS.reduce((z, [re, to]) => z.replace(re, to), Stri
 // 劇本裡還沒發生的步驟只寫條件、不寫示意 K 自己的統計；只能靠示意段算出的價位寫「假設 …（示意）」（主對話 12-04 S2-1）
 //   bars＝實際 K（劇本庫取最後 SMC_WIN 根，步驟的 k ≥ 根數＝示意段）；沒給 bars（測試假資料）＝只照 s.sim 換字，價位不判示意
 const smcFp = (x) => Number(x).toLocaleString("en-US", { maximumFractionDigits: 4 });   // 跟劇本庫印價位同一個格式
-function smcItem(x, r, tf, bars) {
+function smcItem(x, r, tf, bars, det) {
   const st = x.steps || [], si = ["sweep_ob", "discount", "cont"].indexOf(x.id), dir = r && r.dir === -1 ? -1 : 1, tick = (r && r.tick) || 0;
   const src = bars ? bars.slice(-SMC_WIN) : null, NA = src ? src.length : Infinity, sims = x.sim || [];
   const pl = (k) => x.plan.find((p) => p.kind === k) || {};
@@ -2471,6 +2469,18 @@ function smcItem(x, r, tf, bars) {
   const simPx = (p) => !!src && p != null && sims.some((b) => near(b.h, p) || near(b.l, p)) && !src.some((b) => near(b.h, p) || near(b.l, p));
   const asm = (c, re, tail) => { const m = String(c).match(re); return m ? String(c).replace(re, "") + "；" + tail(m) + "（示意）" : c; };
   const obW = "用結構" + (dir === 1 ? "轉多" : "轉空") + "那段推進最" + (dir === 1 ? "低" : "高") + "點那根的區間";
+  // 12-05 B4／B5：面板最上面那句的門檻 A＝整段歷史的受保護點（det.state.prot）。劇本裡的門檻跟 A 差超過半個跳動時照實際原因補一句（實際 K＋示意 K 重跑偵測找是哪一次突破換掉的，不硬套）
+  const hd = src && det && det.state && det.state.prot ? det.state : null, A0 = hd ? hd.prot.p : null, ext = SMC_EXT[tf] || SMC_EXT.D;
+  const detTo = (k) => smcDetect(src.concat(sims).slice(0, k), { ext, lite: true });
+  const hiW = dir === 1 ? "高" : "低", loW = dir === 1 ? "低" : "高", pxW = (p) => (simPx(p) ? "這個價位" : " " + smcFp(p));
+  const protNote = (k, p) => {   // 第 k 根之前受保護的 hiW 點已換成 p：原因＝示意段裡先出現同方向的結構延續（收盤越過外部 loW 點）
+    const dd = detTo(k), b0 = dd.breaks.ext[dd.breaks.ext.length - 1], pr = dd.state.prot;
+    if (!pr || !near(pr.p, p)) return "（照劇本前面的走法，走到這一步受保護的" + hiW + "點是" + pxW(p) + "）";
+    if (b0 && b0.i >= NA && b0.type === "BOS" && b0.dir === (dir === 1 ? "down" : "up"))
+      return "（先收盤" + (dir === 1 ? "跌破" : "站上") + "外部" + loW + "點" + (b0.swing_i < NA ? " " + fpx(b0.level) : "") + "、結構延續後，受保護的" + hiW + "點換成" + pxW(p) + "）";
+    return "（劇本只看最近 " + SMC_WIN + " 根，這段裡受保護的" + hiW + "點是 " + smcFp(p) + "）";
+  };
+  const chNote = (s) => (hd && hd.dir === (dir === 1 ? "down" : "up") && /^結構轉(?:多|空)$/.test(s.name) && s.p != null && !near(s.p, A0) ? protNote(s.k, +s.p) : "");
   const step = (s) => {
     let c0 = String(s.cond).replace("用推進起點那根的區間", obW);
     if (!s.sim) {
@@ -2478,13 +2488,13 @@ function smcItem(x, r, tf, bars) {
         if (st[0] && st[0].sim) c0 = c0.replace(/^結構轉(?:多|空)那段推進的最(低|高)點（受保護的(高|低)點之後到結構轉(?:多|空)那根之間）$/, "受保護的$2點之後到現在的最$1點");
         c0 = smcFp(s.p) + "，" + c0;
       }
-      return smcWord(s.name) + "（已發生，" + smcT(s.t, tf) + "）：" + smcWord(c0);
+      return smcWord(s.name) + "（已發生，" + smcT(s.t, tf) + "）：" + smcWord(c0) + chNote(s);
     }
     let c = c0.replace(/（刺破 [^，）]*倍平均波動(?:，(等低|等高))?）/, (m, q) => (q ? "（" + q + "）" : ""))
       .replace(/，有力的突破（[^）]*）/, "，有力的突破").replace(/（(?:有進到 OTE 0\.62～0\.79|回得比 OTE 0\.79 還深|沒進到 OTE)）/, "")
       .replace(/的區間 [\d,.]+～[\d,.]+$/, "的區間");
     if (simPx(s.p) && c.includes(" " + smcFp(s.p))) c = c.replace(" " + smcFp(s.p), "") + "；假設這個價位在 " + smcFp(s.p) + "（示意）";
-    return smcWord(s.name) + "（還沒發生）：" + smcWord(c);
+    return smcWord(s.name) + "（還沒發生）：" + smcWord(c) + chNote(s);
   };
   let when = pl("entry").cond, fail = pl("stop").cond, tgt = pl("ex1").cond;
   if (si === 0 && st[2] && st[2].sim) when = asm(when, / ([\d,.]+～[\d,.]+)(?= 內)/, (m) => "假設訂單塊在 " + m[1]);
@@ -2497,17 +2507,24 @@ function smcItem(x, r, tf, bars) {
   }
   if (si === 2 && st[2] && st[2].sim) when = asm(when, / ([\d,.]+)$/, (m) => "假設那根" + (dir === 1 ? "高點" : "低點") + "在 " + m[1]);
   if ((si === 0 && st[0] && simPx(st[0].p)) || ((si === 1 || si === 2) && st[1] && st[1].sim)) fail = asm(fail, / ([\d,.]+)$/, (m) => "假設這個價位在 " + m[1]);
+  // 12-05 B5：回測較高的低點（較低的高點）的失效價 B 落在 A 外側：成立那根時受保護點還是 A＝收盤越過 A 一定先發生 → 改寫成先到的 A；
+  //   受保護點已換成 B（結構延續還沒發生、示意段裡才發生）＝B 本身就是新的門檻，照實際原因補一句。只改字，劇本庫的失效價、5 倍上限判斷不動
+  if (si === 2 && hd && hd.dir === (dir === 1 ? "up" : "down") && (dir === 1 ? +pl("stop").level < A0 - tick / 2 : +pl("stop").level > A0 + tick / 2)) {
+    const B = +pl("stop").level, pe = detTo(pl("entry").k + 1).state.prot, cr = dir === 1 ? "跌破" : "站上", turn = dir === 1 ? "結構轉空" : "結構轉多";
+    if (pe && near(pe.p, A0)) fail = "成立後收盤" + cr + " " + fpx(A0) + " 就失效（" + cr + " " + fpx(A0) + " 已經是" + turn + "；" + (dir === 1 ? "較高的低點" : "較低的高點") + (st[1] && st[1].sim ? "" : " " + smcFp(B)) + " 在更" + (dir === 1 ? "下" : "上") + "面）";
+    else if (pe && near(pe.p, B) && st[0]) fail += "（收盤" + (dir === 1 ? "站上外部高點" : "跌破外部低點") + (simPx(st[0].p) ? "" : " " + smcFp(st[0].p)) + "、結構延續後，受保護的" + (dir === 1 ? "低" : "高") + "點換成" + (st[1] && st[1].sim ? "這個價位" : " " + smcFp(B)) + "；" + cr + "它就是" + turn + "）";
+  }
   const tl = (x.lv || []).find((l) => l.name === "對面的流動性");
   if ((tl && String(tl.why).includes("示意")) || simPx(pl("ex1").level)) tgt = String(tgt).replace(/ ([\d,.]+)（([^）]+)）$/, (m, p, w) => (w.startsWith("這段推進") ? "（" + w + "）；假設推進到 " : "（之後出現的" + w + "）；假設在 ") + p + "（示意）");
   return { steps: st.map(step), when: smcWord(when), fail: smcWord(fail), tgt: smcWord(tgt) };
 }
 // 兩個方向的劇本結果 → 面板要列的字（純函式，tests/ta_client_regress.cjs〔SMC〕那段直接餵假的結果測）
-function smcScFmt(tf, ups, bars) {
+function smcScFmt(tf, ups, bars, det) {
   if (tf === "W") return { msg: "週K 波段太少，不出劇本。", dirs: [] };
   const dirs = ups.map((r) => ({ nm: r.dir === -1 ? "多轉空" : "空轉多", items: r.names.map((nm, i) => {
     const x = r.list[i];
     if (!x) return { name: smcWord(nm), why: smcWord(r.nos[i] || "這檔目前算不出這個劇本") };
-    return { name: smcWord(nm), ...smcItem(x, r, tf, bars) };
+    return { name: smcWord(nm), ...smcItem(x, r, tf, bars, det) };
   }) }));
   const nos = ups.flatMap((r) => r.list.map((x, i) => (x ? null : String(r.nos[i] || ""))));
   if (nos.every((w) => w !== null)) return { msg: nos.every((w) => w.includes("離現價") && w.includes("太遠")) ? "現價離最近的結構價位都超過 6 倍平均波動，這檔目前不列劇本。" : "這檔目前算不出劇本，各條原因如下。", dirs };
@@ -2516,7 +2533,7 @@ function smcScFmt(tf, ups, bars) {
 // 關鍵價位小表：還沒失效的訂單塊、最近三次掃流動性、溢價／折價分界（價位高 → 低）；只列離現價 6 倍平均波動以內（跟劇本同一把尺，主對話 12-04 S2-3），hid＝省略幾列
 const smcAtr = (bars) => { const b = bars.slice(-SMC_WIN), a = atr14(b.map((x) => +x.h), b.map((x) => +x.l), b.map((x) => +x.c)); return a[a.length - 1]; };
 //   eqs＝劇本裡實際算出的 50% 平衡價 [{ v, tick }]：跟分界差不到半個跳動＝同一段推進，用劇本印的那個數（不各自四捨五入差 1 分錢）
-function smcLvRows(det, tf, bars, eqs = []) {
+function smcLvRows(det, tf, bars, eqs = [], nd = null) {
   const rows = [];
   for (const o of det.obs) rows.push({ k: "ob", nm: o.side === "bull" ? "多方訂單塊" : "空方訂單塊", p: o.hi, lo: o.lo, vs: [o.lo, o.hi], px: (F) => F(o.lo) + "～" + F(o.hi),
     why: (F) => smcT(o.t, tf) + " 那根，" + o.status + "；收盤" + (o.side === "bull" ? "跌破 " + F(o.lo) : "站上 " + F(o.hi)) + "＝失效" });
@@ -2529,8 +2546,22 @@ function smcLvRows(det, tf, bars, eqs = []) {
   const A = bars && bars.length ? smcAtr(bars) : NaN, c = bars && bars.length ? +bars[bars.length - 1].c : NaN;
   const dist = (x) => (x.lo != null && c >= x.lo && c <= x.p ? 0 : Math.min(Math.abs(c - x.p), x.lo != null ? Math.abs(c - x.lo) : Infinity));
   const keep = A > 0 && Number.isFinite(c) ? rows.filter((x) => dist(x) <= 6 * A) : rows;
-  const F = pxFmt(keep.flatMap((x) => x.vs));   // 跟 ③ 關鍵K、支撐壓力表一樣：整張表補零到同一位數
+  const F = nd == null ? pxFmt(keep.flatMap((x) => x.vs)) : pxNd(nd);   // 跟 ③ 關鍵K、支撐壓力表一樣：整張表補零到同一位數（nd＝整個 SMC 面板的位數，smcPanel 給）
   return { rows: keep.sort((u, v) => v.p - u.p).map((x) => ({ ...x, px: x.px(F), why: x.why(F) })), hid: rows.length - keep.length };
+}
+// 整個 SMC 面板的價位補到同一位數（12-05 B6）：nd＝面板上所有價位（目前結構句、劇本每一行、小表）照 fpx 的最多小數位，再全部用同一支 pxNd(nd)。
+//   字裡的價位＝千分位數字、後面不接 倍／%／根／小時／英文字、不在日期時間裡；0.62／0.79＝回檔區比例，不是價位
+const SMC_PXRE = /(?<![\d.,:\-])(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?![\d.,:\-A-Za-z]| ?(?:倍|%|根|小時))/g;
+const smcIsPx = (m) => m !== "0.62" && m !== "0.79";
+function smcPanel(s, sc) {
+  const eqs = (sc && sc.eqs) || [], head = smcStateTxt(s.det, s.tf, s.bars.length), lv0 = smcLvRows(s.det, s.tf, s.bars, eqs);
+  const txt = (x) => (x.why != null ? [x.why] : [...x.steps, x.when, x.fail, x.tgt]);
+  const all = [head, sc.msg || "", ...sc.dirs.flatMap((g2) => g2.items.flatMap(txt))];
+  const dec = (m) => (m.split(".")[1] || "").length;
+  const nd = Math.max(0, ...all.flatMap((t) => (String(t).match(SMC_PXRE) || []).filter(smcIsPx).map(dec)), ...lv0.rows.flatMap((x) => x.vs).map((v) => dec(fpx(v))));
+  const F = pxNd(nd), P = (t) => String(t).replace(SMC_PXRE, (m) => (smcIsPx(m) ? F(+m.replace(/,/g, "")) : m));
+  const dirs = sc.dirs.map((g2) => ({ ...g2, items: g2.items.map((x) => (x.why != null ? { ...x, why: P(x.why) } : { ...x, steps: x.steps.map(P), when: P(x.when), fail: P(x.fail), tgt: P(x.tgt) })) }));
+  return { nd, head: P(head), msg: sc.msg ? P(sc.msg) : "", dirs, ...smcLvRows(s.det, s.tf, s.bars, eqs, nd) };
 }
 function smcStateTxt(det, tf, n) {
   const e = det.breaks.ext[det.breaks.ext.length - 1], z = TF_ZH[tf] || tf;
@@ -2547,7 +2578,7 @@ function SmcView({ d, s, cats, onCat }) {
       const o = { tf: s.tf, mkt: g(d, "symbol", "market"), tz: g(d, "symbol", "timezone"), ext: s.ext };
       const ups = [1, -1].map((dir) => smcScenarios(s.bars, { ...o, dir }));
       const eqs = ups.flatMap((r) => r.list.flatMap((x) => (x && x.lv ? x.lv.filter((l) => l.name === "50% 平衡價").map((l) => ({ v: +l.p, tick: r.tick })) : [])));
-      return { ...smcScFmt(s.tf, ups, s.bars), eqs };
+      return { ...smcScFmt(s.tf, ups, s.bars, s.det), eqs };
     } catch (e) { console.error("[ta] 市場結構劇本計算失敗", e); return { msg: "劇本這次算不出來。", dirs: [] }; }
   }, [s]);   // eslint-disable-line react-hooks/exhaustive-deps
   const top = (
@@ -2556,16 +2587,16 @@ function SmcView({ d, s, cats, onCat }) {
     </div>);
   if (!d) return <div className="ta-an ta-smc">{top}<div className="ta-ph">還沒有 K 線資料</div></div>;
   if (!s || !s.ok) return <div className="ta-an ta-smc">{top}<div className="ta-empty">K 線太少，算不出市場結構</div></div>;
-  const { rows: lv, hid } = smcLvRows(s.det, s.tf, s.bars, (sc && sc.eqs) || []), last = s.bars[s.bars.length - 1];
+  const pn = smcPanel(s, sc), { rows: lv, hid } = pn, last = s.bars[s.bars.length - 1];
   const sec = (k, h, body) => <div className="an-sec" data-smc-sec={k}><h3>{h}</h3>{body}</div>;
   return (
     <div className="ta-an ta-smc">
       {top}
       <p className="ta-smcnote" data-smc-sec="note">{SMC_NOTE}</p>
-      <p className="an-concl" data-smc-sec="state">{smcStateTxt(s.det, s.tf, s.bars.length)}</p>
+      <p className="an-concl" data-smc-sec="state">{pn.head}</p>
       {sec("sc", "劇本", (<>
-        {sc.msg ? <p data-smc-sec="scmsg">{sc.msg}</p> : null}
-        {sc.dirs.map((g2) => (
+        {pn.msg ? <p data-smc-sec="scmsg">{pn.msg}</p> : null}
+        {pn.dirs.map((g2) => (
           <div key={g2.nm} className="smc-dir"><h4>{g2.nm}</h4>
             <ol>{g2.items.map((x, i) => (
               <li key={i}><b>{x.name}</b>{x.why ? <span className="mut">：{x.why}</span> : (

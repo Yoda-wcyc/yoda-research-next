@@ -131,7 +131,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     .replace('"../../lib/ta-smc-scen"', JSON.stringify(path.join(ROOT, "lib", "ta-smc-scen.js").replace(/\\/g, "/")))
     .replace('"./WaveView"', JSON.stringify(path.join(ROOT, "app", "ta", "WaveView.jsx").replace(/\\/g, "/")))
     .replace('"./ShortView"', JSON.stringify(path.join(ROOT, "app", "ta", "ShortView.jsx").replace(/\\/g, "/")))
-    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readMarks, readPo, ScBtns, TbMenu, MnRow, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readCr, CritPanel, CritSum, crInfo, crStat, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, KeyKList, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readKk, readKs, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS, rfViews, SUB_H, ksInfo, kfInfo, ksNear, SrLevels, AnView, readSr2, readSrCat, anOf, chartLv, dataSrc, readSmcCat, SMC_CATS, SMC_NOTE, smcOf, smcScFmt, smcWord, smcLvRows, smcStateTxt, SmcView };\n";
+    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readMarks, readPo, ScBtns, TbMenu, MnRow, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readCr, CritPanel, CritSum, crInfo, crStat, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, KeyKList, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readKk, readKs, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS, rfViews, SUB_H, ksInfo, kfInfo, ksNear, SrLevels, AnView, readSr2, readSrCat, anOf, chartLv, dataSrc, readSmcCat, SMC_CATS, SMC_NOTE, smcOf, smcScFmt, smcWord, smcLvRows, smcStateTxt, smcPanel, SmcView };\n";
   const Mod = require("module");
   const libSrc = transformSync(fs.readFileSync(path.join(ROOT, "lib", "ta-trade.js"), "utf8"), opts).code;
   const lib = new Mod(path.join(ROOT, "lib", "ta-trade.js")); lib.paths = Mod._nodeModulePaths(ROOT); lib._compile(libSrc, lib.id);
@@ -2201,6 +2201,60 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const f3 = P.smcScFmt("D", [fk(1, [far, far, null], [null, null, okIt]), fk(-1, [far, far, far])]);
     assert.strictEqual(f3.msg, "", "有一條算得出就不寫總句");
     assert.deepStrictEqual(f3.dirs[0].items[2], { name: "丙", steps: ["結構延續（還沒發生）：收盤站上外部高點 100（方向不變）", "較高的低點（已發生，2026-12-01）：95，結構延續前最近的外部低點"], when: "收盤站上回測那根的高點 99", fail: "成立後收盤跌破較高的低點 95", tgt: "最高價碰到上方流動性 110（外部高點）" });
+    // 12-05 B4：劇本裡的結構轉多（轉空）門檻跟面板最上面那句不同 → 那一步照實際原因補一句（示意段先收盤越過外部低點／高點＝結構延續，受保護點換掉）；相同就不補
+    const smcTx = (c, cut) => { const dd = mkD(c, cut), s = P.smcOf(dd); return text(renderToString(React.createElement(P.SmcView, { d: dd, s, cats: [], onCat: () => {} })).replace(/<!-- -->/g, "")).replace(/ +/g, " "); };
+    const F2330 = FXS.find((x) => x.name === "2330_1d_n10"), FQQQ = FXS.find((x) => x.name === "QQQ_1d_n8"), FTW = FXS.find((x) => x.name === "TWII_1d_n10"), FNQ = FXS.find((x) => x.name === "NQ_4h_n10");
+    { const h = smcTx(F2330, 45);
+      assert.ok(h.includes("要收盤站上受保護高點 2,535 才是結構轉多") && h.includes("結構轉多（還沒發生）：收盤站上受保護的高點 2,510，有力的突破（先收盤跌破外部低點 2,375、結構延續後，受保護的高點換成 2,510）"), "2330@-45 門檻 2,535→2,510 補實際原因：" + h.slice(h.indexOf("結構轉多（還沒發生）"), h.indexOf("結構轉多（還沒發生）") + 90)); }
+    { const h = smcTx(FQQQ, 240);
+      assert.ok(h.includes("要收盤跌破受保護低點 558.84 才是結構轉空") && h.includes("結構轉空（還沒發生）：收盤跌破受保護的低點 600.28，有力的突破（先收盤站上外部高點 629.21、結構延續後，受保護的低點換成 600.28）"), "QQQ@-240 空方鏡像"); }
+    { const h = smcTx(FNQ, 322);   // 換成的門檻本身是示意價位：不寫數字（數字已經在「假設 …（示意）」裡）
+      assert.ok(/結構轉多（還沒發生）：收盤站上受保護的高點，有力的突破；假設這個價位在 [\d,.]+（示意）（先收盤跌破外部低點 29,053\.00、結構延續後，受保護的高點換成這個價位）/.test(h), "NQ@-322 示意門檻不寫數字"); }
+    let nNote = 0, nSame = 0;
+    for (const [c, cuts] of [[F2330, [0, 20, 43, 44, 46, 60, 90, 441]], [FQQQ, [0, 166, 167, 192, 193, 239, 241]], [FTW, [0, 45, 47]], [FNQ, [0, 321, 323, 324, 346, 347, 348]]]) for (const cut of cuts) {
+      const h = smcTx(c, cut), hd = h.match(/要收盤(站上|跌破)受保護(高|低)點 ([\d,.]+) 才是結構(轉多|轉空)/);
+      for (const m of h.matchAll(/\n?(結構(轉多|轉空))（[^）]*）：收盤(站上|跌破)受保護的(高|低)點( [\d,.]+)?，[^\n]*?(?=失效條件|成立條件|多方訂單塊|空方訂單塊|推進起點|$)/g)) {
+        const y = m[5] ? num(m[5]) : num((m[0].match(/假設這個價位在 ([\d,.]+)（示意）/) || [])[1]), same = !hd || hd[4] !== m[2] || num(hd[3]) === y, has = m[0].includes("受保護的" + m[4] + "點換成");
+        assert.strictEqual(has, !same, c.name + "@-" + cut + " " + m[1] + " 門檻 " + y + " vs 標頭 " + (hd && hd[3]) + "：不同才補一句｜" + m[0].slice(0, 120));
+        if (has) nNote++; else nSame++;
+      }
+    }
+    assert.ok(nNote >= 15 && nSame >= 5, "門檻不同 " + nNote + " 處、相同 " + nSame + " 處");
+    // 12-05 B5：回測較高的低點（較低的高點）的失效價在標頭門檻外側：成立時受保護點還是 A＝改寫成先到的 A；受保護點已換成 B（示意段才結構延續）＝照實際原因補一句，不改寫
+    assert.ok(smcTx(F2330, 90).includes("失效條件：成立後收盤跌破 2,210.0 就失效（跌破 2,210.0 已經是結構轉空；較高的低點 2,185.0 在更下面）"), "2330@-90 失效價取先到的 2,210");
+    { const h = smcTx(FTW, 45);
+      assert.ok(h.includes("失效條件：成立後收盤站上較低的高點 48,601.53（收盤跌破外部低點 45,398.43、結構延續後，受保護的高點換成 48,601.53；站上它就是結構轉多）") && !h.includes("就失效（"), "TWII@-45 結構延續還沒發生：失效價 48,601.53 本身就是新門檻，不改寫成 48,218.87"); }
+    // 12-05 B6：整個 SMC 面板（目前結構、劇本每一行、小表）價位補到同一位數
+    const PXRE = /(?<![\d.,:\-])(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?![\d.,:\-A-Za-z]| ?(?:倍|%|根|小時))/g;
+    for (const [c, cut] of [[F2330, 90], [F2330, 0], [FTW, 47], [FNQ, 0], [FNQ, 323], [FQQQ, 158]]) {
+      const h = smcTx(c, cut), body = h.slice(h.indexOf("結構："), h.indexOf("週期："));
+      const ds = new Set((body.match(PXRE) || []).filter((m) => m !== "0.62" && m !== "0.79").map((m) => (m.split(".")[1] || "").length));
+      assert.ok(ds.size === 1, c.name + "@-" + cut + " 面板價位位數一致：" + [...ds]);
+    }
+    assert.ok(smcTx(F2330, 90).includes("要收盤跌破受保護低點 2,210.0 才是結構轉空") && smcTx(FNQ, 323).includes("假設這個價位在 29,847.50（示意）"), "目前結構句、劇本內文補零（2,210 → 2,210.0；29,847.5 → 29,847.50）");
+    // 12-05 B7：開 SMC 不動其他東西——SMC 開關前後，非 SMC 的元素（刻度、縱軸、關鍵K 字、缺口字、撐壓標籤…）完全一樣（缺字重排在 SMC 字之前；關鍵K 字不因 SMC 改畫小點）
+    const gapsOf = (c, cut) => { const bs = c.bars.slice(0, c.bars.length - cut), rows = [];
+      for (let i = 1; i < bs.length; i++) { const up = bs[i][3] > bs[i - 1][2], dn = bs[i][2] < bs[i - 1][3]; if (!up && !dn) continue;
+        const top = up ? bs[i][3] : bs[i - 1][3], bot = up ? bs[i - 1][2] : bs[i][2]; let fi = null, fill = "none";
+        for (let k = i + 1; k < bs.length; k++) { if (up ? bs[k][3] <= bot : bs[k][2] >= top) { fi = k; fill = "full"; break; } if (up ? bs[k][3] < top : bs[k][2] > bot) fill = "partial"; }
+        rows.push([i, up ? "up" : "down", top, bot, fill, fi, fill === "full" ? null : top, fill === "full" ? null : bot]); }
+      return { cols: ["i", "dir", "top", "bottom", "fill", "fill_i", "open_top", "open_bottom"], rows }; };
+    const nonSmc = (h) => { const svg = h.slice(h.indexOf('<svg class="ta-k"'), h.indexOf("</svg>", h.indexOf('<svg class="ta-k"'))).replace(/<pattern[^>]*ote"[\s\S]*?<\/pattern>/g, "");   // 0.62～0.79 回檔區的斜線底紋＝SMC
+      return [...svg.matchAll(/<(text|rect|line|circle|path|polyline|g|pattern)\b([^>]*)>([^<]*)/g)].filter((m) => !/smc/.test(m[2])).map((m) => m[1] + m[2] + "|" + m[3]); };
+    let nCmp = 0, nGl = 0;
+    for (const [c, tf, cuts] of [[F2330, "D", [0, 45, 90]], [FQQQ, "D", [0, 158, 240]], [FTW, "D", [0, 47]], [FNQ, "4H", [0, 322]]]) for (const cut of cuts) for (const scd of [null, "up", "dn"]) {
+      const dd = mkD(c, cut, tf); dd.chart.overlays.gaps = gapsOf(c, cut);
+      const s2 = P.smcOf(dd), ce = console.error; console.error = () => {};
+      let off, on; try { off = renderToString(React.createElement(P.ChartArea, { d: dd, sc: scd, kkOn: true, smc: null })); on = renderToString(React.createElement(P.ChartArea, { d: dd, sc: scd, kkOn: true, smc: { det: s2.det, cats: P.SMC_CATS.map((x) => x[0]), ext: s2.ext } })); } finally { console.error = ce; }
+      const a0 = nonSmc(off.replace(/<!-- -->/g, "")), a1 = nonSmc(on.replace(/<!-- -->/g, ""));
+      const d0 = a0.filter((x, i) => x !== a1[i]);
+      assert.ok(a0.length === a1.length && d0.length === 0, c.name + "@-" + cut + " " + tf + " 劇本" + scd + "：SMC 開關前後非 SMC 元素一樣（" + a0.length + " vs " + a1.length + "）" + d0.slice(0, 2).join(" ｜ "));
+      assert.ok(/class="smc-t/.test(on), c.name + "@-" + cut + " 有 SMC 字");
+      nCmp++; nGl += (off.match(/class="gl /g) || []).length;
+    }
+    assert.ok(nCmp >= 30 && nGl > 30, "比了 " + nCmp + " 組、缺字 " + nGl + " 個");
+    const kcSrc = raw.slice(raw.indexOf("function KChart("), raw.indexOf("function ChartArea("));
+    assert.ok(!/!free && smc/.test(kcSrc) && kcSrc.indexOf("for (const g of glAt)") < kcSrc.indexOf("for (const z of smMust) smPut(z, true)"), "關鍵K 字不因 SMC 改點；缺字重排在 SMC 字之前");
     // 距離上限：三個週期一律 6 倍平均波動
     const scSrc = fs.readFileSync(path.join(ROOT, "lib", "ta-smc-scen.js"), "utf8");
     assert.ok(scSrc.includes('const FARTF = { "1H": 6, "4H": 6, D: 6 }'), "距離上限 6 倍平均波動");
