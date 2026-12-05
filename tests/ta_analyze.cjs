@@ -489,7 +489,8 @@ t("型態短名照實際（D-40）：雙底／雙頂／雙底頸線／雙頂頸�
     assert.ok(!JSON.stringify(r).includes("雙底・雙頂"), c + " " + on);
     for (const x of r.levels) {
       if (x.side === "now" || !x.l.cats.includes("pattern") || on.includes("pattern")) continue;
-      const want = Object.keys(PW).filter((k) => x.l.src.some((s) => s.k === k)).map((k) => PW[k]).join("／");
+      const NAT = { dbot: "S", dbot_neck: "R", dtop: "R", dtop_neck: "S" };   // D-43：反邊的補已站上的／已跌破的
+      const want = Object.keys(PW).filter((k) => x.l.src.some((s) => s.k === k)).map((k) => (NAT[k] === x.l.side ? "" : x.l.side === "S" ? "已站上的" : "已跌破的") + PW[k]).join("／");
       assert.ok(x.also.includes(want) && !/型態/.test(x.also), c + " " + x.px + " 照實際型態 " + want + "：" + x.also);
       n++;
     }
@@ -598,6 +599,43 @@ t("每一段都用同一把尺判太短（D-42；1H／4H 根數 <3 或幅度 <1�
   // 反例：舊規則（只看最近那一段）會把中間太短的段拿去比；新規則不會
   const d42 = Object.values(AN).concat(Object.values(AN5)).flatMap((an) => ["up", "dn"].map((s) => an.force[s])).filter((f) => f.legs.length);
   assert.ok(d42.every((f) => !f.legs.some((g) => g.short)), "彙整裡不會有太短的段");
+});
+
+// ── 12-05 A3（D-43）型態角色互換註明 ──
+t("型態出現在跟天然角色相反的一邊補「已站上的／已跌破的」（D-43）：也是、出處、結論／證據句；天然那一邊不補；圖上標籤不補；不疊括號", () => {
+  const row = (k, side, cats = ["swing", "pattern"]) => ({ side, cats, src: [{ k: "low", t: "2026-12-01" }, { k, t: "2026-11-02", t2: "2026-11-20" }], N: 0, lo: 1, hi: 1 });
+  const W = { dbot: ["雙底", "S"], dbot_neck: ["雙底頸線", "R"], dtop: ["雙頂", "R"], dtop_neck: ["雙頂頸線", "S"] };
+  for (const [k, [nm, nat]] of Object.entries(W)) for (const side of ["R", "S"]) {
+    const pre = side === nat ? "" : side === "S" ? "已站上的" : "已跌破的", l = row(k, side);
+    assert.strictEqual(M.alsoText(l, ["swing"]), "（也是 " + pre + nm + "）", k + " 在" + side + (pre ? " 正例" : " 反例（天然那一邊不補）"));
+    assert.ok(M.srcText(l, "D", "2026-12-04", ["pattern"]).includes(pre + nm) && (pre || !/已站上|已跌破/.test(M.srcText(l, "D", "2026-12-04", ["pattern"]))), k + side + " 出處：" + M.srcText(l, "D", "2026-12-04", ["pattern"]));
+    assert.ok(!/已站上|已跌破/.test(M.catShort(l, ["pattern"])), "圖上標籤不補：" + M.catShort(l, ["pattern"]));
+  }
+  const two = { side: "S", cats: ["test", "pattern"], N: 4, lo: 1, hi: 1, src: [{ k: "test", t: "2026-11-01", N: 4 }, { k: "dbot", t: "2026-11-02", t2: "2026-11-20" }, { k: "dtop_neck", t: "2026-11-10" }, { k: "dtop", t: "2026-11-03", t2: "2026-11-21" }] };
+  assert.strictEqual(M.alsoText(two, ["test"]), "（也是 雙底／已站上的雙頂／雙頂頸線）", "同一列好幾種：只有反邊的補");
+  // 結論「但是」與證據句的價位短說法（lvDesc）：把 NQ 4H 正在測的那列換成撐那邊的雙頂
+  const an = AN.NQ11_4H, B = an.concl.but;
+  assert.ok(B && B.k === "level", "NQ 4H 但是＝正在測的強撐壓");
+  const fake = { ...B.lv, side: "S", N: 0, cats: ["pattern"], src: [{ k: "dtop", t: "2026-11-02", t2: "2026-11-20" }] };
+  const c1 = renderAnalysis({ ...an, concl: { ...an.concl, but: { ...B, side: "S", lv: fake } } }, { cats: CAT_DEF }).concl;
+  assert.ok(c1.includes("這道已站上的雙頂支撐"), c1);
+  const c2 = renderAnalysis({ ...an, concl: { ...an.concl, but: { ...B, side: "R", lv: { ...fake, side: "R" } } } }, { cats: CAT_DEF }).concl;
+  assert.ok(c2.includes("這道雙頂壓力") && !/已站上|已跌破/.test(c2), "反例：雙頂在壓那邊不補：" + c2);
+  // fixture：有反邊型態的列都補、天然邊都不補；整份字沒有「（已站上）」「（已跌破）」也沒有括號疊括號的「也是」
+  let n = 0;
+  for (const [c, a] of Object.entries({ ...AN, ...AN5 })) for (const on of [["ma"], ["swing"], ["test"], CAT_KEYS]) {
+    const r = renderAnalysis(a, { cats: on }), js = JSON.stringify(r);
+    assert.ok(!/（已站上）|（已跌破）/.test(js), c + " 不用括號版");
+    for (const x of r.levels) {
+      if (x.side === "now") continue;
+      assert.ok(!/（也是 [^）]*（/.test(x.also), c + " 不疊括號：" + x.also);
+      for (const s of x.l.src) if (W[s.k] && (x.also + x.src).includes(W[s.k][0])) {
+        const sw = W[s.k][1] !== x.l.side;
+        if (sw) { n++; assert.ok((x.also + x.src).includes((x.l.side === "S" ? "已站上的" : "已跌破的") + W[s.k][0]), c + " " + x.px + " 反邊要補：" + x.also + " | " + x.src); }
+      }
+    }
+  }
+  assert.ok(n >= 1, "fixture 裡反邊型態只有 " + n);
 });
 
 console.log(fails ? "FAILED " + fails : "all passed");

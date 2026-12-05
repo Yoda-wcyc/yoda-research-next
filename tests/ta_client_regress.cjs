@@ -1959,10 +1959,15 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const hs0 = renderToString(React.createElement(P.AnView, { an: anP, cats: ["swing"], src: "期交所" })).replace(/<!-- -->/g, "");
     assert.ok(hs0.includes("最後一根還沒收，沒算進來") && hs0.includes("不是投資建議；資料：期交所<"), "沒有即時價：照舊寫最後一根還沒收");
     // 12-05 審查：「（也是 …）」每項包 nowrap span、分隔符跟在前一項尾巴（只在「／」「・」後面斷）；面板、圖下表兩處；字 0 變動
-    const lvA = { side: "R", lo: 100, hi: 100, cats: ["test", "pattern", "switch", "ma"], N: 7, conf: null, score: 9, dist: 1, distPct: 1, testing: false, star: false, last: 1,
+    const lvA = { side: "S", lo: 100, hi: 100, cats: ["test", "pattern", "switch", "ma"], N: 7, conf: null, score: 9, dist: 1, distPct: 1, testing: false, star: false, last: 1,
       src: [{ k: "dbot", t: "2026-11-01" }, { k: "dtop_neck", t: "2026-11-20" }, { k: "high_broken", t: "2026-11-25", t2: "2026-11-28" }] };
     const alsoA = anLib.exports.alsoText(lvA, ["ma"]);
     assert.strictEqual(alsoA, "（也是 測試×7・雙底／雙頂頸線・互換）", "也是 原字：" + alsoA);
+    // D-43：同一列放到壓那邊（雙底、雙頂頸線天然是撐）→ 補「已跌破的」，不疊括號；spans 照樣只在「／」「・」後面斷
+    const alsoR = anLib.exports.alsoText({ ...lvA, side: "R" }, ["ma"]);
+    assert.strictEqual(alsoR, "（也是 測試×7・已跌破的雙底／已跌破的雙頂頸線・互換）", "D-43 壓那邊：" + alsoR);
+    const tR = renderToString(React.createElement(P.SrLevels, { an: { ok: true, tf: "D", t: "2026-12-03", tol: 1, atr: 2 }, rows: [{ ...lvA, side: "R" }], cats: ["ma"] })).replace(/<!-- -->/g, "");
+    assert.deepStrictEqual([...tR.matchAll(/<span class="nw">([^<]*)<\/span>/g)].map((m) => m[1]), ["（也是 測試×7・", "已跌破的雙底／", "已跌破的雙頂頸線・", "互換）"], "D-43 圖下表 spans");
     const tA = renderToString(React.createElement(P.SrLevels, { an: { ok: true, tf: "D", t: "2026-12-03", tol: 1, atr: 2 }, rows: [lvA], cats: ["ma"] })).replace(/<!-- -->/g, "");
     const spA = [...tA.matchAll(/<span class="nw">([^<]*)<\/span>/g)].map((m) => m[1]);
     assert.deepStrictEqual(spA, ["（也是 測試×7・", "雙底／", "雙頂頸線・", "互換）"], "圖下表：每項一個 nowrap span " + tA);
