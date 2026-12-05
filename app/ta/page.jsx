@@ -1667,7 +1667,7 @@ function RangeNav({ bars, a, b, onChange }) {
 // 圖＋導覽列＋圖下三個分頁：區間狀態放這裡（② 缺口的表跟著區間變；③ 關鍵K 固定最近 120 根）；父層用 key＝代號|週期，換代號或週期就重新掛載＝回到預設區間
 const KChartM = memo(KChart);
 const NO_ARR = [];
-function ChartArea({ d, p = DEF_P, mkOn = true, sr = null, ksOn = false, kkOn = true, sc = null, crOn = false, fsBtn = null, fs = false, blk = true, sub = null, lad = null, ol = null, ovFoot = null, smc = null }) {
+function ChartArea({ d, p = DEF_P, mkOn = true, sr = null, ksOn = false, kkOn = true, sc = null, crOn = false, fsBtn = null, fs = false, blk = true, sub = null, lad = null, ol = null, ovFoot = null, smc = null, smcV = false }) {
   const ch = d.chart || {};
   const full = useMemo(() => fullSeries(d), [d.history, ch.bars, d.bars_completed]);   // eslint-disable-line react-hooks/exhaustive-deps
   const N = full.bars.length;
@@ -1850,10 +1850,12 @@ function ChartArea({ d, p = DEF_P, mkOn = true, sr = null, ksOn = false, kkOn = 
   useEffect(() => {
     // 12-03 審查起桌機平常也縮進第一個畫面（只縮不放大：大螢幕照舊 KW）；開圖下面板時縮進上面那格 K 線區；手機整頁捲＝固定 KW
     const el = kref.current, pane = el && el.closest(".ta-pane");
-    const box = !pane ? null : fs ? pane : narrow() ? null : pane.classList.contains("ta-sp") ? el.closest(".ta-kreg") : pane;
+    // 12-05 B7 根因：開 SMC 改量上面那格（約六成高）→ kw 變大、整張圖跟橫軸刻度換一組。SMC 照沒開面板時的整欄高算（兩格的 K 線區自己捲），非 SMC 的東西開關前後一模一樣
+    const sp = !!pane && pane.classList.contains("ta-sp"), kreg = sp ? el.closest(".ta-kreg") : null;
+    const box = !pane ? null : fs ? pane : narrow() ? null : sp && !smcV ? kreg : pane;
     if (!box) { setKw(KW); return undefined; }
     const fit = () => {
-      const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+      const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop + (box === pane && kreg ? kreg.scrollTop : 0);   // 兩格時 .ta-pane 不捲、.ta-kreg padding-top 跟 .ta-pane 一樣 14px
       let below = 0;
       for (let s = el.nextElementSibling; s && /ta-scfoot|ta-navw/.test(s.className); s = s.nextElementSibling) below += s.offsetHeight;
       const h = Math.max(fs ? 300 : 160, box.clientHeight - top - below - 28);
@@ -1864,7 +1866,7 @@ function ChartArea({ d, p = DEF_P, mkOn = true, sr = null, ksOn = false, kkOn = 
     if (ro) ro.observe(box);
     window.addEventListener("resize", fit);
     return () => { if (ro) ro.disconnect(); window.removeEventListener("resize", fit); };
-  }, [fs, !!scr, blk, kh, (ovFoot || []).length]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [fs, !!scr, blk, smcV, kh, (ovFoot || []).length]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {   // 開面板（兩格）時 K 線區放不下價格區：K 線區捲到價格區剛好整塊露出（標題列往上捲得回來）；算絕對位置，第一次開跟第二次開一樣
     const el = kref.current, box = el && !fs && el.closest(".ta-sp > .ta-kreg"), sv = el && (el.querySelector("svg.ta-k") || el);
     if (!box) return;
@@ -2503,7 +2505,7 @@ function smcItem(x, r, tf, bars, det) {
     let mA = -Infinity, mS = -Infinity;
     if (og && !og.sim) for (let j = og.k; j < NA; j++) mA = Math.max(mA, ex(src[j]));
     for (let j = NA; j <= ek && j - NA < sims.length; j++) mS = Math.max(mS, ex(sims[j - NA]));
-    if (ek >= NA && mS > mA) when = asm(when, /(?<= 50% 平衡價) ([\d,.]+)(?= 以[上下]$)/, (m) => "假設推進到 " + smcFp(dir === 1 ? mS : -mS) + "，一半約 " + m[1]).replace(/平衡價 以([上下])；/, "平衡價以$1；");
+    if (ek >= NA && mS > mA) when = asm(when, /(?<= 50% 平衡價) ([\d,.]+)(?= 以[上下]$)/, () => "假設推進到 " + smcFp(dir === 1 ? mS : -mS) + "，一半約 " + smcFp((+og.p + (dir === 1 ? mS : -mS)) / 2)).replace(/平衡價 以([上下])；/, "平衡價以$1；");
   }
   if (si === 2 && st[2] && st[2].sim) when = asm(when, / ([\d,.]+)$/, (m) => "假設那根" + (dir === 1 ? "高點" : "低點") + "在 " + m[1]);
   if ((si === 0 && st[0] && simPx(st[0].p)) || ((si === 1 || si === 2) && st[1] && st[1].sim)) fail = asm(fail, / ([\d,.]+)$/, (m) => "假設這個價位在 " + m[1]);
@@ -2532,7 +2534,8 @@ function smcScFmt(tf, ups, bars, det) {
 }
 // 關鍵價位小表：還沒失效的訂單塊、最近三次掃流動性、溢價／折價分界（價位高 → 低）；只列離現價 6 倍平均波動以內（跟劇本同一把尺，主對話 12-04 S2-3），hid＝省略幾列
 const smcAtr = (bars) => { const b = bars.slice(-SMC_WIN), a = atr14(b.map((x) => +x.h), b.map((x) => +x.l), b.map((x) => +x.c)); return a[a.length - 1]; };
-//   eqs＝劇本裡實際算出的 50% 平衡價 [{ v, tick }]：跟分界差不到半個跳動＝同一段推進，用劇本印的那個數（不各自四捨五入差 1 分錢）
+//   eqs＝劇本成立條件裡印的 50% 平衡價 [{ v, tick, seg: [起, 訖] }]：推進起訖跟分界那段一樣（各差不到半個跳動）＝同一段推進，用劇本印的那個數
+//   （劇本庫用取到跳動的起訖價算一半，跟分界的原始值最多差一個跳動，只比一半會配錯段或配不到；審查 12-05：TWII 42,705.66 vs 42,705.67）
 function smcLvRows(det, tf, bars, eqs = [], nd = null) {
   const rows = [];
   for (const o of det.obs) rows.push({ k: "ob", nm: o.side === "bull" ? "多方訂單塊" : "空方訂單塊", p: o.hi, lo: o.lo, vs: [o.lo, o.hi], px: (F) => F(o.lo) + "～" + F(o.hi),
@@ -2540,7 +2543,8 @@ function smcLvRows(det, tf, bars, eqs = [], nd = null) {
   for (const q of det.liquidity.sweeps.slice(-3)) rows.push({ k: "liq", nm: q.side === "high" ? "掃高點" : "掃低點", p: q.level, vs: [q.level], px: (F) => F(q.level),
     why: () => smcT(q.t, tf) + (q.side === "high" ? " 最高價越過後收回" : " 最低價跌破後收回") });
   if (det.pd) { const pd = det.pd, [a, b] = pd.dir === "up" ? [pd.lo, pd.hi] : [pd.hi, pd.lo];   // 起訖（日期、價）照時間先後：寫明是哪一段推進，跟劇本裡的 50% 平衡價分得開
-    const m = eqs.find((x) => Math.abs(x.v - pd.eq) <= (x.tick || 0) / 2 + 1e-9), eq = m ? m.v : pd.eq;
+    const nr = (u, v) => Math.abs(u - v) <= (eqs[0] ? eqs[0].tick || 0 : 0) / 2 + 1e-9;
+    const m = eqs.find((x) => x.seg && nr(Math.min(...x.seg), pd.lo.p) && nr(Math.max(...x.seg), pd.hi.p)), eq = m ? m.v : pd.eq;
     rows.push({ k: "pd", nm: "溢價／折價分界", p: eq, vs: [eq, a.p, b.p, pd.c], px: (F) => F(eq),
       why: (F) => smcT(a.t, tf) + "～" + smcT(b.t, tf) + " 那段推進（" + F(a.p) + "～" + F(b.p) + "）的一半；現價 " + F(pd.c) + (pd.zone === "premium" ? " 在溢價區" : pd.zone === "discount" ? " 在折價區" : " 剛好在一半") }); }
   const A = bars && bars.length ? smcAtr(bars) : NaN, c = bars && bars.length ? +bars[bars.length - 1].c : NaN;
@@ -2558,7 +2562,8 @@ function smcPanel(s, sc) {
   const txt = (x) => (x.why != null ? [x.why] : [...x.steps, x.when, x.fail, x.tgt]);
   const all = [head, sc.msg || "", ...sc.dirs.flatMap((g2) => g2.items.flatMap(txt))];
   const dec = (m) => (m.split(".")[1] || "").length;
-  const nd = Math.max(0, ...all.flatMap((t) => (String(t).match(SMC_PXRE) || []).filter(smcIsPx).map(dec)), ...lv0.rows.flatMap((x) => x.vs).map((v) => dec(fpx(v))));
+  // 「一半約」＝原始值 (起點＋推進)/2，不帶動位數，照面板位數四捨五入（審查 12-05：先取整再補零＝假精確）
+  const nd = Math.max(0, ...all.flatMap((t) => (String(t).replace(/一半約 [\d,.]+/g, "").match(SMC_PXRE) || []).filter(smcIsPx).map(dec)), ...lv0.rows.flatMap((x) => x.vs).map((v) => dec(fpx(v))));
   const F = pxNd(nd), P = (t) => String(t).replace(SMC_PXRE, (m) => (smcIsPx(m) ? F(+m.replace(/,/g, "")) : m));
   const dirs = sc.dirs.map((g2) => ({ ...g2, items: g2.items.map((x) => (x.why != null ? { ...x, why: P(x.why) } : { ...x, steps: x.steps.map(P), when: P(x.when), fail: P(x.fail), tgt: P(x.tgt) })) }));
   return { nd, head: P(head), msg: sc.msg ? P(sc.msg) : "", dirs, ...smcLvRows(s.det, s.tf, s.bars, eqs, nd) };
@@ -2577,7 +2582,7 @@ function SmcView({ d, s, cats, onCat }) {
     try {
       const o = { tf: s.tf, mkt: g(d, "symbol", "market"), tz: g(d, "symbol", "timezone"), ext: s.ext };
       const ups = [1, -1].map((dir) => smcScenarios(s.bars, { ...o, dir }));
-      const eqs = ups.flatMap((r) => r.list.flatMap((x) => (x && x.lv ? x.lv.filter((l) => l.name === "50% 平衡價").map((l) => ({ v: +l.p, tick: r.tick })) : [])));
+      const eqs = ups.flatMap((r) => r.list.flatMap((x) => (x && x.lv ? x.lv.filter((l) => l.name === "50% 平衡價" && String(l.why).includes("進場那根")).map((l) => ({ v: +l.p, tick: r.tick, seg: (String(l.why).match(/推進 ([\d,.]+)～([\d,.]+) 的一半/) || []).slice(1).map((v) => +v.replace(/,/g, "")) })) : [])));
       return { ...smcScFmt(s.tf, ups, s.bars, s.det), eqs };
     } catch (e) { console.error("[ta] 市場結構劇本計算失敗", e); return { msg: "劇本這次算不出來。", dirs: [] }; }
   }, [s]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -3871,7 +3876,7 @@ export default function TaPage() {
                 ) : null}
                 <BadBanner d={d} />
                 <Boundary reset={bkey}><ChartArea key={(symInfo.yahoo || sym) + "|" + d.tf} d={d} p={applied} mkOn={mkOn} sr={srX} kkOn={kkOn} ksOn={ksOn} blk={view === "chart"} sc={SC_TFS.includes(d.tf) ? scOn : null} crOn={crOn}
-                  smc={smcX} sub={ov.sub} lad={ov.lad} ol={ov.ol} ovFoot={ov.foot} fsBtn={fsBtn} fs={!!fs} /></Boundary>
+                  smc={smcX} smcV={view === "smc"} sub={ov.sub} lad={ov.lad} ol={ov.ol} ovFoot={ov.foot} fsBtn={fsBtn} fs={!!fs} /></Boundary>
                 <Boundary reset={bkey}><Legend d={d} p={applied} /></Boundary>
                 {(d.notes || []).length ? <div className="ta-notes">資料註記：{d.notes.join("；")}</div> : null}
                 <Boundary reset={bkey}><SrLevels an={an} rows={srRows} cats={srCat} /></Boundary>

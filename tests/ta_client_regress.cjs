@@ -1407,7 +1407,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.deepStrictEqual(g4, [2], "被拒只退一次（1.5 秒內按離開不會又跳回鋪滿）");
     assert.ok(/if \(e\.key === "Escape"\) setFs\(0\);/.test(raw), "退路 Esc 離開");
     assert.ok(/\(W - KL - KR\)/.test(raw) && /live\.current = \{ a, b, N: NX, W: kw, ext \}/.test(raw), "框選換算用目前的圖寬（12-01 加未來區 ext；12-02 抵扣價推演模擬沿用）");
-    assert.ok(/setKw\(Math\.min\(fs \? Infinity : KW_FIT, Math\.max\(KW, Math\.round\(\(\(fs \? kh : KH\) \* el\.clientWidth\) \/ h\)\)\)\)/.test(raw) && raw.includes('const box = !pane ? null : fs ? pane : narrow() ? null : pane.classList.contains("ta-sp") ? el.closest(".ta-kreg") : pane;') && raw.includes("if (!box) { setKw(KW); return undefined; }"), "全螢幕量寬高反推圖寬；桌機平常／開面板縮進第一個畫面；手機回 KW");
+    assert.ok(/setKw\(Math\.min\(fs \? Infinity : KW_FIT, Math\.max\(KW, Math\.round\(\(\(fs \? kh : KH\) \* el\.clientWidth\) \/ h\)\)\)\)/.test(raw) && raw.includes('const sp = !!pane && pane.classList.contains("ta-sp"), kreg = sp ? el.closest(".ta-kreg") : null;') && raw.includes("const box = !pane ? null : fs ? pane : narrow() ? null : sp && !smcV ? kreg : pane;") && raw.includes("if (!box) { setKw(KW); return undefined; }"), "全螢幕量寬高反推圖寬；桌機平常／開面板縮進第一個畫面（SMC 除外：照整欄高，開關前後圖一樣）；手機回 KW");
     const kh = (w) => renderToString(React.createElement(P.KChart, { d: { tf: "D", symbol: { yahoo: "X", market: "us" }, chart: {} }, full: { bars: [{ t: "2026-01-01", o: 1, h: 2, l: 0.5, c: 1.5, v: 1 }, { t: "2026-01-02", o: 1.5, h: 2.5, l: 1, c: 2, v: 1 }], c: [1.5, 2], k0: 0 }, smas: [], yr: null, a: 0, b: 2, gaps: [], islands: [], rolls: [], w }));
     assert.ok(kh(undefined).includes('viewBox="0 0 1000 526"') && kh(1600).includes('viewBox="0 0 1600 526"'), "KChart 依量到的寬重畫（高 526＝KH）");
   });
@@ -2036,7 +2036,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     delete globalThis.localStorage;
     assert.ok(raw.includes('const SMCCAT_KEY = "yoda_ta_smccat";') && raw.includes("lsSet(SMCCAT_KEY, JSON.stringify(v))"), "勾選存 yoda_ta_smccat");
     // 面板開著才算、才畫
-    assert.ok(raw.includes('const smcD = useMemo(() => (view === "smc" ? smcOf(dv) : null), [view, dv]);') && raw.includes("smc={smcX} sub={ov.sub}"), "面板開著才算，圖吃 smcX");
+    assert.ok(raw.includes('const smcD = useMemo(() => (view === "smc" ? smcOf(dv) : null), [view, dv]);') && raw.includes('smc={smcX} smcV={view === "smc"} sub={ov.sub}'), "面板開著才算，圖吃 smcX");
     assert.ok(raw.includes('<SmcView d={dv} s={smcD} cats={smcCat} onCat={pickSmcCat} />'), "面板內容");
     // 〔圖層▾〕沒有 SMC、圖層數字不算；〔劇本〕沒有〔型態｜SMC〕
     const l0 = raw.indexOf("  const layers = ["), lay = raw.slice(l0, raw.indexOf("\n  ];", l0));
@@ -2255,6 +2255,16 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(nCmp >= 30 && nGl > 30, "比了 " + nCmp + " 組、缺字 " + nGl + " 個");
     const kcSrc = raw.slice(raw.indexOf("function KChart("), raw.indexOf("function ChartArea("));
     assert.ok(!/!free && smc/.test(kcSrc) && kcSrc.indexOf("for (const g of glAt)") < kcSrc.indexOf("for (const z of smMust) smPut(z, true)"), "關鍵K 字不因 SMC 改點；缺字重排在 SMC 字之前");
+    // 12-05 B7 根因（審查）：開 SMC 進兩格版面時 K 線區只剩約六成高，fit() 改量 .ta-kreg → kw 被推大、整張圖縮小、橫軸刻度換一組。SMC 照整欄高算 kw（K 線區自己捲）
+    const caSrc = raw.slice(raw.indexOf("function ChartArea("), raw.indexOf("function Legend("));
+    assert.ok(/smcV = false \}\) \{/.test(caSrc) && caSrc.includes("sp && !smcV ? kreg : pane") && caSrc.includes("(box === pane && kreg ? kreg.scrollTop : 0)") && /\[fs, !!scr, blk, smcV, kh,/.test(caSrc), "SMC 開著 kw 照整欄高算，不改量上面那格");
+    assert.ok(raw.includes('smcV={view === "smc"}'), "頁面把 SMC 開關傳進 ChartArea");
+    // 12-05 審查：「一半約」用原始值 (起點＋推進)/2、照面板位數四捨五入（不准先取整再補零）
+    { const h = smcTx(F2330, 66); assert.ok(h.includes("假設推進到 2,645.0，一半約 2,412.5（示意）") && !h.includes("一半約 2,413"), "2330@-66 一半＝(2,180＋2,645)/2＝2,412.5"); }
+    assert.ok(smcTx(FNQ, 48).includes("假設推進到 28,839.5，一半約 27,419.8（示意）"), "NQ@-48 面板一位小數：27,419.75 四捨五入成 27,419.8（不帶動整面板位數）");
+    // 12-05 審查：小表分界跟劇本成立條件同一段推進（比起訖價，不比一半）→ 同一個字串；不同段不硬套
+    { const h = smcTx(FTW, 1); assert.ok(h.includes("收盤跌回 50% 平衡價 42,705.66 以下") && h.includes("溢價／折價分界 42,705.66 ") && !h.includes("42,705.67"), "TWII@-1 劇本跟小表都 42,705.66"); }
+    { const h = smcTx(F2330, 222); assert.ok(h.includes("溢價／折價分界 1,462.5 ") && h.includes("一半約 1,460.0（示意）"), "2330@-222 劇本那段（1,360～1,560）跟分界那段（1,375～1,550）不同：分界照自己的 1,462.5"); }
     // 距離上限：三個週期一律 6 倍平均波動
     const scSrc = fs.readFileSync(path.join(ROOT, "lib", "ta-smc-scen.js"), "utf8");
     assert.ok(scSrc.includes('const FARTF = { "1H": 6, "4H": 6, D: 6 }'), "距離上限 6 倍平均波動");
