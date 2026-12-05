@@ -1,6 +1,7 @@
 import { verifyJwt } from '../../../lib/jwt';
 import { blobPath } from '../../../lib/blob';
 import { CORS, J, preflight } from '../../../lib/cors';
+import { dwellToken, injectDwell } from '../../../lib/dwell';
 import { get } from '@vercel/blob';
 
 export const runtime = 'nodejs';
@@ -41,5 +42,12 @@ export async function POST(req) {
   html = html.split('{{WATERMARK}}').join(wm); // 逐人浮水印（免費檔＝通用戳記）
   // 舊技術分析勾選鏈 2026-11-09 退役：Blob 舊副本若烤進 ta-pick 標籤一律拿掉（技術分析改走 /ta）
   html = html.replace(/<script\b[^>]*ta-pick\.js[^>]*>\s*<\/script>/gi, '');
+  // 閱讀停留時間偵測（2026-12-06）：只有付費且驗票成功才烤（免費報告沒有會員可歸屬）。
+  // 烤進去的是 aud:'dwell' 專用票（只能寫秒數、綁這份報告），不是登入票——報告會被轉傳，登入票不能跟著走。
+  // sendBeacon 目標取本請求自己的 origin：iframe 是 about:srcdoc、origin 繼承 hub，相對路徑會打到 hub 去。
+  if (payload) {
+    const t = dwellToken(payload, reportId, process.env.JWT_SECRET || '');
+    html = injectDwell(html, { origin: new URL(req.url).origin, token: t });
+  }
   return J({ ok: true, allow: true, html, watermark: wm, memberId: (payload && payload.sub) || '' });
 }

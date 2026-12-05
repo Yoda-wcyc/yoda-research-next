@@ -1,6 +1,6 @@
 // /ta 長效登入票（2026-11-13）：aud:'ta' 票只有 /ta 的 API 收，報告／報告清單一律當無效票。跑法：node tests/ta_jwt.cjs（失敗 exit 1）
 //  1. verifyJwt 預設拒收 aud:'ta'（＝/api/report、/api/report-list 的驗法），普通會員票照收；authOf（/api/ta-live、ta-idx、ta-rs）兩種都收
-//  2. 兩支報告 API 的原始碼都是 verifyJwt(token, secret) 兩個參數（沒有偷開 allowAud）；全 repo 只有 lib/ta-live.js 開 allowAud（lib/jwt.js 只讀 opts.allowAud）
+//  2. 兩支報告 API 的原始碼都是 verifyJwt(token, secret) 兩個參數（沒有偷開 allowAud）；全 repo 只有 lib/ta-live.js（aud:'ta'）與 app/api/dwell/route.js（aud:'dwell'，2026-12-06）開 allowAud（lib/jwt.js 只讀 opts.allowAud）
 //  3. tokenExp：不傳 maxSec＝12 小時不變；30 天被權益到期日 23:59 台北截短；寬限期（到期日已過）只給 12 小時
 //  4. renewTa（mock store）：普通票→換發 aud:'ta'、約 30 天；新的 TA 票不重發；過半壽命才重發；查會員失敗不續；wm＝現查會員重算
 //  5. 寬限續票（11-13）：aud:'ta' 票過期 7 天內只有 /api/ta-live status 能換新票（現查付費＋開通，不過 → need-login；DB 出錯 → 503 error、頁面不清票）；
@@ -37,7 +37,7 @@ const req = (tok) => ({ headers: { get: (k) => (k.toLowerCase() === "authorizati
     assert.strictEqual(LV.authOf(req(J.signJwt({ wm: "x", aud: "ta" }, S))), null);
     assert.strictEqual(J.verifyJwt(J.signJwt(null, S), S), null);   // payload 不是物件也不崩
   });
-  await t("原始碼：報告／報告清單沒開 allowAud；全 repo 只有 lib/ta-live.js 開", async () => {
+  await t("原始碼：報告／報告清單沒開 allowAud；全 repo 只有 ta-live（ta）與 dwell（dwell）開", async () => {
     for (const f of ["app/api/report/route.js", "app/api/report-list/route.js"]) {
       const s = fs.readFileSync(path.join(ROOT, f), "utf8");
       assert.ok(/verifyJwt\(body\.token, process\.env\.JWT_SECRET \|\| ''\)/.test(s) && !s.includes("allowAud"), f);
@@ -49,7 +49,7 @@ const req = (tok) => ({ headers: { get: (k) => (k.toLowerCase() === "authorizati
       else if (/\.(js|jsx|mjs|cjs|ts)$/.test(e.name) && /allowAud\s*:/.test(fs.readFileSync(p, "utf8"))) hits.push(path.relative(ROOT, p).replace(/\\/g, "/"));
     } };
     scan(ROOT);
-    assert.deepStrictEqual(hits.sort(), ["lib/ta-live.js"]);
+    assert.deepStrictEqual(hits.sort(), ["app/api/dwell/route.js", "lib/ta-live.js"]);   // 名單要加人＝先想清楚那張 aud 票能做什麼
   });
   await t("tokenExp：預設 12 小時不變；30 天被到期日截短；寬限期 12 小時；沒到期日（內部帳號）吃 maxSec", async () => {
     const n = 1_800_000_000;   // 2027-01-15 08:00 UTC
