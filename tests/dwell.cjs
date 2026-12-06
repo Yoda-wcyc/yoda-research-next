@@ -15,7 +15,7 @@ const opts = { jsc: { parser: { syntax: "ecmascript", jsx: false }, target: "es2
 const ld = (rel) => { const f = path.join(ROOT, rel); if (require.cache[f]) return require.cache[f].exports; const m = new Mod(f); m.filename = f; m.paths = Mod._nodeModulePaths(ROOT); m._compile(transformSync(fs.readFileSync(f, "utf8"), opts).code, f); require.cache[f] = m; m.loaded = true; return m.exports; };
 const src = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
 
-// lib/db.js 換成假的：真的那支在模組層就 neon(DATABASE_URL)，本機沒 URL 會丟；換掉還能逐句檢查寫了什麼 SQL
+// lib/db.js 換成假的：真的那支第一次查詢會連 Neon；換掉不連網，還能逐句檢查寫了什麼 SQL
 const calls = [];
 const fakeDb = path.join(ROOT, "lib", "db.js");
 { const m = new Mod(fakeDb); m.filename = fakeDb; m.exports = { sql: (strs, ...vals) => { calls.push({ q: strs.join("?").replace(/\s+/g, " ").trim(), vals }); return Promise.resolve([]); } }; m.loaded = true; require.cache[fakeDb] = m; }
