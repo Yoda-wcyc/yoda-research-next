@@ -10,7 +10,7 @@ import { scenarios, deductionPoints } from "../../lib/ta-scenario";
 import { crit, dedAt, lookback, stateTxt, pathTxt, crText, crScen, crShow, lerpPts, crStart } from "../../lib/ta-critical";
 import { kstopSignals, kfallSignals, ksGroup } from "../../lib/ta-kstop";
 import { US_IDX, ttMkOf, isoDay, align, runStarts, barAt } from "../../lib/ta-overlay";
-import { analyze, pickLevels, tableLevels, renderAnalysis, catName, catShort, catOther, alsoText, srcText, testWord, fmtPx, fmtRange, vrText, dt as anDt, CATS, CAT_DEF, CAT_KEYS, capRows, mustRows } from "../../lib/ta-analyze";
+import { analyze, keyLevels, renderAnalysis, catName, catShort, catKey, srcKey, srcText, testWord, fmtPx, fmtRange, vrText, dt as anDt, CATS, CAT_DEF, CAT_KEYS } from "../../lib/ta-analyze";
 import { smc as smcDetect, SMC_EXT, atr14 } from "../../lib/ta-smc";
 import { smcScenarios, WIN as SMC_WIN } from "../../lib/ta-smc-scen";
 
@@ -43,6 +43,7 @@ import { smcScenarios, WIN as SMC_WIN } from "../../lib/ta-smc-scen";
 //           12-04「全部做」：圖上每邊只畫 3 條（chartLv：最近 3 列、★ 不在就換掉第 3 條），面板、表照 6 列；yoda_ta_sr2 沒存過就沿用舊的標記／撐壓線開關（readSr2）；
 //           面板註腳加「資料：…」（dataSrc，照引擎實際抓的來源）。
 //           12-04 第四輪（D-30、D-35）：圖上 3 條也一定帶受阻判讀那兩列、★（有勾到類別時；chartLv 換掉最遠的非必帶列）；期交所即時價時註腳只寫「資料：期交所（圖上最後一根是即時價）」。
+//           12-06 D-45（Yoda「講解太複雜了，壓力支撐各留三個最重要的」）：圖上、面板、圖下表改用同一份三撐三壓（lib keyLevels；取代 chartLv 3 條／面板與表 6 條），面板文字精簡、只引用這 6 個價位。
 //           退回：〔圖層▾〕勾掉「支撐壓力」＝圖上不畫；要回到引擎撐壓線＝revert 這次的 commit。
 //   止漲止跌（12-02 止漲；12-03 加止跌、改色）：工具列「止漲止跌」一顆（localStorage yoda_ta_kstop，預設關；只在日K，其他週期鈕變灰）；止漲九型只標高檔（K 上方，綠色系），
 //           止跌九型（止漲的價格翻轉鏡像）只標低檔（K 下方，紅色系）；確認寫字、等待中／被推翻只畫小點（lib/ta-kstop.js，跟 kstop.py／kfall.py 全歷史對帳 0 差異）；台股未定那根標「Yahoo 盤中值，尚未定案」（引擎 14:30 才定案）
@@ -491,7 +492,7 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
   const market = volMkt(d);
   const intra = d.tf === "1H" || d.tf === "4H";
   const oi = (i) => (i == null ? null : i - a);   // 缺口、島的 i 都是整段 history 的絕對位置
-  const srl = sr ? sr.rows : [];   // 〔支撐壓力〕圖層（12-04，lib/ta-analyze pickLevels，已照勾選的類別挑好）
+  const srl = sr ? sr.rows : [];   // 〔支撐壓力〕圖層（12-06 D-45：lib/ta-analyze keyLevels 三撐三壓，跟面板、圖下表同一份）
   const trd = d.trade || {};
   const tlines = (trd.lines || []).filter((ln) => (ln.i1 == null || ln.i1 >= a) && (ln.i0 == null || ln.i0 < b));
   const marks = (trd.markers || []).filter((m) => m.i != null && m.i >= a && m.i < b);
@@ -830,9 +831,8 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
     if (l.hi > l.lo) els.push(<rect key={"srb" + k} className="sr-band" x={L} width={pw} y={yt} height={Math.max(1, yb - yt)} fill="#ffffff" fillOpacity=".07" clipPath={clip} pointerEvents="none" />);
     els.push(<line key={"sr" + k} className={"sr-line " + (R1 ? "res" : "sup")} x1={L} x2={xr} y1={ye} y2={ye} stroke="#ffffff" strokeWidth={l.star ? 2.2 : 1.6}
       strokeDasharray={R1 ? "7 5" : undefined} clipPath={clip} data-kind={R1 ? "res" : "sup"} data-lo={l.lo} data-hi={l.hi} data-cats={l.cats.join()} />);
-    const also = catOther(l, sr.cats);   // 沒勾的類別只放浮框
     const info = { title: (R1 ? "壓力 " : "支撐 ") + rg + (l.star ? " ★ 最關鍵" : ""), sub: testWord(l), cls: "sr",
-      rows: [["類別", catName(l, false, sr.cats)], ...(also ? [["也是", also]] : []), ["出處", srcText(l, sr.tf, sr.t, sr.cats)], ["測過", l.N ? l.N + " 次" : "—"],
+      rows: [["類別", catName(l, false, sr.cats)], ["出處", srcText(l, sr.tf, sr.t, sr.cats)], ["測過", l.N ? l.N + " 次" : "—"],
         ["量價確認", l.conf ? anDt(l.conf.t, sr.tf, sr.t) + " " + vrText(l.conf, sr.tf) + "、" + (l.conf.kind === "R" ? "上影 " : "下影 ") + Math.round(l.conf.sh * 100) + "%" : "沒有"]] };
     const tip = { "data-tip": "sr", onMouseEnter: (e) => onTip && onTip("sr", info, e, false), onMouseLeave: () => onTip && onTip(null), onClick: (e) => { e.stopPropagation(); onTip && onTip("sr", info, e, true); } };
     lab.push({ y: (yt + yb) / 2, t: (R1 ? "壓 " : "撐 ") + rg + " " + catShort(l, sr.cats) + (l.conf ? "◆" : "") + (l.star ? "★" : ""), col: "#ffffff", nt: "", tip, sr: 1 });
@@ -2185,22 +2185,22 @@ function Gaps({ view }) {
 
 const MA_NM = { short: "短（SMA5／10／20）：交易規則改用這組", mid: "中（SMA8／13／34）：交易規則改用這組", long: "長（SMA20／60／120）：交易規則改用這組" };
 
-// 圖下「支撐／壓力」表（12-04 改讀 lib/ta-analyze 的分類價位；只列〔圖層▾〕勾選的類別，每邊最多 6 條；跟面板關鍵價位同一份；面板文字講到的價位不管勾沒勾都列 D-44，圖上不強制）
+// 圖下「支撐／壓力」表（12-06 D-45：lib/ta-analyze keyLevels 三撐三壓，跟面板關鍵價位、圖上撐壓線同一份；類別短名、出處只留一件）
 function SrLevels({ an, rows, cats }) {
   if (!an || !an.ok) return null;
   const px = pxBy(an.px), rg = (x) => (px(x.lo) === px(x.hi) ? px(x.lo) : px(x.lo) + " ～ " + px(x.hi));
   const cols = [
     { label: "種類", render: (x) => <b className={x.side === "R" ? "dn" : "up"}>{x.side === "R" ? "壓力" : "支撐"}</b>, sort: (x) => x.side },
     { label: "價位", num: true, render: (x) => <b>{rg(x)}</b>, sort: (x) => x.hi },
-    { label: "類別", cls: "wrap", render: (x) => <>{catName(x, false, cats)}{alsoNw(alsoText(x, cats))}</>, sort: (x) => x.cats.length + (x.conf ? 1 : 0) },
+    { label: "類別", cls: "wrap", render: (x) => catKey(x, cats), sort: (x) => x.cats.length + (x.conf ? 1 : 0) },
     { label: "距現價", num: true, render: (x) => (x.dist ? fpct(x.side === "R" ? x.distPct : -x.distPct) : "0%"), sort: (x) => (x.side === "R" ? x.distPct : -x.distPct) },
-    { label: "出處", cls: "wrap", render: (x) => srcText(x, an.tf, an.t, cats), sort: (x) => x.last },
+    { label: "出處", cls: "wrap", render: (x) => srcKey(x, an.tf, an.t, cats), sort: (x) => x.last },
     { label: "註", cls: "wrap warn", render: (x) => [x.star ? "★ 最關鍵" : "", x.conf ? "◆ 量價確認" : "", testWord(x)].filter(Boolean).join("、"), sort: (x) => (x.star ? 4 : 0) + (x.conf ? 2 : 0) + (x.testing ? 1 : 0) },
   ];
   const miss = [!rows.some((x) => x.side === "R") ? "上方沒有勾選類別的壓力" : "", !rows.some((x) => x.side === "S") ? "下方沒有勾選類別的支撐" : ""].filter(Boolean);
   return (
     <div className="ta-block" data-blk="sr">
-      <div className="ta-cap">支撐／壓力 <span className="mut">依規則分五類，只列〔圖層▾〕勾選的類別（面板文字講到的價位一定列）、每邊最多 6 條；容差 {fnum(an.tol)}（ATR14 {fnum(an.atr)}）；★ 最關鍵、◆ 量價確認</span></div>
+      <div className="ta-cap">支撐／壓力 <span className="mut">依規則分五類，只挑〔圖層▾〕勾選的類別、每邊最重要的 3 條（★、受阻那列、最近的、量價確認、類別多、測過多、離現價近）；容差 {fnum(an.tol)}（ATR14 {fnum(an.atr)}）；★ 最關鍵、◆ 量價確認</span></div>
       {rows.length ? <div className="ta-hs"><SortTable className="ta-dt" cols={cols} rows={rows} rowKey={(x) => x.side + x.lo + "|" + x.hi} /></div> : null}
       {miss.length ? <div className="ta-empty">{miss.join("、")}</div> : null}
     </div>
@@ -2210,10 +2210,8 @@ function SrLevels({ an, rows, cats }) {
 // 「→ 偏多／偏空／中性」整段不斷行（只包 span 排版，字不動）
 const NW_RE = /(→ (?:偏多|偏空|中性)|偏多|偏空|中性)/g;
 const nw = (s) => (typeof s === "string" ? s.split(NW_RE).map((x, i) => (i % 2 ? <span key={i} className="nw">{x}</span> : x)) : s);
-// 「（也是 雙底／雙頂頸線・測試×7）」每項各自不斷行，分隔符跟在前一項尾巴：只在「／」「・」後面斷，不會「雙／頂」或新行用「／」開頭（只包 span，字不動）
-const alsoNw = (s) => (s ? s.split(/(?<=[／・])/).map((x, i) => <span key={i} className="nw">{x}</span>) : null);
 
-// 〔分析線圖〕面板（12-04）：指令-分析 第八節統整格式；字全部由 lib/ta-analyze renderAnalysis 產生，這裡只排版
+// 〔分析線圖〕面板（12-04；12-06 D-45 精簡版：結論＋但是、力道兩行、受阻只寫有訊號的、位階 ≤3 行、偏空／偏多各 ≤3、三撐三壓）；字全部由 lib/ta-analyze renderAnalysis 產生，這裡只排版
 function AnView({ an, cats, src }) {
   const r = useMemo(() => (an ? renderAnalysis(an, { cats, src }) : null), [an, cats, src]);
   if (!an) return <div className="ta-ph">還沒有 K 線資料</div>;
@@ -2222,12 +2220,12 @@ function AnView({ an, cats, src }) {
   const li = (a, emp) => (a.length ? <ul>{a.map((x, i) => <li key={i}>{nw(x)}</li>)}</ul> : <p className="mut">{emp}</p>);
   return (
     <div className="ta-an">
-      <p className="an-concl" data-an="concl"><b>結論</b>{nw(r.concl)}</p>
+      <p className="an-concl" data-an="concl"><b>結論</b>{nw(r.concl)}{nw(r.but)}</p>
       <div className="an-grid">
         <div>
-          {sec("force", "力道變化", <><ul><li>{nw(r.force.up)}</li><li>{nw(r.force.dn)}</li></ul><p>{nw(r.force.sum)}</p></>)}
-          {sec("block", "受阻判讀", <ul><li>{nw(r.block.up)}</li><li>{nw(r.block.dn)}</li></ul>)}
-          {sec("pos", "位階", <ul><li>{nw(r.pos.dist)}</li><li>{nw(r.pos.macd)}</li><li>{nw(r.pos.kd)}</li>{r.pos.div ? <li>{nw(r.pos.div)}</li> : null}<li>{nw(r.pos.pf)}</li><li>{nw(r.pos.sum)}</li></ul>)}
+          {sec("force", "力道變化", li(r.force, ""))}
+          {sec("block", "受阻判讀", li(r.block, ""))}
+          {sec("pos", "位階", li(r.pos, ""))}
           {sec("bear", "偏空", li(r.bear, "目前沒有明顯偏空的量價證據"))}
           {sec("bull", "偏多", li(r.bull, "目前沒有明顯偏多的量價證據"))}
         </div>
@@ -2238,7 +2236,7 @@ function AnView({ an, cats, src }) {
                 <tr key={i} className={x.side === "R" ? "res" : "sup"}>
                   <td><b className={x.side === "R" ? "dn" : "up"}>{x.side === "R" ? "壓" : "撐"}</b></td>
                   <td className="mono">{x.px}</td>
-                  <td>{x.cat.split("＋").map((c, j, A) => <span key={j} className="an-c1">{(j ? "＋" : "【") + c + (j === A.length - 1 ? "】" : "")}</span>)}{x.also ? <span className="mut">{alsoNw(x.also)}</span> : null}{x.star ? <span className="an-star" title="最關鍵">★</span> : null}{x.tw ? <span className="mut an-tw">{x.tw}</span> : null}</td>
+                  <td>{x.cat.split("・").map((c, j, A) => <span key={j} className="an-c1">{c + (j < A.length - 1 ? "・" : "")}</span>)}{x.star ? <span className="an-star" title="最關鍵">★</span> : null}{x.tw ? <span className="mut an-tw">{x.tw}</span> : null}</td>
                   <td className="mut">{x.src}</td>
                 </tr>))}
             </tbody></table>
@@ -2446,13 +2444,6 @@ function readMarks() { const v = lsGet(MARKS_KEY); return (v === null ? lsGet(SR
 const SR2_KEY = "yoda_ta_sr2", SRCAT_KEY = "yoda_ta_srcat";
 // 12-04：yoda_ta_sr2 從沒存過 → 沿用舊開關（readMarks：yoda_ta_marks "0"，或連它都沒存過時舊撐壓線鈕 yoda_ta_sr "0" ＝關）；自己切過就只看新 key
 function readSr2() { const v = lsGet(SR2_KEY); return v === null ? readMarks() : v !== "0"; }
-// 圖上每邊最多 3 條：離現價最近的 3 列，受阻判讀那兩列、★（must＝lib mustRows）不在裡面就換掉最遠的非必帶列（D-30；rows＝pickLevels 挑好的，面板與表照用全部）
-const CHART_SR_MAX = 3;
-function chartLv(rows, must = rows.filter((l) => l.star)) {
-  const out = [];
-  for (const s of ["R", "S"]) out.push(...capRows(rows.filter((l) => l.side === s).sort((x, y) => x.dist - y.dist), must, CHART_SR_MAX));
-  return out.sort((x, y) => y.hi - x.hi || y.lo - x.lo);
-}
 // 〔分析線圖〕註腳的資料來源（照引擎 ta-engine/ta_engine.py run()）：台指期／費半期走期交所日資料（symbol.source＝TAIFEX），
 // 盤中最後一根接期交所 MIS 即時價時 session 會寫「最後一根含即時價」；其他商品全部走 Yahoo chart API（symbol.yahoo）。看不出來就不寫
 function dataSrc(d) {
@@ -3396,12 +3387,11 @@ export default function TaPage() {
   const dvs = useMemo(() => sideTrade(dv, side), [dv, side]);
   const bkey = useMemo(() => [dvs, maSet], [dvs, maSet]);
   const an = useMemo(() => anOf(dv, applied), [dv, applied]);   // 〔分析線圖〕＋〔支撐壓力〕（12-04）
-  const srRows = useMemo(() => pickLevels(an, srCat), [an, srCat]);
-  const srTbl = useMemo(() => tableLevels(an, srCat), [an, srCat]);   // 圖下表＝面板關鍵價位：面板文字講到的價位一定列（D-44）；圖上照舊用 srRows
+  const srRows = useMemo(() => keyLevels(an, srCat), [an, srCat]);   // 三撐三壓（D-45）：圖上撐壓線、圖下表、面板關鍵價位同一份
   const anSrc = useMemo(() => dataSrc(dv), [dv]);
   const smcD = useMemo(() => (view === "smc" ? smcOf(dv) : null), [view, dv]);   // 〔SMC〕面板開著才算、圖上才畫
   const smcX = useMemo(() => (smcD && smcD.ok ? { det: smcD.det, cats: smcCat, ext: smcD.ext } : null), [smcD, smcCat]);
-  const srX = useMemo(() => (srOn && an && an.ok ? { rows: chartLv(srRows, mustRows(an)), tf: an.tf, t: an.t, px: an.px, cats: srCat } : null), [srOn, an, srRows, srCat]);   // Boundary 重試鍵：資料、交易參數、均線組、訊號篩選任一換了就重試
+  const srX = useMemo(() => (srOn && an && an.ok ? { rows: srRows, tf: an.tf, t: an.t, px: an.px, cats: srCat } : null), [srOn, an, srRows, srCat]);   // Boundary 重試鍵：資料、交易參數、均線組、訊號篩選任一換了就重試
   const actB = BUILTINS.find((x) => BI + x.name === active);
   const actS = actB || saved.find((x) => x.name === active);
   const rstatus = actS ? (actB ? "內建・" : "") + actS.name + (sameP(actS.p, applied) ? "" : "（未存的修改）") : sameP(applied, DEF_P) ? "預設（站方現行規則）" : "自訂（未存）";
@@ -3937,7 +3927,7 @@ export default function TaPage() {
                   smc={smcX} sub={ov.sub} lad={ov.lad} ol={ov.ol} ovFoot={ov.foot} fsBtn={fsBtn} fs={!!fs} /></Boundary>
                 <Boundary reset={bkey}><Legend d={d} p={applied} /></Boundary>
                 {(d.notes || []).length ? <div className="ta-notes">資料註記：{d.notes.join("；")}</div> : null}
-                <Boundary reset={bkey}><SrLevels an={an} rows={srTbl} cats={srCat} /></Boundary>
+                <Boundary reset={bkey}><SrLevels an={an} rows={srRows} cats={srCat} /></Boundary>
               </div>
               </Boundary>
             ) : null}

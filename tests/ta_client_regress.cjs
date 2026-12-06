@@ -131,7 +131,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     .replace('"../../lib/ta-smc-scen"', JSON.stringify(path.join(ROOT, "lib", "ta-smc-scen.js").replace(/\\/g, "/")))
     .replace('"./WaveView"', JSON.stringify(path.join(ROOT, "app", "ta", "WaveView.jsx").replace(/\\/g, "/")))
     .replace('"./ShortView"', JSON.stringify(path.join(ROOT, "app", "ta", "ShortView.jsx").replace(/\\/g, "/")))
-    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readMarks, readPo, ScBtns, TbMenu, MnRow, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readCr, CritPanel, CritSum, crInfo, crStat, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, KeyKList, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readKk, readKs, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS, rfViews, SUB_H, ksInfo, kfInfo, ksNear, SrLevels, AnView, readSr2, readSrCat, anOf, chartLv, dataSrc, readSmcCat, SMC_CATS, SMC_NOTE, smcOf, smcScFmt, smcWord, smcLvRows, smcStateTxt, smcPanel, smcProtTxt, SmcView, Gaps, pxBy, pxRefOf, pxYue, pxTxt, crFp, kwMeasure };\n";
+    .replace('"./SwingView"', JSON.stringify(path.join(ROOT, "app", "ta", "SwingView.jsx").replace(/\\/g, "/"))) + "\nexport { toggleFs, readMarks, readPo, ScBtns, TbMenu, MnRow, nextSc, ScTabs, ScPlan, scInfo, SC_TFS, readCr, CritPanel, CritSum, crInfo, crStat, oldBuiltin, cleanRecent, readRecent, Boundary, headInfo, sideTrade, readSide, nextSide, Trade, BadBanner, noVolume, mktBadge, KChart, KeyKList, RulePanel, withTrade, fullSeries, TfTabs, FutInfo, RecentDrop, RsView, TtView, ttCols, readView, pastHalf, titleName, ChartArea, OptView, OptTry, optionCols, readOptSym, mtfBlink, tzMs, barEnd, readKk, readKs, keyKAll, dropOld4, maSetOf, pickMaSet, MA_SETS, Legend, migrateRules, cleanRules, hm, VIEWS, STALE_MS, rfViews, SUB_H, ksInfo, kfInfo, ksNear, SrLevels, AnView, readSr2, readSrCat, anOf, dataSrc, readSmcCat, SMC_CATS, SMC_NOTE, smcOf, smcScFmt, smcWord, smcLvRows, smcStateTxt, smcPanel, smcProtTxt, SmcView, Gaps, pxBy, pxRefOf, pxYue, pxTxt, crFp, kwMeasure };\n";
   const Mod = require("module");
   const libSrc = transformSync(fs.readFileSync(path.join(ROOT, "lib", "ta-trade.js"), "utf8"), opts).code;
   const lib = new Mod(path.join(ROOT, "lib", "ta-trade.js")); lib.paths = Mod._nodeModulePaths(ROOT); lib._compile(libSrc, lib.id);
@@ -1973,7 +1973,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.deepStrictEqual(P.rfViews("an"), ["chart"], "〔立刻更新〕只重抓 K 線，分析跟著重算");
     assert.ok(!P.VIEWS.includes("an"), "不打 API，不進 calls／更新時間");
     assert.ok(raw.includes('["sr2", "支撐壓力", srOn, pickSr, an && !an.ok ? "K 線太少" : ""') && raw.includes('CATS.map(([ck, cn]) => <MnRow key={ck} cls="ta-mnsub" on={srCat.includes(ck)} why={why || (!on ? "支撐壓力關著" : "")} onPick={() => pickSrCat(ck)} nm={cn} data={{ "data-srcat": ck, "aria-label": "支撐壓力：" + cn }} />)'), "圖層：支撐壓力一列＋五個類別勾選（支撐壓力關著／用不了時五類灰掉寫原因）");
-    assert.ok(raw.includes('const SR2_KEY = "yoda_ta_sr2", SRCAT_KEY = "yoda_ta_srcat";') && raw.includes("<SrLevels an={an} rows={srTbl} cats={srCat} />") && raw.includes("const srTbl = useMemo(() => tableLevels(an, srCat), [an, srCat]);") && raw.includes("sr={srX}"), "localStorage key、圖下表＝面板（pickLevels forText，D-44）、圖層接 srRows");
+    assert.ok(raw.includes('const SR2_KEY = "yoda_ta_sr2", SRCAT_KEY = "yoda_ta_srcat";') && raw.includes("<SrLevels an={an} rows={srRows} cats={srCat} />") && raw.includes("const srRows = useMemo(() => keyLevels(an, srCat), [an, srCat]);") && raw.includes("sr={srX}"), "localStorage key、圖下表＝面板＝圖上（keyLevels 三撐三壓，D-45；取代 D-44 的 srTbl＝tableLevels）、圖層接 srRows");
     const st = {}; globalThis.localStorage = { getItem: (k) => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: (k) => { delete st[k]; } };
     assert.strictEqual(P.readSr2(), true, "沒存過＝開");
     st.yoda_ta_sr2 = "0"; assert.strictEqual(P.readSr2(), false);
@@ -2009,78 +2009,65 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(an && an.ok, "anOf 算得出來");
     const h = renderToString(React.createElement(P.AnView, { an, cats: ["swing", "test", "pattern", "switch", "ma"] })).replace(/<!-- -->/g, "");
     for (const k of ["concl", "force", "block", "pos", "levels", "bear", "bull", "next", "foot"]) assert.ok(h.includes('data-an="' + k + '"'), "面板段落 " + k);
-    assert.ok(h.includes("── 現價 ") && h.includes("這是依規則自動整理，不是投資建議"), "現價一列＋註腳");
-    assert.ok(/<span class="nw">→ (偏多|偏空|中性)<\/span>/.test(h) && !/<li>[^<]*偏[多空]<\/li>/.test(h), "「→ 偏X」包 nowrap span、不會斷行");
+    assert.ok(h.includes("── 現價 ") && h.includes("規則自動整理，不是投資建議"), "現價一列＋註腳（D-45 註腳縮成一行：舊字「這是依規則自動整理」改「規則自動整理」）");
+    assert.ok(/<span class="nw">(→ )?(偏多|偏空|中性)<\/span>/.test(h) && !/<li>[^<]*偏[多空]<\/li>/.test(h), "「偏X」包 nowrap span、不會斷行");
     const tb = renderToString(React.createElement(P.SrLevels, { an, rows: an.levels.slice(0, 3) })).replace(/<!-- -->/g, "");
-    assert.ok(tb.includes(">類別<") && tb.includes(">出處<") && tb.includes("只列〔圖層▾〕勾選的類別"), "圖下表有類別、出處欄");
+    assert.ok(tb.includes(">類別<") && tb.includes(">出處<") && tb.includes("只挑〔圖層▾〕勾選的類別、每邊最重要的 3 條"), "圖下表有類別、出處欄；說明寫每邊 3 條（D-45）");
     // D-35：期交所即時價那根，註腳只寫一句「資料：期交所（圖上最後一根是即時價）」，不再同時寫「最後一根還沒收」；沒有即時價照舊
     const anP = { ...an, partial: true };
     const hs = renderToString(React.createElement(P.AnView, { an: anP, cats: ["swing"], src: P.dataSrc({ symbol: { source: "TAIFEX", session: "最後一根含即時價 10:21" } }) })).replace(/<!-- -->/g, "");
     assert.ok(hs.includes("不是投資建議；資料：期交所（圖上最後一根是即時價）") && !hs.includes("最後一根還沒收"), "期交所即時價：註腳只一句 " + hs.slice(hs.indexOf('data-an="foot"'), hs.indexOf('data-an="foot"') + 300));
     const hs0 = renderToString(React.createElement(P.AnView, { an: anP, cats: ["swing"], src: "期交所" })).replace(/<!-- -->/g, "");
-    assert.ok(hs0.includes("最後一根還沒收，沒算進來") && hs0.includes("不是投資建議；資料：期交所<"), "沒有即時價：照舊寫最後一根還沒收");
-    // 12-05 審查：「（也是 …）」每項包 nowrap span、分隔符跟在前一項尾巴（只在「／」「・」後面斷）；面板、圖下表兩處；字 0 變動
+    assert.ok(hs0.includes("最後一根沒收不算") && hs0.includes("不是投資建議；資料：期交所<"), "沒有即時價：照舊寫最後一根沒收（D-45 字縮短：舊字「最後一根還沒收，沒算進來」）");
+    // D-45：「（也是 …）」退場（D-37／D-38／D-40／D-43 的也是）；類別欄改短名、只寫勾到的、照硬度排，用「・」分；型態只寫一個名字、反邊補已站上的／已跌破的
     const lvA = { side: "S", lo: 100, hi: 100, cats: ["test", "pattern", "switch", "ma"], N: 7, conf: null, score: 9, dist: 1, distPct: 1, testing: false, star: false, last: 1,
-      src: [{ k: "dbot", t: "2026-11-01" }, { k: "dtop_neck", t: "2026-11-20" }, { k: "high_broken", t: "2026-11-25", t2: "2026-11-28" }] };
-    const alsoA = anLib.exports.alsoText(lvA, ["ma"]);
-    assert.strictEqual(alsoA, "（也是 測試×7・雙底／雙頂頸線・互換）", "也是 原字：" + alsoA);
-    // D-43：同一列放到壓那邊（雙底、雙頂頸線天然是撐）→ 補「已跌破的」，不疊括號；spans 照樣只在「／」「・」後面斷
-    const alsoR = anLib.exports.alsoText({ ...lvA, side: "R" }, ["ma"]);
-    assert.strictEqual(alsoR, "（也是 測試×7・已跌破的雙底／已跌破的雙頂頸線・互換）", "D-43 壓那邊：" + alsoR);
-    const tR = renderToString(React.createElement(P.SrLevels, { an: { ok: true, tf: "D", t: "2026-12-03", tol: 1, atr: 2 }, rows: [{ ...lvA, side: "R" }], cats: ["ma"] })).replace(/<!-- -->/g, "");
-    assert.deepStrictEqual([...tR.matchAll(/<span class="nw">([^<]*)<\/span>/g)].map((m) => m[1]), ["（也是 測試×7・", "已跌破的雙底／", "已跌破的雙頂頸線・", "互換）"], "D-43 圖下表 spans");
-    const tA = renderToString(React.createElement(P.SrLevels, { an: { ok: true, tf: "D", t: "2026-12-03", tol: 1, atr: 2 }, rows: [lvA], cats: ["ma"] })).replace(/<!-- -->/g, "");
-    const spA = [...tA.matchAll(/<span class="nw">([^<]*)<\/span>/g)].map((m) => m[1]);
-    assert.deepStrictEqual(spA, ["（也是 測試×7・", "雙底／", "雙頂頸線・", "互換）"], "圖下表：每項一個 nowrap span " + tA);
-    assert.ok(tA.includes("均線" + spA.map((x) => '<span class="nw">' + x + "</span>").join("") + "</td>") && !spA.some((x) => /^[／・]/.test(x)), "圖下表：沒有 span 用分隔符開頭、字跟原本一樣");
-    const lvB = { ...lvA, cats: ["test"] }, tB = renderToString(React.createElement(P.SrLevels, { an: { ok: true, tf: "D", t: "2026-12-03", tol: 1, atr: 2 }, rows: [lvB], cats: ["test"] }));
-    assert.ok(!tB.includes("也是") && !tB.includes('class="nw"'), "反例：沒有別的類別就沒有括號、也不出空 span");
-    assert.ok(raw.includes('{x.also ? <span className="mut">{alsoNw(x.also)}</span> : null}') && raw.includes("render: (x) => <>{catName(x, false, cats)}{alsoNw(alsoText(x, cats))}</>"), "面板、圖下表都走 alsoNw");
-    const hM = renderToString(React.createElement(P.AnView, { an, cats: ["ma"] })).replace(/<!-- -->/g, "");
-    assert.ok(!/[^>]（也是|（也是[^<]*[／・][^<]*<\/span>/.test(hM.replace(/<span class="nw">（也是 [^<／・]*[／・]?<\/span>/g, "")), "面板：「（也是」只出現在 nowrap span 開頭、一個 span 不跨分隔符");
-    // D-37：只勾均線時，面板關鍵價位和圖下表的類別欄都補「（也是 X・Y）」（NVDA 日K ★ 支撐＝均線＋測試區合併列）
+      src: [{ k: "test", t: "2026-11-01", N: 7 }, { k: "dbot", t: "2026-11-01" }, { k: "dtop_neck", t: "2026-11-20" }, { k: "high_broken", t: "2026-11-25", t2: "2026-11-28" }] };
+    const A0 = anLib.exports, mini = { ok: true, tf: "D", t: "2026-12-03", tol: 1, atr: 2 };
+    assert.strictEqual(A0.catKey(lvA, A0.CAT_KEYS), "測試×7・型態・互換・均線", "雙底＋雙頂頸線（不同底系）→ 只寫「型態」，不列一串：" + A0.catKey(lvA, A0.CAT_KEYS));
+    const lvD = { ...lvA, src: lvA.src.filter((x) => x.k !== "dtop_neck") };
+    assert.strictEqual(A0.catKey(lvD, A0.CAT_KEYS), "測試×7・雙底・互換・均線", "只有一種型態 → 寫它的名字");
+    assert.strictEqual(A0.catKey({ ...lvD, side: "R" }, A0.CAT_KEYS), "測試×7・已跌破的雙底・互換・均線", "D-43 壓那邊補已跌破的");
+    assert.strictEqual(A0.catKey(lvA, ["ma"]), "均線", "只勾均線：只寫勾到的（舊版會補「（也是 測試×7・雙底／雙頂頸線・互換）」）");
+    const tA = renderToString(React.createElement(P.SrLevels, { an: mini, rows: [lvA], cats: A0.CAT_KEYS })).replace(/<!-- -->/g, "");
+    assert.ok(tA.includes(">測試×7・型態・互換・均線</td>") && !tA.includes("也是") && !tA.includes('class="nw"'), "圖下表類別欄＝catKey、沒有也是、沒有 nowrap span " + tA);
+    assert.ok(A0.zhLen(A0.srcKey(lvA, "D", "2026-12-03", A0.CAT_KEYS)) <= 16, "出處 ≤16 字：" + A0.srcKey(lvA, "D", "2026-12-03", A0.CAT_KEYS));
+    assert.ok(!/alsoNw|alsoText|tableLevels|pickLevels|mustRows|chartLv/.test(raw.split("\n").filter((x) => !/^\s*\/\//.test(x)).join("\n")), "舊的也是／六列表／圖上 3 條函式都拿掉了（檔頭沿革註解不算）");
+    const hM = renderToString(React.createElement(P.AnView, { an, cats: A0.CAT_KEYS })).replace(/<!-- -->/g, "");
+    assert.ok(!hM.includes("也是") && /<span class="an-c1">[^<]*・<\/span><span class="an-c1">/.test(hM), "面板類別：每個類別一個 an-c1 span、只在「・」後面斷");
+    // 只勾均線（舊 D-37 例：NVDA 日K ★ 支撐＝均線＋測試區合併列）：面板、表都只寫「均線」，不補也是
     { const x = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "ta_analyze_bars_t5.json"), "utf8")).cases.NVDA_D, A = anLib.exports;
       const a5 = A.analyze(x.bars.map(([t, o, hh, l, c, v]) => ({ t, o, h: hh, l, c, v })), { tf: x.tf, k0: x.k0, ma: "sma", ma_n: [5, 10, 20], mkt: x.mkt });
-      const rows = A.pickLevels(a5, ["ma"]), mg = rows.filter((l) => l.cats.length > 1);
+      const rows = A.keyLevels(a5, ["ma"]), mg = rows.filter((l) => l.cats.length > 1);
       assert.ok(mg.length, "NVDA 日K 只勾均線有合併列");
       const hv = renderToString(React.createElement(P.AnView, { an: a5, cats: ["ma"] })).replace(/<!-- -->/g, ""), tv = renderToString(React.createElement(P.SrLevels, { an: a5, rows, cats: ["ma"] })).replace(/<!-- -->/g, "");
-      for (const l of mg) { const w = A.alsoText(l, ["ma"]), ws = w.split(/(?<=[／・])/).map((x) => '<span class="nw">' + x + "</span>").join("");   // 12-05：每項一個 nowrap span（字照原本）
-        assert.ok(w.startsWith("（也是 ") && hv.includes("】</span><span class=\"mut\">" + ws + "</span>") && tv.includes(A.catName(l, false, ["ma"]) + ws), "面板、表都寫 " + w); } }
+      assert.ok(!hv.includes("也是") && !tv.includes("也是"), "只勾均線：面板、表都沒有也是");
+      for (const l of mg) assert.ok(tv.includes(">" + A.catKey(l, ["ma"]) + "</td>") && hv.includes('<span class="an-c1">' + A.catKey(l, ["ma"]) + "</span>"), "面板、表都寫 " + A.catKey(l, ["ma"])); }
     assert.strictEqual(P.anOf(mkD({ n: 30 }), { ma: "sma", ma_n: [5, 10, 20] }).ok, false, "K 線太少不丟例外");
     const css = fs.readFileSync(path.join(ROOT, "app", "ta", "ta.css"), "utf8");
     assert.ok(css.includes(".ta-mnp label.ta-mnsub{padding-left:30px") && css.includes(".ta-an .an-grid{display:grid;grid-template-columns:1fr 1fr"), "類別縮排、面板兩欄");
     assert.ok(!/@media[^{]*\{[^}]*\.ta-an/.test(css), "不加依螢幕寬度換版的樣式");
   });
-  await t("〔支撐壓力〕圖上每邊最多 3 條（12-04 全部做；第四輪 D-30）：圖上 ⊆ 表＝面板（每邊 ≤6）、圖上每邊 ≤3、受阻判讀那兩列和 ★ 有勾到類別就一定畫（換掉最遠的非必帶列）；面板註腳的資料來源照引擎回的商品（期交所／期交所即時價／Yahoo Finance／看不出來不寫）", async () => {
+  await t("〔支撐壓力〕三撐三壓（12-06 D-45，取代 D-30 圖上 3 條／D-44 表 6 條）：圖上＝表＝面板（keyLevels 每邊 ≤3、只挑有勾類別、由上到下）、受阻判讀那兩列和 ★ 有勾到類別就一定在；面板註腳的資料來源照引擎回的商品（期交所／期交所即時價／Yahoo Finance／看不出來不寫）", async () => {
+    // D-45 取代 D-30／D-44：舊版圖上 chartLv 每邊 3 條、面板／表 tableLevels 每邊 ≤6（文字講到的不管勾沒勾都列）；新版三處都用 keyLevels（每邊 ≤3、只挑有勾類別）
     const A = anLib.exports, FX = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "ta_analyze_bars.json"), "utf8")).cases;
-    let nSwap = 0;
+    let nMust = 0;
     for (const [c, x] of Object.entries(FX)) {
       const an = A.analyze(x.bars.map(([t, o, h, l, c2, v]) => ({ t, o, h, l, c: c2, v })), { tf: x.tf, k0: x.k0, ma: "sma", ma_n: [5, 10, 20], noVol: x.noVol, mkt: x.mkt });
+      const must = [an.starR, an.starS, an.block.R && an.block.R.row, an.block.S && an.block.S.row].filter(Boolean);
       for (const cats of [A.CAT_DEF, A.CAT_KEYS, ["swing"], ["ma"], []]) {
-        const rows = A.pickLevels(an, cats), must = A.mustRows(an), ch = P.chartLv(rows, must), pan = A.renderAnalysis(an, { cats }).levels.filter((y) => y.side !== "now").map((y) => y.l);
-        const tbl = A.tableLevels(an, cats);   // D-44：圖下表＝面板，文字講到的價位不管勾沒勾都列；圖上照舊只畫有勾的
-        assert.deepStrictEqual(pan, tbl, c + " 面板關鍵價位＝圖下表（同一份 pickLevels forText）");
-        assert.ok(ch.every((l) => tbl.includes(l)), c + " " + cats.join() + " 圖上 ⊆ 表");
-        assert.ok(A.textRows(an).every((l) => tbl.includes(l)), c + " " + cats.join() + " 文字講到的價位都在表上（D-44）");
-        assert.ok(ch.every((l) => l.cats.some((k) => cats.includes(k))), c + " 圖上只畫有勾的類別");
-        for (const s of ["R", "S"]) {
-          const rs = rows.filter((l) => l.side === s), cs = ch.filter((l) => l.side === s), ms = rs.filter((l) => must.includes(l)), byD = (p, q) => p.dist - q.dist;
-          assert.ok(rs.length <= 6 && cs.length === Math.min(3, rs.length), c + " " + s + " 表 " + rs.length + "、圖 " + cs.length);
-          assert.ok(ms.every((l) => cs.includes(l)), c + " " + s + " 受阻列、★ 一定畫");
-          const near3 = rs.slice().sort(byD).slice(0, 3);
-          if (ms.some((l) => !near3.includes(l))) nSwap++;
-          assert.deepStrictEqual(cs.filter((l) => !must.includes(l)).sort(byD), rs.filter((l) => !must.includes(l)).sort(byD).slice(0, cs.length - ms.length), c + " 其他是最近的非必帶列");
-        }
-        for (let k = 1; k < ch.length; k++) assert.ok(ch[k].hi <= ch[k - 1].hi, c + " 由上到下");
-        for (const l of must) if (l.cats.some((k) => cats.includes(k))) assert.ok(rows.includes(l) && ch.includes(l), c + " " + cats.join() + " 有勾到類別的受阻列／★ 表上、圖上都在");
+        const rows = A.keyLevels(an, cats), pan = A.renderAnalysis(an, { cats }).levels.filter((y) => y.side !== "now").map((y) => y.l);
+        assert.deepStrictEqual(pan, rows, c + " " + cats.join() + " 面板關鍵價位＝keyLevels");
+        const tv = renderToString(React.createElement(P.SrLevels, { an, rows, cats })).replace(/<!-- -->/g, "");
+        if (rows.length) assert.strictEqual((tv.match(/<tr/g) || []).length - 1, rows.length, c + " " + cats.join() + " 圖下表列數＝keyLevels");
+        assert.ok(rows.every((l) => l.cats.some((k) => cats.includes(k))), c + " 只挑有勾的類別");
+        for (const s of ["R", "S"]) assert.ok(rows.filter((l) => l.side === s).length <= 3, c + " " + s + " 每邊 ≤3");
+        for (let k = 1; k < rows.length; k++) assert.ok(rows[k].hi <= rows[k - 1].hi, c + " 由上到下");
+        for (const l of must) if (l.cats.some((k) => cats.includes(k)) && (cats.length === 1 && cats[0] === "ma" || l.cats.some((k) => k !== "ma"))) { nMust++; assert.ok(rows.includes(l), c + " " + cats.join() + " 有勾到類別的受阻列／★ 一定在"); }
       }
     }
-    const fake = (side, dist, star) => ({ side, dist, star, lo: side === "R" ? 100 + dist : 100 - dist, hi: side === "R" ? 100 + dist : 100 - dist });
-    const rs = [1, 2, 3, 4, 5].map((k) => fake("R", k, k === 5)), got = P.chartLv(rs);
-    assert.deepStrictEqual(got.map((l) => l.dist), [5, 2, 1], "★ 在第 5 近 → 換掉第 3 條：" + got.map((l) => l.dist));
-    assert.deepStrictEqual(P.chartLv(rs, [rs[3], rs[4]]).map((l) => l.dist), [5, 4, 1], "受阻列（第 4 近）＋★（第 5 近）→ 換掉第 3、第 2 條");
+    assert.ok(nMust >= 10, "樣本裡必帶列 " + nMust);
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
-    assert.ok(raw.includes("{ rows: chartLv(srRows, mustRows(an)), tf: an.tf") && raw.includes("<SrLevels an={an} rows={srTbl} cats={srCat} />"), "圖層吃 chartLv(srRows, mustRows(an))、表吃 srTbl（D-44）");
+    assert.ok(raw.includes("{ rows: srRows, tf: an.tf") && raw.includes("<SrLevels an={an} rows={srRows} cats={srCat} />") && raw.includes("renderAnalysis(an, { cats, src })"), "圖層、圖下表都吃 srRows（＝keyLevels(an, srCat)）；面板 renderAnalysis 用同一份 cats");
     assert.strictEqual(P.dataSrc({ symbol: { market: "fut", exchange: "TAIFEX", source: "TAIFEX", yahoo: "TXF1!", session: "含夜盤（夜盤算到隔天）；最後一根含即時價 10:21" } }), "期交所（圖上最後一根是即時價）");
     assert.strictEqual(P.dataSrc({ symbol: { market: "fut", exchange: "TAIFEX", source: "TAIFEX", yahoo: "TXF1!", session: "含夜盤（夜盤算到隔天）" } }), "期交所");
     assert.strictEqual(P.dataSrc({ symbol: { market: "fut", exchange: "CME", yahoo: "NQ=F" } }), "Yahoo Finance");
