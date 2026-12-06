@@ -2023,17 +2023,22 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const lvA = { side: "S", lo: 100, hi: 100, cats: ["test", "pattern", "switch", "ma"], N: 7, conf: null, score: 9, dist: 1, distPct: 1, testing: false, star: false, last: 1,
       src: [{ k: "test", t: "2026-11-01", N: 7 }, { k: "dbot", t: "2026-11-01" }, { k: "dtop_neck", t: "2026-11-20" }, { k: "high_broken", t: "2026-11-25", t2: "2026-11-28" }] };
     const A0 = anLib.exports, mini = { ok: true, tf: "D", t: "2026-12-03", tol: 1, atr: 2 };
-    assert.strictEqual(A0.catKey(lvA, A0.CAT_KEYS), "測試×7・型態・互換・均線", "雙底＋雙頂頸線（不同底系）→ 只寫「型態」，不列一串：" + A0.catKey(lvA, A0.CAT_KEYS));
+    assert.strictEqual(A0.catKey(lvA, A0.CAT_KEYS), "測試×7・型態・原壓力・均線", "雙底＋雙頂頸線（不同底系）→ 只寫「型態」，不列一串；D-46 互換在撐那邊寫原壓力：" + A0.catKey(lvA, A0.CAT_KEYS));
     const lvD = { ...lvA, src: lvA.src.filter((x) => x.k !== "dtop_neck") };
-    assert.strictEqual(A0.catKey(lvD, A0.CAT_KEYS), "測試×7・雙底・互換・均線", "只有一種型態 → 寫它的名字");
-    assert.strictEqual(A0.catKey({ ...lvD, side: "R" }, A0.CAT_KEYS), "測試×7・已跌破的雙底・互換・均線", "D-43 壓那邊補已跌破的");
+    assert.strictEqual(A0.catKey(lvD, A0.CAT_KEYS), "測試×7・雙底・原壓力・均線", "只有一種型態 → 寫它的名字");
+    assert.strictEqual(A0.catKey({ ...lvD, side: "R" }, A0.CAT_KEYS), "測試×7・已跌破的雙底・原支撐・均線", "D-43 壓那邊補已跌破的；D-46 互換在壓那邊寫原支撐");
     assert.strictEqual(A0.catKey(lvA, ["ma"]), "均線", "只勾均線：只寫勾到的（舊版會補「（也是 測試×7・雙底／雙頂頸線・互換）」）");
     const tA = renderToString(React.createElement(P.SrLevels, { an: mini, rows: [lvA], cats: A0.CAT_KEYS })).replace(/<!-- -->/g, "");
-    assert.ok(tA.includes(">測試×7・型態・互換・均線</td>") && !tA.includes("也是") && !tA.includes('class="nw"'), "圖下表類別欄＝catKey、沒有也是、沒有 nowrap span " + tA);
+    assert.ok(tA.includes(">測試×7・型態・原壓力・均線</td>") && !tA.includes("也是") && !tA.includes('class="nw"'), "圖下表類別欄＝catKey、沒有也是、沒有 nowrap span " + tA);
     assert.ok(A0.zhLen(A0.srcKey(lvA, "D", "2026-12-03", A0.CAT_KEYS)) <= 16, "出處 ≤16 字：" + A0.srcKey(lvA, "D", "2026-12-03", A0.CAT_KEYS));
     assert.ok(!/alsoNw|alsoText|tableLevels|pickLevels|mustRows|chartLv/.test(raw.split("\n").filter((x) => !/^\s*\/\//.test(x)).join("\n")), "舊的也是／六列表／圖上 3 條函式都拿掉了（檔頭沿革註解不算）");
     const hM = renderToString(React.createElement(P.AnView, { an, cats: A0.CAT_KEYS })).replace(/<!-- -->/g, "");
     assert.ok(!hM.includes("也是") && /<span class="an-c1">[^<]*・<\/span><span class="an-c1">/.test(hM), "面板類別：每個類別一個 an-c1 span、只在「・」後面斷");
+    // D-46：圖下表出處跟面板同一份（keySrc：同一根 ◆ 只給一列當出處）；page.jsx 不再直接叫 srcKey
+    { const rD = A0.keyLevels(an, A0.CAT_DEF), sx = A0.keySrc(an, rD, A0.CAT_DEF);
+      const tD = renderToString(React.createElement(P.SrLevels, { an, rows: rD, cats: A0.CAT_DEF })).replace(/<!-- -->/g, ""), hD = renderToString(React.createElement(P.AnView, { an, cats: A0.CAT_DEF })).replace(/<!-- -->/g, "");
+      for (const l of rD) assert.ok(tD.includes(">" + sx.get(l) + "</td>") && hD.includes(">" + sx.get(l) + "</td>"), "表、面板出處都是 keySrc：" + sx.get(l));
+      assert.ok(!/\bsrcKey\(/.test(raw), "page.jsx 改用 keySrc"); }
     // 只勾均線（舊 D-37 例：NVDA 日K ★ 支撐＝均線＋測試區合併列）：面板、表都只寫「均線」，不補也是
     { const x = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "ta_analyze_bars_t5.json"), "utf8")).cases.NVDA_D, A = anLib.exports;
       const a5 = A.analyze(x.bars.map(([t, o, hh, l, c, v]) => ({ t, o, h: hh, l, c, v })), { tf: x.tf, k0: x.k0, ma: "sma", ma_n: [5, 10, 20], mkt: x.mkt });

@@ -218,7 +218,7 @@ t("NQ1! 4H 對照組（12-04 第四輪後）：★ 支撐測試區正在測、27
   // D-29：多方最近那段（12-03 06:00→10:00 一根 781 點）太短不比，彙整看前面三段
   const fu = an.force.up;
   assert.ok(fu.short && fu.short.t0 === "2026-12-03 06:00" && fu.short.bars === 1 && !fu.short.tail && fu.sum !== "up", "多方太短：" + fu.sum);
-  assert.strictEqual(r.force[0], "多方：每根 183 → 540 → 144 點，量也縮 → 力道轉弱（最後 1 段太短不算）", "D-45：太短的段不列、句尾註明");
+  assert.strictEqual(r.force[0], "多方：每根平均漲 540 → 144 點，量也縮（1.4 → 0.8 倍）→ 力道轉弱（最近 1 小段太短，還不算）", "D-46：只列最近兩段、寫明每根平均、量附倍數；太短的段不列、句尾註明");
   assert.strictEqual(fmtPx(27792.75, an.px), "27,793");
   assert.strictEqual(fmtPx(612.345, 612), "612.35");
 });
@@ -283,18 +283,19 @@ t("輸入防呆：OHLC 是 null 的 K 會被拿掉（不會出現價格 0 的波
   assert.strictEqual(renderAnalysis(f).ok, false);
 });
 
-t("類別勾選也管圖上短名、面板類別與出處：只勾波段高低點時，標籤、類別都寫高低點，出處不寫測過", () => {
+t("類別勾選也管圖上短名、面板類別與出處：只勾波段高低點時，圖上標籤寫高低點、面板類別照實際寫前高／前低（D-46），出處不寫測過", () => {
   const an = AN.NQ11_4H, on = ["swing"];
   const rows = keyLevels(an, on);
   assert.ok(rows.length > 0);
   for (const l of rows) {
     assert.strictEqual(M.catShort(l, on), "高低點");
-    assert.strictEqual(M.catKey(l, on), "高低點");
+    const hi = l.src.some((x) => x.k === "high"), lw = l.src.some((x) => x.k === "low");
+    assert.strictEqual(M.catKey(l, on), hi && !lw ? "前高" : lw && !hi ? "前低" : "高低點", "D-46 面板類別照實際的高點／低點");
     assert.ok(!/測試|雙底|雙頂|互換/.test(M.catName(l, false, on)), M.catName(l, false, on));
     assert.ok(!/測過/.test(M.srcText(l, an.tf, an.t, on) + M.srcKey(l, an.tf, an.t, on)), M.srcKey(l, an.tf, an.t, on));
   }
   const r = renderAnalysis(an, { cats: on });
-  assert.ok(r.levels.filter((x) => x.side !== "now").every((x) => x.cat === "高低點"));
+  assert.ok(r.levels.filter((x) => x.side !== "now").every((x) => /^(前高|前低|高低點)$/.test(x.cat)));
 });
 
 t("圖上短名不會太長（12-04 審查：雙底、雙頂都有寫「型態」，不寫「雙底・雙頂」，不然右緣會切掉 ◆★）：所有 fixture、各種勾法 ≤ 5 字", () => {
@@ -311,7 +312,7 @@ t("沒量（^TWII 1H）不寫放量／量縮；位階第三行講出合起來是
   assert.ok(!/放量|量縮|量也|量卻|量反而|量持平/.test(JSON.stringify({ ...r, levels: [] })), r.force.join("\n"));
   for (const an of Object.values(AN)) {
     const x = renderAnalysis(an, { cats: CAT_DEF });
-    assert.ok(/^合起來(偏多疊加：|偏空疊加：|矛盾：|只有|沒有明顯的方向)/.test(x.pos[2]) && !/力道×位階/.test(x.pos.join("")), x.pos[2]);
+    assert.ok(/^合起來(偏多：|偏空：|兩邊拉扯：|只有|沒有明顯的方向)/.test(x.pos[2]) && !/力道×位階|疊加|矛盾|時的力道/.test(x.pos.join("")), x.pos[2]);   // D-46：疊加／矛盾改白話，「接近壓力時的力道」寫完整
   }
 });
 
@@ -321,7 +322,7 @@ const sweep = (fn) => { for (const c of Object.keys(FX)) { const all = bars(c); 
 const CMB = [CAT_DEF, CAT_KEYS, ["swing"], ["test"], ["pattern"], ["switch"], ["ma"], ["swing", "ma"], ["test", "switch"]];
 
 t("三撐三壓（D-45）：每邊 ≤3；★、受阻那兩列有勾到類別就一定在；挑法照重要度（★ → 受阻 → 最近 → ◆ → 類別數 → 測過次數 → 離現價近）", () => {
-  let nCut = 0;
+  let nCut = 0, nOv = 0;
   sweep((an, tag) => {
     for (const on of CMB) {
       const rows = keyLevels(an, on), onlyMa = on.length === 1 && on[0] === "ma", blk = [an.block.R && an.block.R.row, an.block.S && an.block.S.row];
@@ -332,12 +333,15 @@ t("三撐三壓（D-45）：每邊 ≤3；★、受阻那兩列有勾到類別�
       const cmp = (x, y) => { const a = rk(x), b = rk(y); for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; }, byPx = (x, y) => y.hi - x.hi || y.lo - x.lo;
       for (const s of ["R", "S"]) {
         const cand = an.levels.filter((l) => l.side === s && elig(l));
-        assert.deepStrictEqual(rows.filter((l) => l.side === s), cand.slice().sort(cmp).slice(0, 3).sort(byPx), tag + " " + on.join() + " " + s + " 挑法");
+        const must = (l) => l.star || blk.includes(l) || l === an.R || l === an.S, k = [];   // D-46：同一邊重疊的只留排在前面的（必帶列不跳過）
+        for (const l of cand.slice().sort(cmp)) if (k.length < 3 && (must(l) || !k.some((x) => l.lo <= x.hi && l.hi >= x.lo))) k.push(l);
+        assert.deepStrictEqual(rows.filter((l) => l.side === s), k.sort(byPx), tag + " " + on.join() + " " + s + " 挑法");
+        if (k.length < Math.min(3, cand.length)) nOv++;
         if (cand.length > 3) nCut++;
       }
     }
   });
-  assert.ok(nCut >= 50, "樣本裡真的要挑（候選 >3）的只有 " + nCut);
+  assert.ok(nCut >= 50 && nOv >= 5, "樣本裡真的要挑（候選 >3）的只有 " + nCut + "、因重疊少列 " + nOv);
   // 合成：★、受阻列、最近、◆、類別數、測過次數的取捨；純均線列
   const L = (o) => ({ side: "S", cats: ["swing"], N: 0, conf: null, star: false, src: [], lo: 100 - o.dist, hi: 100 - o.dist, ...o });
   const a = L({ dist: 1 }), b = L({ dist: 2, conf: { kind: "S" } }), c = L({ dist: 3, cats: ["swing", "test"], N: 4 }), d = L({ dist: 4, cats: ["test"], N: 9 }), e = L({ dist: 9, star: true }), ma = L({ dist: 0.5, cats: ["ma"] });
@@ -347,6 +351,10 @@ t("三撐三壓（D-45）：每邊 ≤3；★、受阻那兩列有勾到類別�
   assert.deepStrictEqual(keyLevels(fake(null, null), CAT_DEF.slice(0, 2)), [b, c, e], "★ → ◆ → 類別數多");
   assert.deepStrictEqual(keyLevels({ ...fake(null, null), levels: [a, d] }, CAT_DEF), [a, d], "不到 3 列就全列");
   assert.deepStrictEqual(keyLevels(fake(null, null), ["ma"]), [ma], "只勾均線：純均線列才進");
+  const ov = L({ dist: 2.5, lo: 96.5, hi: 98.5, conf: { kind: "S" } });   // 跟 b（98）、c（97）重疊，◆ 排在 c 前面
+  assert.deepStrictEqual(keyLevels({ ...fake(null, a), levels: [a, b, ov, c, d, e] }, CAT_DEF), [a, b, e], "D-46：重疊的 ov 被跳過，換下一個（c 也跟 b 重疊，d 再被 3 列上限擋下）");
+  const kv = keyLevels({ ...fake(null, ov), levels: [a, b, ov, c, d, e] }, CAT_DEF);
+  assert.ok(kv.includes(ov) && kv.includes(e), "D-46：最近撐壓（ov）就算跟別列重疊也一定在");
 });
 
 t("純均線列只顯示、不判讀（D-31）：不當最近壓力／支撐、受阻列、★、位階、力道×位階、接下來看；勾了均線照樣在表上", () => {
@@ -396,7 +404,7 @@ const FW = { 遞增: 1, 轉強: 1, 遞減: -1, 轉弱: -1 }, UNIT = { fut: "點"
 const isN = (x) => typeof x === "number" && x === x, numOf = (s) => Number(s.replace(/,/g, ""));
 const skipOf = (f) => { const g = f.legs[f.legs.length - 1], g0 = f.legs[f.legs.length - 2], own = f.seq; return { kk: own.length - 1 - own.indexOf(g), mm: g0 ? own.indexOf(g) - own.indexOf(g0) - 1 : 0 }; };
 const SUMZ = { inc: "遞增", dec: "遞減", up: "轉強", down: "轉弱", flat: "持平" };
-t("力道兩行（D-45）：「多方：每根 A → B → C 點，量也縮 → 力道X」；每根最後一步跟結論反方向才補幅度；量的也／卻照結論方向；太短的段不列、句尾註明幾段；≤50 字", () => {
+t("力道兩行（D-45／D-46）：「多方：每根平均漲 A → B 點，量也縮（x → y 倍）→ 力道X」只列最近兩段；每根跟結論反方向、整段幅度同向時改寫整段幅度＋「只是每根更快／更慢」；量的也／卻照結論方向；太短的段不列、句尾註明幾段；≤50 字", () => {
   let n = 0, nPts = 0, nNote = 0, nFew = 0;
   const chk = (an, tag, u) => {
     const r = renderAnalysis(an, { cats: CAT_DEF });
@@ -411,9 +419,13 @@ t("力道兩行（D-45）：「多方：每根 A → B → C 點，量也縮 →
       const dv = an.noVol || !isN(g.vrAvg) || !isN(g0.vrAvg) ? null : Math.sign(g.vrAvg - g0.vrAvg);
       const vw = dv == null ? "" : dv === 0 ? "，量持平" : !dir ? (dv > 0 ? "，量放大" : "，量縮") : dv > 0 ? (dir > 0 ? "，量也放大" : "，量反而放大") : dir < 0 ? "，量也縮" : "，量卻縮";
       const sq = f.seq, kk = sq.length - 1 - sq.indexOf(g), mm = sq.slice(sq.indexOf(a[0]), sq.indexOf(g)).filter((x) => x.short).length;
-      const body = (b) => (showPts ? "幅度 " + b.map((x) => P(x.pts)).join(" → ") + "、" : "") + "每根 " + b.map((x) => P(x.pb)).join(" → ") + " " + u + vw + " → 力道" + SUMZ[f.sum];
-      const nt = kk && mm ? "（中間 " + mm + " 段、最後 " + kk + " 段太短不算）" : kk ? "（最後 " + kk + " 段太短不算）" : mm ? "（中間 " + mm + " 段太短不算）" : "";
-      const ok = [head + body(a) + nt, head + body(a.slice(-2)) + nt, head + body(a.slice(-2)) + (kk + mm ? "（" + (kk + mm) + " 段太短不算）" : "")];
+      const vb = s === "up" ? "漲" : "跌", f1 = (x) => x.toFixed(1), f2 = (x) => x.toFixed(2);
+      const vn = !vw ? "" : f1(g0.vrAvg) !== f1(g.vrAvg) ? "（" + f1(g0.vrAvg) + " → " + f1(g.vrAvg) + " 倍）" : f2(g0.vrAvg) !== f2(g.vrAvg) ? "（" + f2(g0.vrAvg) + " → " + f2(g.vrAvg) + " 倍）" : "";
+      const main = showPts ? "整段" + vb + " " + P(g0.pts) + " → " + P(g.pts) + " " + u : "每根平均" + vb + " " + P(g0.pb) + " → " + P(g.pb) + " " + u;
+      const body = (v) => main + vw + v + (showPts ? "，只是每根" + vb + "得更" + (g.pb > g0.pb ? "快" : "慢") : "") + " → 力道" + SUMZ[f.sum];
+      const nt = kk && mm ? "（中間 " + mm + " 段、最近 " + kk + " 小段太短不算）" : kk ? "（最近 " + kk + " 小段太短，還不算）" : mm ? "（中間 " + mm + " 段太短不算）" : "";
+      const ok = [head + body(vn) + nt, head + body("") + nt, head + body("") + (kk + mm ? "（" + (kk + mm) + " 段太短不算）" : ""), head + body("")].map((x) => x.replace(/） → /g, "）→ "));
+      assert.ok(!/[\d,.]+ → [\d,.]+ → [\d,.]+/.test(line), tag + " D-46 不列三個數：" + line);
       assert.ok(ok.includes(line), tag + " " + s + "：" + line + "\n期 " + ok[0]);
       if (showPts) nPts++;
       if (kk + mm) nNote++;
@@ -422,7 +434,7 @@ t("力道兩行（D-45）：「多方：每根 A → B → C 點，量也縮 →
   for (const [c, an] of Object.entries({ ...AN, ...AN5 })) chk(an, c, UNIT[(FX[c] || FX5[c]).mkt]);
   sweep((an, tag) => chk(an, tag, UNIT[FX[tag.split("@")[0]].mkt]));
   assert.ok(n >= 20 && nPts >= 1 && nNote >= 5, "樣本：比較 " + n + "、補幅度 " + nPts + "、註明太短 " + nNote + "、段數不足 " + nFew);
-  assert.strictEqual(renderAnalysis(AN.NQ11_4H, { cats: CAT_DEF }).force[0], "多方：每根 183 → 540 → 144 點，量也縮 → 力道轉弱（最後 1 段太短不算）");
+  assert.strictEqual(renderAnalysis(AN.NQ11_4H, { cats: CAT_DEF }).force[0], "多方：每根平均漲 540 → 144 點，量也縮（1.4 → 0.8 倍）→ 力道轉弱（最近 1 小段太短，還不算）");
 });
 
 t("某一邊沒有推進段（一路單邊）時 renderAnalysis 不丟例外、那一邊不出力道證據句（12-04 第五輪驗證抓到）", () => {
@@ -436,16 +448,22 @@ t("某一邊沒有推進段（一路單邊）時 renderAnalysis 不丟例外、�
 // ── 12-05 Yoda「全部做」只改字、不動判定 D-38～D-40（D-45 起也是退場；型態短名改測 catKey）──
 t("面板／圖下表的類別與出處（D-45）：類別只寫勾到的、短名、照硬度排，型態只寫一個名字（不寫「雙底・雙頂」）、反邊補已站上的／已跌破的；出處只留一件 ≤16 字；沒有也是", () => {
   const row = (ks, side = "S", cats = ["swing", "pattern"]) => ({ side, cats, src: [{ k: "low", t: "2026-12-01" }].concat(ks.map((k) => ({ k, t: "2026-11-01", t2: "2026-11-20" }))), N: 0 });
-  assert.strictEqual(M.catKey(row(["dbot"]), CAT_DEF), "雙底・高低點");
-  assert.strictEqual(M.catKey(row(["dbot", "dbot_neck"]), CAT_DEF), "雙底・高低點", "同一種底：本體＋頸線寫本體");
-  assert.strictEqual(M.catKey(row(["dtop_neck"]), CAT_DEF), "雙頂頸線・高低點");
-  assert.strictEqual(M.catKey(row(["dtop"]), CAT_DEF), "已站上的雙頂・高低點", "撐那邊的雙頂補已站上的");
-  assert.strictEqual(M.catKey(row(["dbot", "dtop_neck"]), CAT_DEF), "型態・高低點", "底頂都有寫型態");
-  assert.strictEqual(M.catKey(row(["dbot"]), ["swing"]), "高低點", "反例：沒勾型態就不寫");
-  assert.strictEqual(M.catKey({ ...row(["dbot"]), cats: ["swing", "test", "pattern", "ma"], N: 5 }, CAT_KEYS), "測試×5・雙底・高低點・均線", "照硬度排");
+  assert.strictEqual(M.catKey(row(["dbot"]), CAT_DEF), "雙底・前低");
+  assert.strictEqual(M.catKey(row(["dbot", "dbot_neck"]), CAT_DEF), "雙底・前低", "同一種底：本體＋頸線寫本體");
+  assert.strictEqual(M.catKey(row(["dtop_neck"]), CAT_DEF), "雙頂頸線・前低");
+  assert.strictEqual(M.catKey(row(["dtop"]), CAT_DEF), "已站上的雙頂・前低", "撐那邊的雙頂補已站上的");
+  assert.strictEqual(M.catKey(row(["dbot", "dtop_neck"]), CAT_DEF), "型態・前低", "底頂都有寫型態");
+  assert.strictEqual(M.catKey(row(["dbot"]), ["swing"]), "前低", "反例：沒勾型態就不寫");
+  assert.strictEqual(M.catKey({ ...row(["dbot"]), cats: ["swing", "test", "pattern", "ma"], N: 5 }, CAT_KEYS), "測試×5・雙底・前低・均線", "照硬度排");
+  // D-46：高低點照實際寫前高／前低（兩種都有才寫高低點）；互換寫原支撐（壓那邊）／原壓力（撐那邊）
+  assert.strictEqual(M.catKey({ side: "R", cats: ["swing"], src: [{ k: "high", t: "2026-11-01" }] }, CAT_DEF), "前高");
+  assert.strictEqual(M.catKey({ side: "R", cats: ["swing"], src: [{ k: "high", t: "2026-11-01" }, { k: "low", t: "2026-11-09" }] }, CAT_DEF), "高低點");
+  assert.strictEqual(M.catKey({ side: "R", cats: ["switch"], src: [{ k: "low_broken", t: "2026-11-01", t2: "2026-11-09" }] }, CAT_DEF), "原支撐");
+  assert.strictEqual(M.catKey({ side: "S", cats: ["switch"], src: [{ k: "high_broken", t: "2026-11-01", t2: "2026-11-09" }] }, CAT_DEF), "原壓力");
   const l = { side: "S", cats: ["swing", "test"], N: 8, conf: { t: "2026-12-03 22:00", vr: 1.6, kind: "S" }, src: [{ k: "low", t: "2026-11-18 10:00" }, { k: "test", t: "2026-11-05 22:00", N: 8 }] }, T4 = "2026-12-04 02:00";
   assert.strictEqual(M.srcKey(l, "4H", T4, CAT_DEF), "12-03 爆量 1.6 倍承接", "◆ 那根最有說服力");
-  assert.strictEqual(M.srcKey({ ...l, side: "R" }, "4H", T4, CAT_DEF), "12-03 爆量 1.6 倍長下影", "那根的角色跟現在不同只寫影線");
+  assert.strictEqual(M.srcKey({ ...l, side: "R" }, "4H", T4, CAT_DEF), "11-05 起測過 8 次", "D-46：那根的角色跟現在相反（當時承接、現在變壓力）不當出處，改寫下一件");
+  assert.strictEqual(M.srcKey(l, "4H", T4, CAT_DEF, true), "11-05 起測過 8 次", "D-46：同一根 ◆ 已給別列當出處（noConf）就寫下一件");
   assert.strictEqual(M.srcKey({ ...l, conf: null }, "4H", T4, CAT_DEF), "11-05 起測過 8 次");
   assert.strictEqual(M.srcKey({ ...l, conf: null }, "4H", T4, ["swing"]), "11-18 低點", "只看勾到的類別");
   assert.strictEqual(M.srcKey({ side: "R", cats: ["switch"], N: 0, src: [{ k: "zone_broken", t: "2026-06-05", t2: "2026-06-08" }] }, "D", "2026-12-04", CAT_DEF), "06-08 跌破的支撐區", "超過 16 字換短說法");
@@ -483,7 +501,7 @@ t("每一段都用同一把尺判太短（D-42 判定不變；1H／4H 根數 <3 
   let nMid = 0, nLast = 0;
   const noteOf2 = (f) => { const a = f.legs, sq = f.seq; if (!a.length) return null;
     const kk = sq.length - 1 - sq.indexOf(a[a.length - 1]), mm = sq.slice(sq.indexOf(a[0]), sq.indexOf(a[a.length - 1])).filter((g) => g.short).length;
-    return [kk && mm ? "（中間 " + mm + " 段、最後 " + kk + " 段太短不算）" : kk ? "（最後 " + kk + " 段太短不算）" : mm ? "（中間 " + mm + " 段太短不算）" : "", kk + mm ? "（" + (kk + mm) + " 段太短不算）" : ""]; };
+    return [kk && mm ? "（中間 " + mm + " 段、最近 " + kk + " 小段太短不算）" : kk ? "（最近 " + kk + " 小段太短，還不算）" : mm ? "（中間 " + mm + " 段太短不算）" : "", kk + mm ? "（" + (kk + mm) + " 段太短不算）" : ""]; };
   const chkLine = (txt, f, tag) => { const nt = noteOf2(f); if (!nt || f.legs.length < 2) return;
     assert.ok(nt.some((x) => (x ? txt.endsWith(x) : !/太短/.test(txt))), tag + " 句尾註明太短幾段：" + txt);
     assert.ok(!/太短，不列入比較/.test(txt), tag + " 不再逐段標太短"); };
@@ -511,7 +529,7 @@ t("每一段都用同一把尺判太短（D-42 判定不變；1H／4H 根數 <3 
     assert.ok(f.seq.slice(f.seq.indexOf(g0) + 1, f.seq.indexOf(g)).every((x) => x.short) && f.seq.slice(f.seq.indexOf(g) + 1).every((x) => x.short), "中間、後面跳過的都是太短的段");
     const txt = renderAnalysis(an, { cats: CAT_DEF }).force[s === "up" ? 0 : 1];
     chkLine(txt, f, c + "@-" + back);
-    assert.ok(/太短不算）$/.test(txt), c + "@-" + back + " 有跳過就要註明：" + txt);
+    assert.ok(/太短(不算|，還不算)）$/.test(txt), c + "@-" + back + " 有跳過就要註明：" + txt);
     nMid++;
   }
   // 反例：沒跳過任何段 → 不寫太短
@@ -574,7 +592,7 @@ t("面板文字只引用三撐三壓（D-45；D-44 因此自動成立）：32 �
     const ok = new Set(keys.flatMap((l) => [fmtPx(l.lo, an.px), fmtPx(l.hi, an.px)]));
     for (const s of [r.concl, r.but, ...r.block, r.pos[0], r.pos[2], ...r.bear, ...r.bull, ...r.next.flat()]) for (const mt of s.matchAll(/\d[\d,]*(?:\.\d+)?/g)) {
       const pre = s.slice(0, mt.index), post = s.slice(mt.index + mt[0].length);
-      if (/[-:]$/.test(pre) || /^[-:]/.test(post) || /^\s*(倍|點|元|美元|根|次|段|%|天)/.test(post) || /(K |前 |近 )$/.test(pre)) continue;   // 日期、時間、帶單位的距離／量比／根數
+      if (/[-:]$/.test(pre) || /^[-:]/.test(post) || /^\s*(倍|點|元|美元|根|次|段|%|天)/.test(post) || /^\s*→\s*[\d,.]+\s*(倍|點|元|美元)/.test(post) || /(K |前 |近 )$/.test(pre)) continue;   // 日期、時間、帶單位的距離／量比／根數；D-46「每根平均漲 A → B 點」的 A
       nCite++;
       assert.ok(ok.has(mt[0]), tag + " 文字引用 " + mt[0] + " 不在三撐三壓：" + s);
     }
@@ -583,6 +601,44 @@ t("面板文字只引用三撐三壓（D-45；D-44 因此自動成立）：32 �
   assert.ok(nCite >= 200, "樣本裡文字引用價位只有 " + nCite);
   const none = renderAnalysis(AN.NQ11_4H, { cats: [] });
   assert.ok(none.levels.length === 1 && none.levels[0].side === "now" && none.pos[0] === "勾選的類別裡沒有能判讀的壓力、支撐" && !none.next.length, "全不勾：沒有價位列、位階與接下來看不寫價位");
+});
+
+// ── 12-06 驗證＋讀者試讀（D-46，判定不變、只改寫法）──
+t("偏多／偏空不重講（D-46）：同一張清單裡同一句「X方力道Y」只出現一次；只是重講受阻／力道／MACD／KD／「但是」的點只在不到 2 點時補；MACD 不寫柱體紅綠、背離不寫 DIF；疊加／矛盾改白話", () => {
+  let n = 0, nDupBefore = 0;
+  const FW = /[多空]方力道(遞增|遞減|轉強|轉弱|持平)/g;
+  const chk = (an, tag) => { for (const on of [CAT_DEF, CAT_KEYS, ["test"]]) {
+    const r = renderAnalysis(an, { cats: on }); n++;
+    for (const k of ["bear", "bull"]) {
+      const fw = r[k].flatMap((x) => x.match(FW) || []);
+      assert.strictEqual(new Set(fw).size, fw.length, tag + " " + k + " 同一句力道講兩次：" + r[k].join("｜"));
+      assert.ok(r[k].length <= 3, tag);
+      if (r[k].length === 3) assert.ok(!r[k].some((x) => /^[多空]方力道|^MACD 在零軸|^KD /.test(x)), tag + " 三點裡不該有只是重講的：" + r[k].join("｜"));
+    }
+    const body = [r.concl, r.but, ...r.force, ...r.block, ...r.pos, ...r.bear, ...r.bull].join("|");
+    assert.ok(!/柱體|DIF|疊加|矛盾|時的力道|只是暫停|在消化|量價沒有明確訊號/.test(body), tag + " 舊說法：" + (body.match(/柱體|DIF|疊加|矛盾|時的力道|只是暫停|在消化|量價沒有明確訊號/) || [])[0]);
+    assert.ok(/^MACD (貼著零軸|在零軸[上下])、(多方|空方)動能在(加強|減弱)/.test(r.pos[1]), tag + " MACD 那行：" + r.pos[1]);
+    if (an.concl.but && an.concl.but.k === "div") assert.ok(![...r.bear, ...r.bull].slice(0, 1).some((x) => /背離/.test(x)) || [...r.bear, ...r.bull].length <= 4, tag);
+  } };
+  for (const [c, an] of Object.entries({ ...AN, ...AN5 })) chk(an, c);
+  sweep((an, tag) => chk(an, tag));
+  assert.ok(n > 100);
+  // 2330 日K：空方消化照指令-分析 寫出意思（買盤不強、容易跌破）
+  const all = Object.values({ ...AN, ...AN5 }).flatMap((an) => renderAnalysis(an, { cats: CAT_DEF }).block);
+  assert.ok(all.every((x) => !/消化|暫停/.test(x) || /賣壓不大，容易突破|買盤不強，容易跌破/.test(x)), all.join("|"));
+});
+
+t("出處（D-46）：同一根 ◆ 只給一列當出處（★ 先、再來離現價近的）；角色相反的 ◆ 那根不當出處；面板＝圖下表（keySrc）", () => {
+  let n = 0, nSkip = 0;
+  sweep((an, tag) => { for (const on of [CAT_DEF, CAT_KEYS]) {
+    const keys = keyLevels(an, on), sx = M.keySrc(an, keys, on), r = renderAnalysis(an, { cats: on });
+    assert.deepStrictEqual(r.levels.filter((x) => x.side !== "now").map((x) => x.src), keys.map((l) => sx.get(l)), tag + " 面板出處＝keySrc");
+    const used = {};
+    for (const l of keys) { const t0 = l.conf && sx.get(l).match(/^(\d\d-\d\d|\d{4}-\d\d-\d\d) 爆量/); if (t0) { n++; used[l.conf.i] = (used[l.conf.i] || 0) + 1; assert.strictEqual(l.conf.kind, l.side, tag + " 角色相反的 ◆ 不當出處"); } }
+    assert.ok(Object.values(used).every((v) => v === 1), tag + " 同一根 ◆ 只當一列的出處");
+    for (const l of keys) if (l.conf && !/爆量/.test(sx.get(l))) nSkip++;
+  } });
+  assert.ok(n >= 20 && nSkip >= 5, "◆ 當出處 " + n + "、改寫下一件 " + nSkip);
 });
 
 t("字數上限（D-45）：結論 ≤60、力道每行 ≤50、受阻每行 ≤40、偏多／偏空每點 ≤35、接下來看每格 ≤30、出處 ≤16；面板（不含表）≤500", () => {

@@ -10,7 +10,7 @@ import { scenarios, deductionPoints } from "../../lib/ta-scenario";
 import { crit, dedAt, lookback, stateTxt, pathTxt, crText, crScen, crShow, lerpPts, crStart } from "../../lib/ta-critical";
 import { kstopSignals, kfallSignals, ksGroup } from "../../lib/ta-kstop";
 import { US_IDX, ttMkOf, isoDay, align, runStarts, barAt } from "../../lib/ta-overlay";
-import { analyze, keyLevels, renderAnalysis, catName, catShort, catKey, srcKey, srcText, testWord, fmtPx, fmtRange, vrText, dt as anDt, CATS, CAT_DEF, CAT_KEYS } from "../../lib/ta-analyze";
+import { analyze, keyLevels, keySrc, renderAnalysis, catName, catShort, catKey, srcText, testWord, fmtPx, fmtRange, vrText, dt as anDt, CATS, CAT_DEF, CAT_KEYS } from "../../lib/ta-analyze";
 import { smc as smcDetect, SMC_EXT, atr14 } from "../../lib/ta-smc";
 import { smcScenarios, WIN as SMC_WIN } from "../../lib/ta-smc-scen";
 
@@ -2185,22 +2185,22 @@ function Gaps({ view }) {
 
 const MA_NM = { short: "短（SMA5／10／20）：交易規則改用這組", mid: "中（SMA8／13／34）：交易規則改用這組", long: "長（SMA20／60／120）：交易規則改用這組" };
 
-// 圖下「支撐／壓力」表（12-06 D-45：lib/ta-analyze keyLevels 三撐三壓，跟面板關鍵價位、圖上撐壓線同一份；類別短名、出處只留一件）
+// 圖下「支撐／壓力」表（12-06 D-45：lib/ta-analyze keyLevels 三撐三壓，跟面板關鍵價位、圖上撐壓線同一份；類別短名、出處只留一件；D-46 出處用 keySrc，跟面板同一份）
 function SrLevels({ an, rows, cats }) {
   if (!an || !an.ok) return null;
-  const px = pxBy(an.px), rg = (x) => (px(x.lo) === px(x.hi) ? px(x.lo) : px(x.lo) + " ～ " + px(x.hi));
+  const px = pxBy(an.px), rg = (x) => (px(x.lo) === px(x.hi) ? px(x.lo) : px(x.lo) + " ～ " + px(x.hi)), sx = keySrc(an, rows, cats);
   const cols = [
     { label: "種類", render: (x) => <b className={x.side === "R" ? "dn" : "up"}>{x.side === "R" ? "壓力" : "支撐"}</b>, sort: (x) => x.side },
     { label: "價位", num: true, render: (x) => <b>{rg(x)}</b>, sort: (x) => x.hi },
     { label: "類別", cls: "wrap", render: (x) => catKey(x, cats), sort: (x) => x.cats.length + (x.conf ? 1 : 0) },
     { label: "距現價", num: true, render: (x) => (x.dist ? fpct(x.side === "R" ? x.distPct : -x.distPct) : "0%"), sort: (x) => (x.side === "R" ? x.distPct : -x.distPct) },
-    { label: "出處", cls: "wrap", render: (x) => srcKey(x, an.tf, an.t, cats), sort: (x) => x.last },
+    { label: "出處", cls: "wrap", render: (x) => sx.get(x), sort: (x) => x.last },
     { label: "註", cls: "wrap warn", render: (x) => [x.star ? "★ 最關鍵" : "", x.conf ? "◆ 量價確認" : "", testWord(x)].filter(Boolean).join("、"), sort: (x) => (x.star ? 4 : 0) + (x.conf ? 2 : 0) + (x.testing ? 1 : 0) },
   ];
   const miss = [!rows.some((x) => x.side === "R") ? "上方沒有勾選類別的壓力" : "", !rows.some((x) => x.side === "S") ? "下方沒有勾選類別的支撐" : ""].filter(Boolean);
   return (
     <div className="ta-block" data-blk="sr">
-      <div className="ta-cap">支撐／壓力 <span className="mut">依規則分五類，只挑〔圖層▾〕勾選的類別、每邊最重要的 3 條（★、受阻那列、最近的、量價確認、類別多、測過多、離現價近）；容差 {fnum(an.tol)}（ATR14 {fnum(an.atr)}）；★ 最關鍵、◆ 量價確認</span></div>
+      <div className="ta-cap">支撐／壓力 <span className="mut">依規則分五類，只挑〔圖層▾〕勾選的類別、每邊最重要的 3 條（★、受阻那列、最近的、量價確認、類別多、測過多、離現價近；同一邊重疊的只留一條）；容差 {fnum(an.tol)}（ATR14 {fnum(an.atr)}）；★ 最關鍵、◆ 量價確認</span></div>
       {rows.length ? <div className="ta-hs"><SortTable className="ta-dt" cols={cols} rows={rows} rowKey={(x) => x.side + x.lo + "|" + x.hi} /></div> : null}
       {miss.length ? <div className="ta-empty">{miss.join("、")}</div> : null}
     </div>
