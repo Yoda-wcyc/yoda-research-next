@@ -2425,7 +2425,13 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(t2.includes("劇本") && bad2.length === 0, "＜1000 的價位一律 2 位小數：" + JSON.stringify(bad2.slice(0, 8)));
     // 5. 不走這套的：回測（圖上進出場字、持倉標籤、表）、選擇權、頁首報價、縱軸刻度、刺破點數、損益點數
     assert.ok(raw.includes('(s === 1 ? "多進 " : "空進 ") + fpx(t.entry)') && raw.includes('t: w + fpx(v), col, nt: "", tip') && raw.includes('{ label: "進場價", num: true, render: (t) => fnum(t.entry)') && raw.includes('fpx(it.p)') && raw.includes("{fnum(lastB && lastB.c)}")
-      && raw.includes('{fnum(p, hi - lo < 50 ? 1 : 0)}') && raw.includes('["刺破", fpx(q.pen) + " 點"') && raw.includes('fpx(Math.abs(r.pnl)) + " 點（"'), "回測、選擇權、頁首、刻度、距離照舊");
+      && raw.includes('{fnum(p, hi - lo < 50 ? 1 : 0)}') && raw.includes('["刺破", fpx(q.pen) + " 點"'), "回測、選擇權、頁首、刻度、距離照舊");
+    // 5b. 劇本損益點數（12-06 第 11 項）改走全頁價位寫法：現價 ≥1000 整數、其他 2 位；寫出來是 0 不帶正負號（舊：fpx 最多 2 位，27,119 那檔會寫 −312.25 點）
+    const pr = (ref, pnl, pct) => JSON.stringify(P.scInfo({ name: "x", dir: 1 }, { kind: "stop", name: "停損", cond: "c", p: 1, pnl, pct }, P.pxBy(ref)).rows.find((x) => x[0] === "損益"));
+    assert.strictEqual(pr(27119.25, -312.25, -1.2), JSON.stringify(["損益", "−312 點（−1.2%）"]), "≥1000 整數");
+    assert.strictEqual(pr(150.57, 12.5, 8.3), JSON.stringify(["損益", "+12.50 點（+8.3%）"]), "＜1000 兩位");
+    assert.strictEqual(pr(27119.25, 0.3, 0.001), JSON.stringify(["損益", "0 點（+0.0%）"]), "寫出來是 0 不帶正負號");
+    assert.ok(!raw.includes("fpx(Math.abs(r.pnl))"), "劇本損益不再用 fpx");
     { const a0 = raw.indexOf("function smcProtTxt("), a1 = raw.indexOf("function SmcView(");   // SMC 面板的字由 smcPanel 整段改寫成面板位數（另有測試）
       let o = 0; const left = raw.split("\n").map((l) => { const z = [l, o]; o += l.length + 1; return z; }).filter(([l, o0]) => l.includes("fpx(") && !(o0 >= a0 && o0 < a1) && !l.startsWith("import "))
         .filter(([l]) => l.split("fpx(").slice(1).some((x) => !/^(?:q\.pen\)|Math\.abs\(r\.pnl\)\)|t\.entry\)|t\.exit_px\)|it\.p\)|v\), col|x\.p\) : fp\(x\.p\))/.test(x)));

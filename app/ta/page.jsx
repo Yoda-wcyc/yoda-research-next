@@ -339,7 +339,7 @@ function fullSeries(d) {
 
 // 全頁價位寫法（12-05 B1）：跟〔分析線圖〕〔SMC〕同一套 lib fmtPx（這檔現價 ≥1000 寫整數、其他寫 2 位）＝同一檔同一個價位全頁只有一種寫法。
 //   ref＝現價＝最後一根已收完 K 的收盤（同 an.px、SMC 的現價；跟 fullSeries／anOf 同一個 nf）。只改顯示、不改拿來算的值；
-//   不走這套：交易規則回測（圖上進出場字、持倉標籤、浮框、表）、選擇權、頁首報價列、縱軸刻度、距離（損益點數、刺破、容差、ATR）、量
+//   劇本損益點數（12-06）也走這套。不走這套：交易規則回測（圖上進出場字、持倉標籤、浮框、表）、選擇權、頁首報價列、縱軸刻度、距離（刺破、容差、ATR）、量
 function pxRefOf(d) {
   const cb = g(d, "chart", "bars"), h = d && d.history, cbn = Array.isArray(cb) ? cb.length : 0;
   const c = h && Array.isArray(h.c) && h.c.length >= cbn ? h.c : (cb || []).map((b) => b.c), nf = d && d.bars_completed != null ? Math.min(d.bars_completed, c.length) : c.length;
@@ -1502,12 +1502,14 @@ function scCached(key, fn) {
   }
   return SC_CACHE.get(key);
 }
-const pnlTxt = (r) => (r.pnl == null ? "—" : (r.pnl > 0 ? "+" : r.pnl < 0 ? "−" : "") + fpx(Math.abs(r.pnl)) + " 點（" + fpc(r.pct) + "）");   // 損益是點數（距離），不走價位寫法
+// 損益點數（12-06）：位數跟全頁價位同一套（fp＝pxBy(現價)：現價 ≥1000 寫整數、其他 2 位）；寫出來是 0 就不帶正負號
+const pnlTxt = (r, fp = pxBy(null)) => { if (r.pnl == null) return "—"; const s = fp(Math.abs(r.pnl)), z = Number(s.replace(/,/g, "")) === 0;
+  return (z ? "" : r.pnl > 0 ? "+" : r.pnl < 0 ? "−" : "") + s + " 點（" + fpc(r.pct) + "）"; };
 // 規劃點的浮動說明（圖上記號、右側價位標籤共用）；fp＝全頁價位寫法（劇本庫印好的條件字裡的價位也換成同一套）
 function scInfo(sc, r, fp = pxBy(null)) {
   return {
     title: sc.name + "・" + r.name, sub: (r.t || "示意段內未觸發") + "（示意 K）", cls: sc.dir === 1 ? "long" : "short",
-    rows: [["條件", pxTxt(r.cond, fp)], ["價位", fp(r.p)], ...(r.kind === "entry" ? (r.vmul ? [["量", r.vmul.toFixed(1) + " 倍前 20 根均量"]] : []) : [["損益", pnlTxt(r)]]), ...(r.note ? [["時段", r.note]] : [])],
+    rows: [["條件", pxTxt(r.cond, fp)], ["價位", fp(r.p)], ...(r.kind === "entry" ? (r.vmul ? [["量", r.vmul.toFixed(1) + " 倍前 20 根均量"]] : []) : [["損益", pnlTxt(r, fp)]]), ...(r.note ? [["時段", r.note]] : [])],
   };
 }
 // 圖上方四個子分頁（可能性高→低）
@@ -1540,7 +1542,7 @@ const scCols = (fp) => [
   { label: "觸發條件", render: (r) => pxTxt(r.cond, fp), sort: (r) => r.cond },
   { label: "價位", num: true, render: (r) => fp(r.p), sort: (r) => r.p },
   { label: "時間（當地）", render: (r) => (r.t ? <span className="mono">{r.t}</span> : <span className="mut">示意段內未觸發</span>), sort: (r) => r.t || "" },
-  { label: "損益", num: true, render: (r) => (r.kind === "entry" ? (r.vmul ? <span className="mut">量 {r.vmul.toFixed(1)} 倍</span> : "—") : <span className={ud(r.pnl)}>{pnlTxt(r)}</span>), sort: (r) => r.pnl },
+  { label: "損益", num: true, render: (r) => (r.kind === "entry" ? (r.vmul ? <span className="mut">量 {r.vmul.toFixed(1)} 倍</span> : "—") : <span className={ud(r.pnl)}>{pnlTxt(r, fp)}</span>), sort: (r) => r.pnl },
 ];
 // 關鍵價位由來：ATR20（距離）、前 20 根均量（量）不是價位，照舊寫法
 function ScPlan({ scr, cur, no, fp = pxBy(null) }) {
