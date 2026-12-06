@@ -348,11 +348,11 @@ tr:hover td{background:var(--surface2)}
   <div class="tabs" id="tabs">
     <div class="tabrow">
       <button class="tab active" data-v="dash">總覽</button>
-      <button class="tab" data-v="asks">讀者發問 <span class="badge" id="askBadge"></span></button>
       <button class="tab" data-v="members">會員名單</button>
       <button class="tab" data-v="recon">本月對帳 <span class="badge" id="reconBadge"></span></button>
       <button class="tab" data-v="rewards">推薦與獎勵 <span class="badge amber" id="rewardBadge"></span></button>
       <button class="tab" data-v="support">客服工單 <span class="badge" id="supBadge"></span></button>
+      <button class="tab" data-v="asks">讀者發問 <span class="badge" id="askBadge"></span></button>
     </div>
     <div class="tabrow">
       <button class="tab" data-v="reports">一般報告管理</button>
@@ -2284,7 +2284,7 @@ function renderTraffic(d){
    讀者原文是會員自己打的字 → 一律 escH；換行靠 white-space:pre-wrap，不轉 <br>。 */
 const ASK_API='https://yoda-research-next.vercel.app/api/admin-reader-asks';
 const ASK_TYPE={question:'問問題',format:'格式建議',content:'想看的內容'};
-let asks=[];
+let asks=[], askDirty={};   // askDirty：textarea id → 還沒存的備註
 function askPost(o){return fetch(ASK_API,{method:'POST',body:JSON.stringify(Object.assign({key:KEY},o))}).then(r=>r.json());}
 // 「綜合 12/5」：同 /api/reader-ask 的 reportLabel，回覆主旨才會跟原信同串
 function askReportLabel(id){const s=String(id||'').replace(/^付費[_-]/,''),m=s.match(/^(.*?)[_-]?(\d{4})(\d{2})(\d{2})/),name=((m?m[1]:s).replace(/_/g,' ').trim())||'報告';return m?name+' '+Number(m[3])+'/'+Number(m[4]):name;}
@@ -2304,6 +2304,10 @@ function renderAsks(){
   const list=asks.filter(a=>(fs==='all'||a.status===fs)&&(ft==='all'||a.type===ft)&&(fr==='all'||a.report_id===fr));
   $('askStat').textContent=asks.length?('未回 '+n+' / 共 '+asks.length+' 則'):'';
   const box=$('askList');
+  // 重畫前留住「打了還沒存」的備註（跟目前資料不同的才算）與游標：存別張卡、切狀態、篩選、重新整理都不會吃掉
+  const ae=document.activeElement, focusId=ae&&ae.id&&box.contains(ae)?ae.id:'', caret=focusId&&ae.selectionStart!=null?[ae.selectionStart,ae.selectionEnd]:null;
+  box.querySelectorAll('textarea[id^="askNote_"]').forEach(t=>{askDirty[t.id]=t.value;});
+  Object.keys(askDirty).forEach(k=>{const a=asks.find(x=>'askNote_'+x.id===k);if(!a||askDirty[k]===(a.note||''))delete askDirty[k];});
   if(!list.length){box.innerHTML='<div style="color:var(--dim);padding:20px 4px">'+(asks.length?'沒有符合篩選的發問。':'還沒有讀者發問。報告裡的「問 Yoda」送出後會出現在這裡（信照樣寄到信箱）。')+'</div>';return;}
   const inSt='background:transparent;border:1px solid var(--border);border-radius:8px;color:var(--text);padding:8px 10px;font-family:inherit;font-size:13px;width:100%';
   box.innerHTML=list.map(a=>{
@@ -2332,6 +2336,8 @@ function renderAsks(){
       +'<button class="mini-act" onclick="saveAskNote('+id+')">儲存備註</button>'
       +'</div></div>';
   }).join('');
+  Object.keys(askDirty).forEach(k=>{const t=$(k);if(t)t.value=askDirty[k];});
+  const f=focusId&&$(focusId);if(f){f.focus();if(caret&&f.setSelectionRange)f.setSelectionRange(caret[0],caret[1]);}
 }
 function askUpdate(o,okMsg){
   return askPost(Object.assign({op:'update'},o)).then(res=>{
