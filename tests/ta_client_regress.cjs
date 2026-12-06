@@ -2424,8 +2424,15 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const bad2 = [...t2.matchAll(/(?<![\d.,:\-A-Za-z])\d[\d,]*(?:\.\d+)?(?![\d.,:\-]| ?(?:倍|%|根|天|ATR|點|x))/g)].filter((m) => { const v = +m[0].replace(/,/g, ""); return v >= lo && v <= hi && !/^\d[\d,]*\.\d\d$/.test(m[0]); }).map((m) => t2.slice(m.index - 12, m.index + m[0].length + 4));
     assert.ok(t2.includes("劇本") && bad2.length === 0, "＜1000 的價位一律 2 位小數：" + JSON.stringify(bad2.slice(0, 8)));
     // 5. 不走這套的：回測（圖上進出場字、持倉標籤、表）、選擇權、頁首報價、縱軸刻度、刺破點數、損益點數
-    assert.ok(raw.includes('(s === 1 ? "多進 " : "空進 ") + fpx(t.entry)') && raw.includes('t: w + fpx(v), col, nt: "", tip') && raw.includes('{ label: "進場價", num: true, render: (t) => fnum(t.entry)') && raw.includes('fpx(it.p)') && raw.includes("{fnum(lastB && lastB.c)}")
-      && raw.includes('{fnum(p, hi - lo < 50 ? 1 : 0)}') && raw.includes('["刺破", fpx(q.pen) + " 點"'), "回測、選擇權、頁首、刻度、距離照舊");
+    assert.ok(raw.includes('fpx(it.p)') && raw.includes('{fnum(p, hi - lo < 50 ? 1 : 0)}') && raw.includes('["刺破", fpx(q.pen) + " 點"'), "選擇權、刻度、距離照舊");
+    // 5a. 回測價位、頁首報價（12-06 第 12 項）改走這套（舊斷言：圖上「多進 」fpx、持倉標籤 fpx、回測表 fnum、頁首 fnum 照舊——已改）
+    assert.ok(raw.includes('(s === 1 ? "多進 " : "空進 ") + fp(t.entry)') && raw.includes('(stop ? "停損 " : "出 ") + fp(t.exit_px)') && raw.includes('fp(t.entry) + "→" + fp(t.exit_px)') && raw.includes('t: w + fp(v), col, nt: "", tip')
+      && raw.includes("{pxBy(pxRefOf(d))(lastB && lastB.c)}") && raw.includes("{pxBy(pxRefOf(d))(unfB.c)}") && !raw.includes("{fnum(lastB && lastB.c)}") && !raw.includes("fnum(t.entry)") && !raw.includes("fnum(p.entry)"), "圖上進出場字、持倉標籤、頁首報價走全頁價位寫法");
+    { const mkT = (ref, e, st, x, oe, os) => { const tr = [{ no: 1, k: 0, side: 1, entry_i: 0, exit_i: 1, entry_t: "11-01", exit_t: "11-02", entry: e, stop: st, exit_px: x, pct: 0.6, why: "exit", label: "出場線" }];
+        return strip(renderToString(React.createElement(P.Trade, { d: { tf: "D", chart: { bars: [{ t: "a", o: ref, h: ref, l: ref, c: ref }] }, trade: { trades: tr, open: { side: 1, entry_t: "11-03", entry: oe, stop: os }, stats: lib3.statsOf(tr, "s", "e", 100) } } }))); };
+      const h4 = mkT(27119.25, 27627.5, 27400.25, 27800.75, 27500.5, 27300.25), h2 = mkT(150.57, 152.3, 148, 160.5, 151, 147.25);
+      assert.ok(["27,628", "27,400", "27,801 出場線", "27,501", "27,300"].every((x) => h4.includes(x)) && !/27627\.5|27800\.75|27500\.5/.test(h4), "回測表 ≥1000 整數千分位：" + h4.slice(0, 800));
+      assert.ok(["152.30", "148.00", "160.50 出場線", "151.00", "147.25"].every((x) => h2.includes(x)), "回測表 ＜1000 兩位：" + h2.slice(0, 800)); }
     // 5b. 劇本損益點數（12-06 第 11 項）改走全頁價位寫法：現價 ≥1000 整數、其他 2 位；寫出來是 0 不帶正負號（舊：fpx 最多 2 位，27,119 那檔會寫 −312.25 點）
     const pr = (ref, pnl, pct) => JSON.stringify(P.scInfo({ name: "x", dir: 1 }, { kind: "stop", name: "停損", cond: "c", p: 1, pnl, pct }, P.pxBy(ref)).rows.find((x) => x[0] === "損益"));
     assert.strictEqual(pr(27119.25, -312.25, -1.2), JSON.stringify(["損益", "−312 點（−1.2%）"]), "≥1000 整數");

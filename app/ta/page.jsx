@@ -339,7 +339,8 @@ function fullSeries(d) {
 
 // 全頁價位寫法（12-05 B1）：跟〔分析線圖〕〔SMC〕同一套 lib fmtPx（這檔現價 ≥1000 寫整數、其他寫 2 位）＝同一檔同一個價位全頁只有一種寫法。
 //   ref＝現價＝最後一根已收完 K 的收盤（同 an.px、SMC 的現價；跟 fullSeries／anOf 同一個 nf）。只改顯示、不改拿來算的值；
-//   劇本損益點數（12-06）也走這套。不走這套：交易規則回測（圖上進出場字、持倉標籤、浮框、表）、選擇權、頁首報價列、縱軸刻度、距離（刺破、容差、ATR）、量
+//   劇本損益點數、交易規則回測的價位（圖上進出場字、持倉標籤、圖下回測表）、頁首報價列（12-06）也走這套。
+//   不走這套：回測浮框（lib explainEntry／explainExit 的比較式）、選擇權、縱軸刻度、距離（刺破、容差、ATR）、量
 function pxRefOf(d) {
   const cb = g(d, "chart", "bars"), h = d && d.history, cbn = Array.isArray(cb) ? cb.length : 0;
   const c = h && Array.isArray(h.c) && h.c.length >= cbn ? h.c : (cb || []).map((b) => b.c), nf = d && d.bars_completed != null ? Math.min(d.bars_completed, c.length) : c.length;
@@ -990,7 +991,7 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
       onClick: (e) => { e.stopPropagation(); onTip && onTip("entry", op, e, true); }, "aria-hidden": "true" };
     for (const [kind, w, col] of [["open_entry", tag + "單進場 ", TR_ENT], ["open_stop", "停損 ", TR_STOP]]) {
       const v = ly(kind);
-      if (v != null) lab.push({ y: Y(v), t: w + fpx(v), col, nt: "", tip });
+      if (v != null) lab.push({ y: Y(v), t: w + fp(v), col, nt: "", tip });
     }
   }
   // 進出場：每筆一條 2.5px 實線，從進場三角中心連到 ✕ 中心，顏色＝這筆的進場色（多紅、空綠），底下墊深色描邊浮在 K 棒上。
@@ -1029,7 +1030,7 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
       </g>);
       placed.push([x - 7, Math.min(y, y + s * 12), x + 7, Math.max(y, y + s * 12)]);
       const y0 = s === 1 ? y + 26 : y - 16, ym = y + s * 6 + 4;
-      want.push([(s === 1 ? "多進 " : "空進 ") + fpx(t.entry), col, "te", [[x, y0, "middle"], [x + 10, ym, "start"], [x - 10, ym, "end"],
+      want.push([(s === 1 ? "多進 " : "空進 ") + fp(t.entry), col, "te", [[x, y0, "middle"], [x + 10, ym, "start"], [x - 10, ym, "end"],
         [x, y0 + s * 13, "middle"], [x + 10, ym + s * 13, "start"], [x - 10, ym + s * 13, "end"], [x, y0 + s * 26, "middle"], [x, y0 + s * 39, "middle"]], lt, t, x, y + s * 7]);
     } else {
       const col = sideCol(t.side), y = Y(m.px); // ✕ 和字都用這筆的進場色，一眼對回它的多進／空進
@@ -1042,10 +1043,10 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
       placed.push([x - 6, y - 6, x + 6, y + 6]);
       const dy = t.side === 1 ? 13 : -13, yb = y + (t.side === 1 ? 16 : -9), yo = y + (t.side === 1 ? -9 : 16);
       const sd = t.side === 1 ? "多" : "空", stop = m.tone === "stop";
-      want.push([sd + (stop ? "停損 " : "出 ") + fpx(t.exit_px) + " " + fpc(t.pct), col, "tx", [[x + 9, yb, "start"], [x - 9, yb, "end"],
+      want.push([sd + (stop ? "停損 " : "出 ") + fp(t.exit_px) + " " + fpc(t.pct), col, "tx", [[x + 9, yb, "start"], [x - 9, yb, "end"],
         [x + 10, y + 4, "start"], [x - 10, y + 4, "end"], [x + 9, yo, "start"], [x - 9, yo, "end"],
         [x + 9, yb + dy, "start"], [x - 9, yb + dy, "end"], [x + 9, yb + 2 * dy, "start"], [x - 9, yb + 2 * dy, "end"], [x + 9, yb + 3 * dy, "start"]], lt, t, x, y,
-        sd + (stop ? "停損 " : " ") + fpx(t.entry) + "→" + fpx(t.exit_px) + " " + fpc(t.pct)]);   // 跟進場字合併時用
+        sd + (stop ? "停損 " : " ") + fp(t.entry) + "→" + fp(t.exit_px) + " " + fpc(t.pct)]);   // 跟進場字合併時用
     }
   });
   els.push(...entMk);
@@ -2262,15 +2263,16 @@ function Trade({ d }) {
   const lastFinal = [...bars].reverse().find((b) => b.final !== false);
   const close = lastFinal ? lastFinal.c : null;
   const side = (s) => <b className={s === 1 ? "up" : "dn"}>{s === 1 ? "多" : "空"}</b>;
+  const fp = pxBy(pxRefOf(d));   // 回測區塊的價位（12-06 第 12 項）：全頁價位寫法（現價 ≥1000 整數、其他 2 位）
   const recent = [];
   for (let k = tt.length - 1; k >= Math.max(0, tt.length - 10); k--) recent.push({ k, ...tt[k] });
   const cols = [
     { label: "#", num: true, render: (t) => t.no || t.k + 1, sort: (t) => t.k },
     { label: "方向", render: (t) => side(t.side), sort: (t) => t.side },
     { label: "進場", render: (t) => t.entry_t, sort: (t) => t.entry_t },
-    { label: "進場價", num: true, render: (t) => fnum(t.entry), sort: (t) => nz(t.entry) },
-    { label: "停損", num: true, render: (t) => fnum(t.stop), sort: (t) => nz(t.stop) },
-    { label: "出場（價 原因）", cls: "wrap small", render: (t) => fnum(t.exit_px) + " " + (t.label || t.why), sort: (t) => t.why },
+    { label: "進場價", num: true, render: (t) => fp(t.entry), sort: (t) => nz(t.entry) },
+    { label: "停損", num: true, render: (t) => fp(t.stop), sort: (t) => nz(t.stop) },
+    { label: "出場（價 原因）", cls: "wrap small", render: (t) => fp(t.exit_px) + " " + (t.label || t.why), sort: (t) => t.why },
     { label: "出場", render: (t) => t.exit_t, sort: (t) => t.exit_t },
     { label: "損益", num: true, render: (t) => <span className={ud(t.pct)}>{fpct(t.pct)}</span>, sort: (t) => nz(t.pct) },
   ];
@@ -2294,8 +2296,8 @@ function Trade({ d }) {
           <tbody>
             {p ? (
               <tr>
-                <td>{side(p.side)}</td><td>{p.entry_t}</td><td className="r">{fnum(p.entry)}</td>
-                <td className="r">{fnum(p.stop)}</td><td className="r">{close ? fpct((p.stop / close - 1) * 100) : "—"}</td>
+                <td>{side(p.side)}</td><td>{p.entry_t}</td><td className="r">{fp(p.entry)}</td>
+                <td className="r">{fp(p.stop)}</td><td className="r">{close ? fpct((p.stop / close - 1) * 100) : "—"}</td>
               </tr>
             ) : <tr><td colSpan={5} className="mut">目前無持倉</td></tr>}
           </tbody>
@@ -3899,10 +3901,10 @@ export default function TaPage() {
               <div className="ta-one" data-sym={symInfo.yahoo}>
                 <div className="ta-ch">
                   <h2><span className="mono">{symInfo.code || sym}</span>{titleName(symInfo, symInfo.code || sym, zh)}</h2>
-                  <span className="ta-px mono">{fnum(lastB && lastB.c)} <span className={ud(chg)}>{fpct(chg)}</span></span>
+                  <span className="ta-px mono">{pxBy(pxRefOf(d))(lastB && lastB.c)} <span className={ud(chg)}>{fpct(chg)}</span></span>
                   <span className="ta-chip asof">{TF_ZH[d.tf]}・最後定案 {d.asof || "—"}</span>
                   {d.fetched_at > 0 ? <span className="ta-chip" data-k="fetched" title="計算引擎向行情來源抓資料的時間（台灣時間）；盤中最多每 15 分鐘抓一次">{hm(d.fetched_at * 1000)} 抓取</span> : null}
-                  {unfB ? <span className="ta-chip warn" data-unf="">{String(d.unfinished_label || "盤中未定").split("（")[0]} {fnum(unfB.c)}{String(d.unfinished_label || "").includes("（") ? "（" + d.unfinished_label.split("（").slice(1).join("（") : ""}</span> : null}
+                  {unfB ? <span className="ta-chip warn" data-unf="">{String(d.unfinished_label || "盤中未定").split("（")[0]} {pxBy(pxRefOf(d))(unfB.c)}{String(d.unfinished_label || "").includes("（") ? "（" + d.unfinished_label.split("（").slice(1).join("（") : ""}</span> : null}
                   <span className="ta-chip" data-mkt={symInfo.market || ""}>{mktBadge(symInfo)}</span>
                   {symInfo.market === "fut" && typeof symInfo.contract === "string" && symInfo.contract ? <span className="ta-chip" title="連續月目前接的合約">連續月・{symInfo.contract}</span> : null}
                   {typeof symInfo.session === "string" && symInfo.session ? <span className="ta-chip" data-k="session">{symInfo.session}</span> : null}
