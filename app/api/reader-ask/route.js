@@ -51,7 +51,7 @@ function buildMails(d) {
   const label = reportLabel(d.reportId), kind = TYPES[d.type];
   const link = SHELL + '?id=' + encodeURIComponent(d.reportId) + (d.anchor ? '#' + d.anchor : '');
   const bar = '────────────────';
-  const subject = '[讀者發問] ' + label + '｜' + kind;
+  const subject = (d.lang === 'en' ? '[EN] ' : '') + '[讀者發問] ' + label + '｜' + kind;   // 英文介面讀者加 [EN] 方便分（2026-12-06 Yoda 定）
   const body = [
     '類型：' + kind,
     '報告：' + label + '（' + d.reportId + '）',
