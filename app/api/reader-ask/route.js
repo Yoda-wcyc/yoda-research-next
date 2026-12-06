@@ -3,6 +3,7 @@ import { verifyJwt } from '../../../lib/jwt';
 import { memberBySub } from '../../../lib/auth';
 import { sql } from '../../../lib/db';
 import { J, preflight } from '../../../lib/cors';
+import { ensureReaderAsks } from '../../../lib/reader-asks';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -15,7 +16,7 @@ export function OPTIONS() { return preflight(); }
 //       → 轉 GAS readerAsk 寄兩封信（給 Yoda、給會員的「已收到」）→ 寄不出就撤銷名額讓讀者重送。
 // 寄信走 GAS：沿用會員系統既有的 Resend＋Gmail 備援、寄件人與後台收件人設定，Vercel 不必多設任何金鑰。
 // 付費判斷：登入票只發給付費會員，票有效＝付費會員（同 /api/report）。TA 長效票（aud:'ta'）verifyJwt 預設拒收。
-// 只存最少資料：不存原文、不存 email（原文只在 Yoda 與會員的信箱）。
+// 存原文（2026-12-06 Yoda 定：主控台「讀者發問」分頁要看），但不存 email（主控台用 member_id 即時 JOIN members 取）。
 const TYPES = { question: '問問題', format: '格式建議', content: '想看的內容' };
 const MAX_TEXT = 1000;
 const SITE_DAILY_CAP = 200;   // 全站每天上限：票外洩或被灌時，保護 Yoda 的信箱與寄信額度
@@ -83,25 +84,6 @@ function buildMails(d) {
   return { subject, body, ackSubject, ackBody };
 }
 
-// 第一次用到時建表（冪等）。UNIQUE (member_id, taipei_date)＝每人每台北日 1 則，由資料庫原子保證，連按兩次也只收一則。
-// ★日後要放寬每日則數，得先 DROP 這個 unique 約束，改成計數判斷。
-let tableReady = null;
-function ensureTable() {
-  if (!tableReady) {
-    tableReady = sql`CREATE TABLE IF NOT EXISTS reader_asks (
-      id          bigserial   PRIMARY KEY,
-      member_id   text        NOT NULL,
-      report_id   text        NOT NULL,
-      type        text        NOT NULL,
-      text_hash   text        NOT NULL,
-      created_at  timestamptz NOT NULL DEFAULT now(),
-      taipei_date date        NOT NULL,
-      UNIQUE (member_id, taipei_date)
-    )`.catch((e) => { tableReady = null; throw e; });
-  }
-  return tableReady;
-}
-
 async function relayToGas(payload) {
   const gasUrl = (process.env.GAS_URL || '').trim();
   const gasSecret = (process.env.GAS_SHARED_SECRET || '').trim();
@@ -152,12 +134,12 @@ export async function POST(req) {
   const textHash = crypto.createHash('sha256').update(memberId + '|' + text, 'utf8').digest('hex');
   let rowId;
   try {
-    await ensureTable();
+    await ensureReaderAsks();
     // shortcut: 全站上限是先數再寫，同一瞬間湧入可能多收幾則；每人 1 則由 UNIQUE 原子保證，不受影響
     const all = await sql`SELECT count(*)::int AS n FROM reader_asks WHERE taipei_date = ${now.date}::date`;
     if (((all[0] && all[0].n) || 0) >= SITE_DAILY_CAP) return fail('limit', '今天的發問名額已滿，請明天再來。');
-    const ins = await sql`INSERT INTO reader_asks (member_id, report_id, type, text_hash, taipei_date)
-      VALUES (${memberId}, ${reportId}, ${type}, ${textHash}, ${now.date}::date)
+    const ins = await sql`INSERT INTO reader_asks (member_id, report_id, type, text_hash, taipei_date, text, section_label, anchor, lang, ua)
+      VALUES (${memberId}, ${reportId}, ${type}, ${textHash}, ${now.date}::date, ${text}, ${sectionLabel}, ${anchor}, ${lang}, ${shortUA(ua)})
       ON CONFLICT (member_id, taipei_date) DO NOTHING RETURNING id`;
     if (!ins.length) return fail('limit', '每天可以問一次，今天已經送過了，明天再來吧。');
     rowId = ins[0].id;
