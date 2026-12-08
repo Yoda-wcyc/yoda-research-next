@@ -78,7 +78,7 @@
 .ta-pane{flex:1;min-height:0;overflow:auto;padding:14px 20px 18px;overscroll-behavior:contain}
 /* 12-03：K 線永遠在，六顆分頁鈕（指數位階…波段訊號）換的是圖下面板（取代 ①②③）；右欄整欄捲動；iframe 高度由頁面程式跟內容走 */
 .ta-bpane{margin-top:16px;padding-top:14px;border-top:1px solid var(--border)}
-/* 12-03 審查：桌機開面板＝右欄上下兩格，K 線區 62%（圖＋導覽列由程式縮進這格；圖例／註記／支撐壓力在格內捲）、面板＋頁尾 38% 自己捲；K 線一直看得到 */
+/* 12-03 審查：桌機開面板＝右欄上下兩格，K 線區 62%（圖＋導覽列由程式縮進這格；圖例／註記在格內捲）、面板＋頁尾 38% 自己捲；K 線一直看得到 */
 .ta-pane.ta-sp{display:flex;flex-direction:column;overflow:hidden;padding:0}
 .ta-sp>.ta-kreg{flex:0 0 62%;min-height:0;overflow:auto;overscroll-behavior:contain;padding:14px 20px 8px}
 .ta-sp>.ta-bw{flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 20px 18px;border-top:1px solid var(--border)}
@@ -139,7 +139,6 @@
 .ta-block{margin:0 0 20px}
 .ta-empty{padding:10px 12px;color:var(--dim);border:1px dashed var(--border);border-radius:8px;font-size:calc(13.5px*var(--scale))}
 .ta-dt tr.filled td{color:var(--dim)}
-.ta-dt tr.sr-res td,.ta-dt tr.sr-sup td{vertical-align:middle}
 /* 缺口表：十列視窗（表頭黏在視窗頂端） */
 .ta-win10{max-height:calc(11 * (13.5px * 1.65 * var(--scale) + 11px) + 2px);overflow:auto;border-bottom:1px solid var(--border);
   overscroll-behavior:contain}  /* 一列＝字高 13.5×1.65＋上下 padding 10＋格線 1；表頭＋10 列 */
@@ -557,26 +556,17 @@ svg.ta-k .lad-t{font-size:11.5px;font-weight:700;paint-order:stroke;stroke:#0b0f
 /* 強弱名單（12-03）：子分頁〔區間強弱｜趨勢樣板〕跟市場〔台股｜美股〕排同一列 */
 .ta-rstt-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:0 0 10px}
 .ta-rstt-bar .ta-rs-mkt{margin-bottom:0}
-/* 〔分析線圖〕面板＋〔支撐壓力〕圖層（12-04）：固定桌機版，兩欄（左：力道／受阻／位階／偏空偏多；右：關鍵價位／接下來看） */
-.ta-mnp label.ta-mnsub{padding-left:30px;font-size:calc(12.5px*var(--scale))}
-.ta-tipbox.sr{border-left-color:#ffffff}
-svg.ta-k .srl.sr-t{font-size:11px}
-html[data-theme="light"] .ta-tipbox.sr{border-left-color:#4b5563}
+/* 面板共用排版（12-04 起；12-08 〔分析線圖〕永久刪後只剩〔SMC〕用） */
 .ta-an{font-size:calc(13.5px*var(--scale));line-height:1.6}
 .ta-an .an-concl{margin:0 0 10px;padding:8px 12px;border-radius:8px;background:var(--surface2);border:1px solid var(--border);font-size:calc(14.5px*var(--scale))}
 .ta-an .an-concl b{margin-right:8px}
-.ta-an .an-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 22px}
 .ta-an .an-sec{margin:0 0 10px}
 .ta-an h3{margin:0 0 4px;font-size:calc(13.5px*var(--scale));color:var(--dim);font-weight:700}
 .ta-an ul{margin:0;padding-left:1.2em} .ta-an li{margin:2px 0} .ta-an p{margin:4px 0}
-.ta-an .nw{white-space:nowrap}
 .ta-an table{border-collapse:collapse;width:100%;font-size:calc(13px*var(--scale))}
 .ta-an td,.ta-an th{padding:3px 6px;border-bottom:1px solid var(--border);vertical-align:top;text-align:left}
 .ta-an th{color:var(--dim);font-weight:600}
 .ta-an .an-lv td:nth-child(2){white-space:nowrap}
-.ta-an .an-lv tr.now td{text-align:center;color:var(--text);font-weight:700;background:var(--surface2)}
-.ta-an .an-star{color:#e0a800;margin-left:4px}
-.ta-an .an-c1,.ta-an .an-tw{white-space:nowrap} .ta-an .an-tw{display:inline-block;margin-left:4px}   /* 1280 寬類別欄窄：【多次測試區＋互換】只在＋前面折行，不把「互換】」「正在測」拆開 */
 .ta-an .an-foot{margin:6px 0 0;font-size:calc(12px*var(--scale))}
 /* 市場結構（SMC，12-04）：圖上字、浮框左邊色條、〔SMC〕面板（子項勾選列、固定說明、劇本兩個方向） */
 svg.ta-k .smc-t{font-size:11px;font-weight:700;paint-order:stroke;stroke:#0b0f15;stroke-width:3px;cursor:pointer}
