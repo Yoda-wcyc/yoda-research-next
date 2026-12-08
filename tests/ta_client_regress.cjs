@@ -1277,7 +1277,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const up = ca("up", sma), dn = ca("dn", sma);
     assert.deepStrictEqual(dots(up), want, "空轉多：三條 SMA 各一點，在抵扣 K 收盤");
     assert.deepStrictEqual(dots(dn), want, "多轉空：同一組");
-    assert.ok(/<circle class="dd-c"[^>]*fill="#ffd21f" stroke="#0b0f15"/.test(up) && /<text class="dd-t"[^>]*>34<\/text>/.test(up), "黃點＋深色描邊＋週期小字");
+    assert.ok(/<circle class="dd-c"[^>]*fill="#ffd21f" stroke="#0b0f15"/.test(up) && !up.includes('class="dd-t"'), "黃點＋深色描邊、旁邊不寫字（12-08）");
     assert.ok(!up.includes("EMA 沒有抵扣價"), "SMA 不寫 EMA 那行");
     const he = ca("up", ema);
     assert.deepStrictEqual(dots(he), [], "EMA：不畫");
@@ -1287,13 +1287,13 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const full = P.fullSeries(d), dd = scLib.exports.deductionPoints(full.bars, [8, 13, 34], "sma");
     const kc = renderToString(React.createElement(P.KChart, { d, full, smas: [], yr: null, a: n - 20, b: n, srOn: false, dd })).replace(/<!-- -->/g, "");
     assert.deepStrictEqual(dots(kc).map((x) => x[1]), ["13", "8"], "34 那根在可見範圍外");
-    // 合併：同一根 → 一個點、小字「13／34」；滑過說明每條一行
+    // 合併：同一根 → 一個點、不寫字（12-08）；滑過說明每條一行
     let tip = null;
     const mg = [{ i: n - 13, c: B[n - 13][4], ns: [13, 34] }];
     const el = P.KChart({ d, full, smas: [], yr: null, a: n - 60, b: n, srOn: false, dd: mg, onTip: (k, t) => { tip = [k, t]; } });
     const find = (x) => (!x || typeof x !== "object" ? null : x.props && x.props.className === "dd-dot mk-hit" ? x : [].concat(x.props ? x.props.children : x).reduce((r, c) => r || find(c), null));
     const g = find(el);
-    assert.ok(g && renderToString(g).includes(">13／34</text>"), "合併小字");
+    assert.ok(g && !renderToString(g).includes("<text"), "合併：只有點、不寫字");
     g.props.onMouseEnter({ clientX: 1, clientY: 1 });
     assert.strictEqual(tip[0], "dd"); assert.strictEqual(tip[1].rows.length, 2);
     const px = P.pxBy(P.pxRefOf(d))(B[n - 13][4]);   // 12-05 B1：全頁價位寫法（現價 ≥1000 寫整數）
@@ -1691,7 +1691,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.strictEqual((s10.match(/class="cr-hit"/g) || []).length, 10, "走過的 10 根各一塊感應區");
     assert.deepStrictEqual([...s10.matchAll(/data-tip="dd" data-i="(\d+)"/g)].map((x) => +x[1]).sort((u, v) => u - v), [5, 10, 20].map((N) => r.t + 11 - N).sort((u, v) => u - v), "黃點＝第 10 根之後下一根要扣掉的那根");
     assert.ok(s10.includes('data-p="' + r.close + '"'), "扣到推演出來的 K：黃點落在現價");
-    assert.deepStrictEqual([...s10.matchAll(/<text class="dd-t"[^>]*>([^<]+)<\/text>/g)].map((x) => x[1]).sort(), ["中", "短", "長"], "黃點旁寫短／中／長，不寫週期數字（會被看成第幾天）");
+    assert.ok(!s10.includes('class="dd-t"') && !raw.includes("x.fillText(lab"), "黃點旁不寫字（12-08 Yoda「抵扣價不用標示文字」）：SVG 與 canvas 都只有點");
     assert.ok(raw.includes("for (const u of g.xs) x.strokeRect(u - g.hw, g.ya - 3, 2 * g.hw, 6);") && s10.includes('class="cr-va"') && (s10.match(/class="cr-band"/g) || []).length >= 1, "推演 K 空心（canvas strokeRect）、未來區 a 線淡點線、b／c 底帶");
     // 黃點逐根座標：第 k 根＝下一根要扣掉的那根（t+k+1−N）；跟 SVG 底圖（停下來時）同一個位置
     const pos = (h) => Object.fromEntries([...h.matchAll(/data-ns="(\d+)"[^>]*>(?:<circle[^>]*>(?:<\/circle>)?)<circle class="dd-c" cx="([-\d.]+)" cy="([-\d.]+)"/g)].map((x) => [x[1], [+x[2], +x[3]]]));

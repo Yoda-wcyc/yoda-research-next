@@ -55,12 +55,12 @@ import { smcScenarios, WIN as SMC_WIN } from "../../lib/ta-smc-scen";
 //   反彈五階段／修正五階段（11-24）＋反彈五階段共振閃爍：12-03 Yoda 永久刪（不准重建；舊 localStorage yoda_ta_b5／yoda_ta_c5／yoda_ta_b5co_gone 載入時刪；守門見 tests/ta_client_regress.cjs）
 //   劇本（11-24）：工具列「空轉多劇本」「多轉空劇本」一次只開一顆、再按收起（不記 localStorage）；週K 停用。按下才算（lib/ta-scenario.js，結果 memo），
 //           圖右邊接半透明示意 K＋「今天」線＋四個子分頁（可能性高→低）＋圖下點位表與價位由來；示意 K 只上圖，不進回測、訊號、共振
-//   抵扣價（11-30 Yoda）：劇本（任一顆）開著才畫；交易的三條 SMA 各在「下一根要扣掉的那根」實際 K 收盤畫黃色圓點＋週期（同一根合併「13／34」），
-//           滑過看白話說明；算法 lib/ta-scenario.js deductionPoints；可見區間外不畫；EMA 沒有抵扣價 → 圖下一行小字
+//   抵扣價（11-30 Yoda）：劇本（任一顆）開著才畫；交易的三條 SMA 各在「下一根要扣掉的那根」實際 K 收盤畫黃色圓點（12-08 Yoda：旁邊不寫字），
+//           滑過看週期與白話說明；算法 lib/ta-scenario.js deductionPoints；可見區間外不畫；EMA 沒有抵扣價 → 圖下一行小字
 //   抵扣價推演（12-02 Yoda「我看不懂你在畫什麼」，demo ta_抵扣價推演_demo.html 移植；取代 12-01 均線臨界點的三層線）：工具列獨立開關〔抵扣價推演〕
 //           （記 localStorage yoda_ta_cr，預設關；不綁劇本）。交易的三條 SMA、只用已收完的 K（lib/ta-critical.js）：圖上 a 現價（白）／b（紅，之後每根都收在高於 b → 第 k 根變多頭排列）／
 //           c（綠，收在低於 c → 第 k 根變空頭排列）三條水平線＋右軸大標籤（畫面外改虛框加 ↑↓）＋圖上方三列摘要；〔開始模擬〕：拉近、右邊接未來 20 根，每 0.45 秒走一根
-//           （小空心 K＝收在現價的推演 K、三條均線虛線往右延伸、黃色抵扣點移到下一根要扣掉的那根、旁邊寫短／中／長），〔暫停〕〔繼續〕〔再播一次〕〔重來〕；減少動態＝一次畫完；
+//           （小空心 K＝收在現價的推演 K、三條均線虛線往右延伸、黃色抵扣點移到下一根要扣掉的那根、不寫字），〔暫停〕〔繼續〕〔再播一次〕〔重來〕；減少動態＝一次畫完；
 //           換商品／週期（ChartArea 重掛）、換均線、多收完一根 K、關開關（再打開也從頭）都回到未模擬；切到其他分頁先停；模擬中先收起劇本的示意 K；
 //           開推演時關鍵K 的名次字調淡（不跟黃色抵扣點搶）。圖下可收合回看統計（預設 N 根內不重複計）；EMA → 圖下一行小字、不硬算
 //           12-02 審查：白話一律「高於／低於」（判法嚴格大於／小於）、b 進位 c 捨去到 2 位、現在已是排列寫「仍是／維持到」（lib/ta-critical crText）
@@ -803,25 +803,21 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
   smas.forEach(([m, arr], k) => poly(arr, m.toLowerCase(), MA_COL[k], 1.6, true));
   if (yrOn) poly(yr, yrW ? "sma52" : "sma240", YR_COL, 1.2, true, "yr");
   poly(sc && ch.exit_line ? ch.exit_line.slice(0, sc.at) : ch.exit_line, "exit_ma", EMA_COL, 1, false);   // 出場線是引擎算的（實際 K），不畫進示意段
-  // 抵扣價（11-30）：dd＝ChartArea 算好的 deductionPoints（只有劇本開著才給）；黃點畫在那根實際 K 的收盤、壓在 K 棒與均線上面，旁邊寫週期；
+  // 抵扣價（11-30）：dd＝ChartArea 算好的 deductionPoints（只有劇本開著才給）；黃點畫在那根實際 K 的收盤、壓在 K 棒與均線上面（不寫字）；
   // 佔位先記進 placed（後面進出場等記號的字避開它）；點本身最後才畫（跟 ✕ 同價也看得到），感應區只比點大一點，旁邊記號照樣滑得到；可見區間外不畫
   const ddEls = [];
   for (const q of dd || []) {
     if (q.i < a || q.i >= bE) continue;   // 抵扣價推演模擬時黃點會走進未來區（推演出來、收在現價的那根）
-    const x = X(q.i - a), y = Y(q.c), s = q.lab || q.ns.join("／"), w = tw(s) * 0.88, px = q.sim ? crFp(crS || cr.r, fp)(q.c) : fp(q.c);   // 推演 K 收在情境價：跟 crWho 同一個寫法   // 推演時寫短／中／長（週期數字會被看成第幾天）
+    const x = X(q.i - a), y = Y(q.c), px = q.sim ? crFp(crS || cr.r, fp)(q.c) : fp(q.c);   // 推演 K 收在情境價：跟 crWho 同一個寫法；黃點旁不寫字（12-08 Yoda「抵扣價不用標示文字」），週期看 tooltip
     const info = { title: "均線抵扣價 " + px, sub: q.sim ? "推演出來的 K（假設" + crWho(crS || cr.r, cr.u, fp) + "）" : String(full.bars[q.i].t) + " 這根的收盤", cls: "dd",
       rows: q.ns.map((n) => [n + " 均線", "抵扣價 " + px + "（下一根扣掉這根；下一根收盤高於 " + px + "，均線上彎）"]) };
     const show = (pin) => (e) => { if (pin) e.stopPropagation(); onTip && onTip("dd", info, e, pin); };
-    const bx = ([lx, ly, an]) => { const x0 = an === "start" ? lx : an === "end" ? lx - w : lx - w / 2; return [x0, ly - 10, x0 + w, ly + 2]; };
-    const cands = [[x + 7, y + 4, "start"], [x - 7, y + 4, "end"], [x, y - 8, "middle"], [x, y + 15, "middle"]];
-    const [lx, ly, an] = cands.find((c) => !busyAt(bx(c))) || cands[0];
-    placed.push([x - 5, y - 5, x + 5, y + 5], bx([lx, ly, an]));
+    placed.push([x - 5, y - 5, x + 5, y + 5]);
     if (cr && cr.mv && q.lab) continue;   // 播放中／停在兩根之間：推演黃點畫在 canvas（佔位照記，別的字不因開始播放而換位置）
     ddEls.push(<g key={"dd" + q.i} className="dd-dot mk-hit" data-tip="dd" data-i={q.i} data-ns={q.ns.join()} data-p={q.c} onMouseEnter={show(false)} onMouseLeave={() => onTip && onTip(null)}
       onClick={show(true)} onFocus={show(false)} onBlur={() => onTip && onTip(null)} tabIndex={0} role="button" aria-label={q.ns.join("／") + " 均線抵扣價 " + px}>
       <circle cx={x} cy={y} r="6" fill="transparent" />
       <circle className="dd-c" cx={x} cy={y} r="4.2" fill="#ffd21f" stroke="#0b0f15" strokeWidth="1.4" />
-      <text className="dd-t" x={lx} y={ly} textAnchor={an}>{s}</text>
     </g>);
   }
   // 支撐（白實線）／壓力（白虛線）；區間畫淡色帶、線在靠現價那一緣；標籤＝撐／壓＋價位＋類別短名（◆量價確認、★最關鍵），滑過看類別全名、出處、測過幾次、量價確認那根
@@ -1767,11 +1763,9 @@ function ChartArea({ d, p = DEF_P, mkOn = true, sr = null, ksOn = false, kkOn = 
     if (xp >= g.L && xp <= g.xr) { x.globalAlpha = 0.5; x.strokeStyle = CR_A; x.lineWidth = 1; x.beginPath(); x.moveTo(xp, g.T); x.lineTo(xp, g.T + g.PH); x.stroke(); x.globalAlpha = 1; }
     if (mv) {
       x.save(); plot(g.xr);
-      x.font = "700 10.5px " + (cv.dataset.ff || "sans-serif"); x.lineJoin = "round";
-      for (const [lab, P] of g.dots) {
+      for (const [, P] of g.dots) {   // 只畫黃點、不寫字（12-08）
         const [u, v] = lerpPts(P, p);
         x.beginPath(); x.arc(u, v, 4.2, 0, 2 * Math.PI); x.fillStyle = "#ffd21f"; x.fill(); x.lineWidth = 1.4; x.strokeStyle = "#0b0f15"; x.stroke();
-        x.lineWidth = 3; x.strokeText(lab, u + 7, v + 4); x.fillText(lab, u + 7, v + 4);   // 字固定在點的右邊，跟著點走
       }
       x.restore();
     }
@@ -1785,7 +1779,6 @@ function ChartArea({ d, p = DEF_P, mkOn = true, sr = null, ksOn = false, kkOn = 
   };
   useLayoutEffect(() => {   // 任何 render（縮放、拖曳、浮框、視窗寬度）之後都照目前播放位置重畫一次
     const cv = kref.current && kref.current.querySelector("canvas[data-crcv]");
-    if (cv && cv !== cvR.current) try { cv.dataset.ff = getComputedStyle(cv).fontFamily; } catch (er) {}
     cvR.current = cv;
     if (scn) paintR.current(pR.current, crMv);
   });
