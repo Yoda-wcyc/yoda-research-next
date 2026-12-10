@@ -127,6 +127,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     .replace('"../../lib/ta-kstop"', JSON.stringify(path.join(ROOT, "lib", "ta-kstop.js").replace(/\\/g, "/")))
     .replace('"../../lib/ta-overlay"', JSON.stringify(path.join(ROOT, "lib", "ta-overlay.js").replace(/\\/g, "/")))
     .replace('"../../lib/ta-fmt"', JSON.stringify(path.join(ROOT, "lib", "ta-fmt.js").replace(/\\/g, "/")))
+    .replace('"../../lib/ta-force"', JSON.stringify(path.join(ROOT, "lib", "ta-force.js").replace(/\\/g, "/")))
     .replace('"../../lib/ta-smc"', JSON.stringify(path.join(ROOT, "lib", "ta-smc.js").replace(/\\/g, "/")))
     .replace('"../../lib/ta-smc-scen"', JSON.stringify(path.join(ROOT, "lib", "ta-smc-scen.js").replace(/\\/g, "/")))
     .replace('"./WaveView"', JSON.stringify(path.join(ROOT, "app", "ta", "WaveView.jsx").replace(/\\/g, "/")))
@@ -150,6 +151,8 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
   require.cache[ovLib.id] = ovLib; ovLib.loaded = true;
   const fmLib = new Mod(path.join(ROOT, "lib", "ta-fmt.js")); fmLib._compile(transformSync(fs.readFileSync(fmLib.id, "utf8"), opts).code, fmLib.id);   // 全頁價位寫法 fmtPx（12-08 從 lib/ta-analyze.js 搬出來）
   require.cache[fmLib.id] = fmLib; fmLib.loaded = true;
+  const fcLib = new Mod(path.join(ROOT, "lib", "ta-force.js")); fcLib._compile(transformSync(fs.readFileSync(fcLib.id, "utf8"), opts).code, fcLib.id);   // 多空力道（12-10；算法測試在 tests/ta_force.cjs）
+  require.cache[fcLib.id] = fcLib; fcLib.loaded = true;
   for (const f of ["ta-smc.js", "ta-smc-scen.js"]) {   // 市場結構（SMC，12-04；算法測試在 tests/ta_smc.cjs）；ta-smc-scen 會 require ./ta-smc、./ta-scenario（上面已放進 cache）
     const sm = new Mod(path.join(ROOT, "lib", f)); sm.filename = sm.id; sm.paths = Mod._nodeModulePaths(ROOT);
     sm._compile(transformSync(fs.readFileSync(sm.id, "utf8"), opts).code, sm.id); require.cache[sm.id] = sm; sm.loaded = true;
@@ -1458,6 +1461,22 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(raw.indexOf('<div className="ta-bw">') < raw.indexOf('<div className="ta-bpane"') && raw.indexOf('<div className="ta-bw">') > raw.indexOf('<div className="ta-kreg" ref={kregRef}>'), "面板＋頁尾包一層、在 K 線區後面");
   });
 
+  await t("多空力道（12-10）：量下方同一條 X 軸、0 軸置中整數刻度、0 以上紅 0 以下綠（過 0 切段）、滑過看那根成立的條件；撐壓用引擎 sr_levels；換商品／週期重掛重算", async () => {
+    const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
+    const d = mkD({ n: 60 }); d.signals = { sr_levels: { support: [{ price: 95 }], resistance: [{ price: 108 }] } };
+    const h = renderToString(React.createElement(P.ChartArea, { d, p: lib3.normParams({}).p, kkOn: false })).replace(/<!-- -->/g, "");
+    assert.ok(h.includes(">多空力道（七條件：多方成立幾條 − 空方成立幾條）<") && h.includes('class="fc-hit" data-tip="fc"'), "標題＋滑過感應區");
+    const ys = [...h.matchAll(/class="ax fc-y"[^>]*>([^<]+)</g)].map((m) => m[1]);
+    assert.ok(ys.includes("0") && ys.length >= 3 && ys.every((x) => /^([+−][1-9]\d*|0)$/.test(x)), "整數刻度、0 在中間：" + ys);
+    const runs = [...h.matchAll(/class="fca" points="([^"]+)"[^>]*>(?:<\/polygon>)?<polyline class="fcl" data-sg="(-?\d)" points="([^"]+)"[^>]*stroke="([^"]+)"/g)].map((m) => ({ fz: +m[1].split(" ")[0].split(",")[1], sg: +m[2], ys: m[3].split(" ").map((q) => +q.split(",")[1]), col: m[4] }));
+    assert.ok(runs.some((r) => r.sg === 1) && runs.some((r) => r.sg === -1), "紅綠兩種段都有：" + runs.map((r) => r.sg));
+    for (const r of runs) {
+      assert.strictEqual(r.col, r.sg > 0 ? "#e0525e" : r.sg < 0 ? "#3fae7a" : "#9aa4b2", "0 以上紅（K_UP）、以下綠（K_DN）");
+      assert.ok(r.ys.every((y) => (r.sg > 0 ? y <= r.fz + 0.05 : r.sg < 0 ? y >= r.fz - 0.05 : true)), "同一段不跨 0 軸（過 0 內插切開）");
+    }
+    assert.ok(h.includes('data-fcnote="">多次測試、支撐壓力互換兩條用的是這個週期現在的撐壓'), "圖下一行講撐壓是現在的價位回頭對照");
+    assert.ok(raw.includes('<ChartArea key={(symInfo.yahoo || sym) + "|" + d.tf}') && raw.includes("const fcD = useMemo(") && raw.includes("fc={fcD}"), "換商品／週期 ChartArea 重掛 → 力道重算");
+  });
   await t("同一張 K 線第二期（12-03）：副圖在量下方同一條 X 軸（圖變高 SUB_H）、梯子每段第一天紅字、選擇權價位線＋右軸標籤；週K／1H 不畫副圖與梯子；不適用的代號寫原因", async () => {
     const raw = fs.readFileSync(path.join(ROOT, "app", "ta", "page.jsx"), "utf8");
     const d = mkD({ n: 60 }), full = P.fullSeries(d), N = full.bars.length, ds = full.bars.map((x) => x.t);
@@ -1477,7 +1496,7 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const w = ca({ ...d, tf: "W" }, { sub: { kind: "sw", mk: "NQ", data: sw }, lad: sw });
     assert.ok(w.includes('data-sub="top"') && !w.includes("lad-t"), "週K：副圖照畫（取該週最後一天）、梯子不畫");
     const i1 = ca({ ...d, tf: "1H" }, { sub: { kind: "sw", mk: "NQ", data: sw }, lad: sw });
-    assert.ok(!i1.includes("sub-l") && !i1.includes("lad-t") && /viewBox="0 0 1000 526"/.test(i1), "1H：沒有副圖、沒有梯子");
+    assert.ok(!i1.includes("sub-l") && !i1.includes("lad-t") && +/viewBox="0 0 1000 (\d+)"/.exec(i1)[1] === +H0, "1H：沒有副圖、沒有梯子（圖高＝沒開副圖；12-10 起含多空力道）");
     const f = ca(d, { ovFoot: ["副圖・波段訊號分數：讀取中…"] });
     assert.ok(f.includes('data-ovnote="">副圖・波段訊號分數：讀取中…<'), "讀取中／錯誤寫在圖下小字");
     assert.ok(raw.includes('[["off", "不開", ""], ["sw", "波段分數", usMk ? "" : "只美股指數"], ["tt", "樣板占比", ttMk ? "" : "這檔沒有"]]') && raw.includes('role="radiogroup" dis={!subEff}') && raw.includes('["lad", "波段梯子", ladOn, pickLad, ladCan ? ""'), "工具列：〔副圖▾〕單選（這檔／這個週期用不了就灰掉）、〔圖層▾〕波段梯子只日K＋美股指數（審查 12-03 改名，跟面板「波段訊號」分開）");
@@ -1649,7 +1668,9 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.ok(on.includes(tx.b) && on.includes(tx.a) && on.includes(tx.c), "摘要三列＝crText");
     assert.ok(!/以上|以下|負價/.test(on.slice(on.indexOf("data-crsum"), on.indexOf('<svg class="ta-k"'))) && /收在(高於|低於|比現價)/.test(tx.b + tx.c), "白話一律高於／低於（12-02 審查）");
     assert.ok(/<line class="cr-v" data-cr="a"/.test(on) || on.includes('class="cr-box"'), "a 水平線");
-    assert.deepStrictEqual([...on.matchAll(/data-crgo="(\w)"[^>]*>([^<]+)<\/button>/g)].map((x) => x[1] + x[2]), ["a▶ a 現價不變", "b▶ b 收在 b", "c▶ c 收在 c"], "三顆情境鈕");
+    assert.deepStrictEqual([...on.matchAll(/data-crgo="(\w)"[^>]*>([^<]+)<\/button>/g)].map((x) => x[1] + x[2]), ["b▶ b", "a▶ a", "c▶ c"], "三顆情境鈕");
+    assert.ok(["b", "a", "c"].every((k) => new RegExp('<tr data-abc="' + k + '"><td><button type="button" class="ta-crtg ta-crgo ' + k + '"[^>]*data-crgo="' + k + '"').test(on)) && !/<div class="ta-crsim">[^]*?data-crgo/.test(on.split("</table>").slice(-1)[0] || "")
+      && on.includes('<p class="ta-crcap" data-crwig="">白色虛線＝照這個情境畫的模擬價，上下起伏只是示意，均線照情境價計算</p>'), "12-10：▶ 就在 b／a／c 各列第一格、不另放一排；模擬價圖說");
     assert.strictEqual(/disabled="" data-crgo="b"/.test(on), tx.bv == null, "b 算不出 → b 鈕停用");
     assert.ok(!on.includes("data-crre") && !on.includes("data-crpause") && !on.includes('class="cr-zone"') && !on.includes('class="cr-ma"'), "未播放：只有三顆情境鈕、沒有未來區與推演線");
     assert.ok(!/[①②③]/.test(on.slice(on.indexOf("data-crsum") - 40, on.indexOf('<svg class="ta-k"'))) && !/[①②③]/.test(on.slice(on.indexOf("data-crpanel") - 40).split("</details>")[0]) && !/臨界/.test(on), "推演的字沒有 ①②③、沒有「臨界」");
@@ -1685,7 +1706,14 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     assert.deepStrictEqual([...s10.matchAll(/data-tip="dd" data-i="(\d+)"/g)].map((x) => +x[1]).sort((u, v) => u - v), [5, 10, 20].map((N) => r.t + 11 - N).sort((u, v) => u - v), "黃點＝第 10 根之後下一根要扣掉的那根");
     assert.ok(s10.includes('data-p="' + r.close + '"'), "扣到推演出來的 K：黃點落在現價");
     assert.ok(!s10.includes('class="dd-t"') && !raw.includes("x.fillText(lab"), "黃點旁不寫字（12-08 Yoda「抵扣價不用標示文字」）：SVG 與 canvas 都只有點");
-    assert.ok(raw.includes("for (const u of g.xs) x.strokeRect(u - g.hw, g.ya - 3, 2 * g.hw, 6);") && s10.includes('class="cr-va"') && (s10.match(/class="cr-band"/g) || []).length >= 1, "推演 K 空心（canvas strokeRect）、未來區 a 線淡點線、b／c 底帶");
+    assert.ok(raw.includes("for (const u of g.xs) x.strokeRect(u - g.hw, g.ya - 3, 2 * g.hw, 6);") && !s10.includes('class="cr-va"') && !s10.includes('class="cr-sep"') && (s10.match(/class="cr-band"/g) || []).length >= 1, "推演 K 空心（canvas strokeRect）、b／c 底帶；12-10 拿掉十字虛線（分隔直虛線＋未來區 a 淡點線）");
+    { // 12-10 模擬價白色虛線：canvas 座標 wg＝今天＋20 根，第 0 根今天收盤、第 20 根情境價，中間有起伏；同一筆再畫一次一模一樣；跟推演線同一個剪裁區塊
+      const W0 = G.wg;
+      assert.ok(W0 && W0.length === 21 && Math.abs(W0[0][0] - G.x0) < 1e-6 && W0.slice(1).every(([u], k) => Math.abs(u - G.xs[k]) < 1e-6), "模擬價逐根 x＝今天＋k 格");
+      assert.ok(Math.abs(W0[0][1] - G.ya) < 1e-6 && Math.abs(W0[20][1] - G.ya) < 1e-6 && W0.slice(1, 20).some(([, v]) => Math.abs(v - G.ya) > 0.5), "a 情境：起點＝終點＝現價、中間有起伏");
+      kc(10); assert.deepStrictEqual(G.wg, W0, "決定性：同商品／週期／情境同一條");
+      assert.ok(/x\.save\(\); plot\(Math\.min\(g\.xr, xp\)\);[^]*?g\.wg\.forEach[^]*?x\.restore\(\);/.test(raw), "模擬價跟推演線一起剪到播放位置（逐根長出來）");
+    }
     // 黃點逐根座標：第 k 根＝下一根要扣掉的那根（t+k+1−N）；跟 SVG 底圖（停下來時）同一個位置
     const pos = (h) => Object.fromEntries([...h.matchAll(/data-ns="(\d+)"[^>]*>(?:<circle[^>]*>(?:<\/circle>)?)<circle class="dd-c" cx="([-\d.]+)" cy="([-\d.]+)"/g)].map((x) => [x[1], [+x[2], +x[3]]]));
     const p10 = pos(s10);
@@ -1699,9 +1727,10 @@ const OLD = { body: "OLD cached /ta (page-eed625…js)" };
     const sbh = kc(5, sb);
     assert.strictEqual((sbh.match(/class="cr-hit"/g) || []).length, 5, "b／c 情境：感應區照走過的根數");
     assert.ok(sbh.includes('data-p="' + sb.close + '"') && Math.abs(G.ya - G.dots[0][1][20][1]) < 1e-6, "b／c 情境：扣到推演 K 的黃點落在情境價（SVG 與 canvas）");
+    assert.ok(Math.abs(G.wg[20][1] - G.ya) < 1e-6 && crLib.exports.wigPath(C, r.t, "NQ=F|4H|" + sb.sc, sb.close, 20, String(B[r.t][0]))[0] === r.close, "b／c 情境：模擬價第 0 根＝今天收盤、第 20 根＝情境價");
     assert.ok(sbh.includes("推演出來的 K（假設每根都收在 " + sb.sc + " " + CF(sb.close) + "）") || !sbh.includes("推演出來的 K"), "b／c 情境：推演黃點浮框寫收在 b／c 價（12-02 審查）");
     const cs = fs.readFileSync(path.join(ROOT, "app", "ta", "ta.css"), "utf8");
-    assert.ok(cs.includes(".ta-crst{flex-basis:100%;min-height:2.9em}") && raw.includes('disabled={end} data-crpause=""'), "狀態字獨佔一列、暫停鈕播完只停用：播放中圖不上下跳（12-02 審查）");
+    assert.ok(cs.includes(".ta-crst{flex:1 1 260px;min-height:2.9em}") && raw.includes('disabled={end} data-crpause=""'), "狀態字在暫停／重播右邊、預留兩行，暫停鈕播完只停用：播放中圖不上下跳（12-02 審查；12-10 改並排）");
     assert.strictEqual(P.crInfo(sb, 5, "根", FP).title, "第 5 根（假設每根都收在 " + sb.sc + " " + CF(sb.close) + "）", "b／c 浮框寫收在 b／c 價");
     const st = P.crStat(sb, 5, "根", FP);
     assert.ok(st[0] === "第 5 根／20" && st[1].startsWith(sb.sc + " 每根都收在 " + sb.sc + " " + CF(sb.close) + "：") && st[1].includes("｜短 " + FP(sb.path[4].ma[0])), "播放狀態字：第幾根＋三條均線值");

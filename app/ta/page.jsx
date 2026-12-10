@@ -7,10 +7,11 @@ import WaveView from "./WaveView";
 import ShortView, { shortFromChart } from "./ShortView";
 import SwingView from "./SwingView";
 import { scenarios, deductionPoints } from "../../lib/ta-scenario";
-import { crit, dedAt, lookback, stateTxt, pathTxt, crText, crScen, crShow, lerpPts, crStart } from "../../lib/ta-critical";
+import { crit, dedAt, lookback, stateTxt, pathTxt, crText, crScen, crShow, lerpPts, crStart, wigPath } from "../../lib/ta-critical";
 import { kstopSignals, kfallSignals, ksGroup } from "../../lib/ta-kstop";
 import { US_IDX, ttMkOf, isoDay, align, runStarts, barAt } from "../../lib/ta-overlay";
 import { fmtPx } from "../../lib/ta-fmt";
+import { forceScore, forceLevels, forceTip, FORCE_TITLE, FORCE_NOTE } from "../../lib/ta-force";
 import { smc as smcDetect, SMC_EXT, atr14 } from "../../lib/ta-smc";
 import { smcScenarios, WIN as SMC_WIN } from "../../lib/ta-smc-scen";
 
@@ -377,6 +378,8 @@ function keyKAll(full, nf) {
 // KH＝KChart 的 T+PH+GP+VH+B（全螢幕時用它和容器寬高反推 viewBox 寬）；開副圖再加 SUB_H（間隔 14＋副圖 SUB_PH）
 const KW = 1000, KH = 526, KL = 62, KR = 178, ZOOM_MIN = 10;
 const SUB_PH = 92, SUB_H = 14 + SUB_PH;
+// 多空力道（12-10）：量下方、副圖上方，同一條 X 軸；間隔 14＋標題列 14＋折線區 FC_PH（lib/ta-force）
+const FC_PH = 80, FC_H = 28 + FC_PH;
 // 同一張 K 線第二期（12-03）：副圖線色（K 線圖底色固定深色，同波段訊號頁深色版）、梯子標記紅（亮＝紅）、選擇權價位線
 const SW_COL = { top: "#d58cff", bot: "#3fd0c0", temp: "#6fa8e6" }, LAD_COL = "#ff5f6b", OL_COL = { k: "#7fd1ff", be: "#ffb347" };
 // 梯子各階：[帳本條件代碼, 圖上字, 頂部(標 K 上方), 梯子說明]
@@ -478,7 +481,7 @@ function ksNear(list, px, py) {
   return best;
 }
 
-function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, mkOn = true, kk = null, sc = null, dd = null, cr = null, ks = null, ext = 0, w = KW, sub = null, lad = null, ol = null, smc = null }) {
+function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, mkOn = true, kk = null, sc = null, dd = null, cr = null, ks = null, ext = 0, w = KW, sub = null, lad = null, ol = null, smc = null, fc = null }) {
   const ch = d.chart || {};
   const bars = full.bars.slice(a, b), n = bars.length;
   if (n < 2) return <div className="ta-nochart">沒有 K 線資料</div>;
@@ -490,7 +493,7 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
   const tlines = (trd.lines || []).filter((ln) => (ln.i1 == null || ln.i1 >= a) && (ln.i0 == null || ln.i0 < b));
   const marks = (trd.markers || []).filter((m) => m.i != null && m.i >= a && m.i < b);
   const W = w, L = KL, R = KR, T = 16, PH = 400, GP = 14, VH = 72, B = 24, SH = SUB_PH;
-  const H = T + PH + GP + VH + (sub ? SUB_H : 0) + B, pw = W - L - R, xr = L + pw;
+  const H = T + PH + GP + VH + (fc ? FC_H : 0) + (sub ? SUB_H : 0) + B, pw = W - L - R, xr = L + pw;
   const vals = [];
   for (const x of bars) { if (x.h != null) vals.push(x.h); if (x.l != null) vals.push(x.l); }
   if (!vals.length) return <div className="ta-nochart">沒有 K 線資料</div>;
@@ -505,7 +508,9 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
   const crF = cr ? crFp(cr.r, fp) : null, crT = cr ? crText(cr.r, cr.u, crF) : null;   // b 無條件進位、c 無條件捨去（顯示的價）
   const crV = cr ? [["b", crT.bv, CR_U], ["a", cr.r.close, CR_A], ["c", crT.cv, CR_D]].filter((z) => z[1] != null) : [];
   const crS = cr && cr.on ? cr.s || cr.r : null, crP = crS ? crS.path : [];   // 播放：20 根推演整段先畫好，用 clipPath 剪到播放位置（rAF 改剪裁寬度，不重畫）
-  for (const y of [...tlines.map((ln) => ln.y), ...scL.map((r) => r.p), ...crV.map((z) => z[1]), ...crP.flatMap((q) => q.ma), ...(ol || []).map((z) => z.p)]) {
+  // 模擬價（12-10 白色虛線，示意）：seed＝商品|週期|情境；第 0 根＝最後收完那根收盤、第 H 根＝情境價（lib/ta-critical wigPath）
+  const crWg = crS ? wigPath(cr.r.C, cr.r.t, ((d.symbol || {}).yahoo || (d.symbol || {}).code || "") + "|" + d.tf + "|" + (crS.sc || "a"), crS.close, cr.r.H, String((full.bars[cr.r.t] || {}).t)) : null;
+  for (const y of [...tlines.map((ln) => ln.y), ...scL.map((r) => r.p), ...crV.map((z) => z[1]), ...crP.flatMap((q) => q.ma), ...(crWg || []), ...(ol || []).map((z) => z.p)]) {
     if (y != null && y >= lo0 - reach && y <= hi0 + reach) { lo = Math.min(lo, y); hi = Math.max(hi, y); }
   }
   const pad = (hi - lo) * 0.05 || hi * 0.01 || 1;
@@ -538,13 +543,10 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
     }
     els.push(<text key="scsim" className="sc-simt" x={scX + 6} y={T + 26}>示意 K →</text>);
   }
-  // 抵扣價推演的未來區（按過開始模擬才有）：淡底＋分隔虛線（劇本開著＝示意區已有框，不另畫）；走過的每根一塊感應區，滑過看那一根三條均線的值（壓在 K 棒與記號下面）
+  // 抵扣價推演的未來區（按過開始模擬才有）：淡底（劇本開著＝示意區已有框，不另畫；12-10 拿掉分隔直虛線＋a 的未來淡點線＝十字虛線）；走過的每根一塊感應區，滑過看那一根三條均線的值（壓在 K 棒與記號下面）
   const crX = cr && cr.on && cr.at < bE ? (cr.at > a ? X(cr.at - a) - step / 2 : L) : null;
   if (crX != null) {
-    if (!sc) {
-      els.push(<rect key="crz" className="cr-zone" x={crX} y={T} width={Math.max(0, xr - crX)} height={PH} fill="#9fb0c4" fillOpacity=".06" pointerEvents="none" />);
-      if (cr.at > a) els.push(<line key="crsep" className="cr-sep" x1={crX} x2={crX} y1={T} y2={T + PH} stroke="#9aa4b2" strokeWidth="1" strokeDasharray="4 4" pointerEvents="none" />);
-    }
+    if (!sc) els.push(<rect key="crz" className="cr-zone" x={crX} y={T} width={Math.max(0, xr - crX)} height={PH} fill="#9fb0c4" fillOpacity=".06" pointerEvents="none" />);
     for (let k = 1; k <= cr.sk; k++) {
       const i = cr.at + k - 1;
       if (i < a || i >= bE) continue;
@@ -922,12 +924,11 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
     if (near) crSide.push({ t: k + " " + crF(v), col, cr: k });
     else lab.push({ y: Y(v), t: k + " " + crF(v), col, nt: "", box: o, big: !o, cr: k, side: k === "a" ? crSide : null });
     if (o) continue;
-    // b／c 加淡色底帶（跟 SMA 紅、下跌 K 綠分得開）；模擬時未來區的 a 線改淡點線，推演 K 才看得到
+    // b／c 加淡色底帶（跟 SMA 紅、下跌 K 綠分得開）；模擬時 a 線停在未來區左緣（12-10 不畫未來區的 a 淡點線），推演 K 與模擬價才看得到
     if (k !== "a") els.push(<rect key={"crb" + k} className="cr-band" x={L} y={Y(v) - 4} width={xr - L} height={8} fill={col} fillOpacity=".12" pointerEvents="none" />);
     const xa = k === "a" && crX != null ? crX : xr;
     els.push(<line key={"crv" + k} className="cr-v" data-cr={k} x1={L} x2={xa} y1={Y(v)} y2={Y(v)} stroke={col} strokeWidth={k === "a" ? 1.4 : 2.6} strokeOpacity={k === "a" ? 0.8 : 0.9}
       strokeDasharray={near ? "9 5" : undefined} pointerEvents="none" />);
-    if (xa < xr) els.push(<line key="crafut" className="cr-va" x1={xa} x2={xr} y1={Y(v)} y2={Y(v)} stroke={col} strokeWidth="1.4" strokeOpacity=".35" strokeDasharray="2 4" pointerEvents="none" />);
     if (k === "a") continue;
     let s = crT.line[k][0];
     if (tw(s) > pw - 16) s = crT.line[k][1];
@@ -944,10 +945,10 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
     els.push(<text key={"crt" + k} className="cr-t" data-cr={k} x={lx} y={ly} style={{ fill: col }} pointerEvents="none">{s}</text>);
   }
   // 播放：推演 K＝收在情境價的淡色空心 K、三條均線從今天接出去的虛線（同色）、目前位置的直線、移動中的三顆黃點——都畫在疊在上面的 canvas（ChartArea 的 paintR），
-  // 這裡只給逐根座標（viewBox 單位）；SVG 只留「未來 20 天」字
+  // 這裡只給逐根座標（viewBox 單位）；SVG 只留「未來 20 天」字。wg＝模擬價白色虛線（第 0 根＝今天收盤，跟推演線一起剪到播放位置）
   if (cr && cr.g) cr.g.current = crS ? (() => {
     const x0 = X(cr.at - 1 - a), xs = crP.map((q) => X(cr.at + q.k - 1 - a));
-    return { W, H, L, T, PH, xr, x0, st: step, ya: Y(crS.close), hw: Math.max(2.5, step * 0.3), xs,
+    return { W, H, L, T, PH, xr, x0, st: step, ya: Y(crS.close), hw: Math.max(2.5, step * 0.3), xs, wg: crWg.map((v, k) => [k ? xs[k - 1] : x0, Y(v)]),
       ma: cr.r.ns.map((N, j) => [MA_COL[j], [[x0, Y(cr.r.S[j])], ...crP.map((q, z) => [xs[z], Y(q.ma[j])])]]),
       dots: cr.r.ns.map((N, j) => ["短中長"[j], Array.from({ length: cr.r.H + 1 }, (_, k) => { const i = cr.r.t + k + 1 - N; return [X(i - a), Y(i <= cr.r.t ? cr.r.C[i] : crS.close)]; })]) };
   })() : null;
@@ -1328,8 +1329,54 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
   });
   const lc = bars[n - 1].c;
   if (lc != null && b === full.bars.length && !sc) els.push(<circle key="lc" className="lastc" cx={X(n - 1)} cy={Y(lc)} r="3" fill="#ffffff" />);
+  // 多空力道（12-10）：fc＝{ s（lib/ta-force forceScore，整段 history 每根一筆）, info(i) }；量下方同一條 X 軸，0 軸置中、整數刻度，0 以上紅 0 以下綠（過 0 內插切段換色）；示意 K 不畫；滑過看那根成立的條件
+  const F0 = VB + 28, F1 = F0 + FC_PH, FZ = (F0 + F1) / 2;
+  if (fc) {
+    const fv = (i) => { const q = fc.s[a + i]; return q && !bars[i].sim ? q.v : null; };
+    let fm = 2;
+    for (let i = 0; i < n; i++) { const v = fv(i); if (v != null && Math.abs(v) > fm) fm = Math.abs(v); }
+    const fy = (v) => FZ - (v / fm) * (FC_PH / 2), fst = Math.ceil(fm / 3), sg = (v) => (v > 0 ? 1 : v < 0 ? -1 : 0);
+    els.push(<rect key="fbg" x={L} y={F0} width={pw} height={FC_PH} fill="#ffffff" fillOpacity=".025" />);
+    els.push(<text key="ftt" className="ckey fc-t" x={L + 6} y={F0 - 6} style={{ fill: "#9aa4b2" }}>{FORCE_TITLE}</text>);
+    for (let v = -fm; v <= fm; v++) {
+      if (v % fst) continue;
+      els.push(<line key={"fg" + v} className="grid" x1={L} x2={xr} y1={fy(v)} y2={fy(v)} strokeDasharray={v ? undefined : "3 3"} />);
+      els.push(<text key={"fgt" + v} className="ax fc-y" x={L - 6} y={fy(v) + 4} textAnchor="end" style={{ fill: v > 0 ? K_UP : v < 0 ? K_DN : "#9aa4b2" }}>{v > 0 ? "+" + v : v < 0 ? "−" + -v : "0"}</text>);
+    }
+    const runs = [];   // 同號一段；過 0 的地方插一個 v＝0 的點，兩段共用（參考版 A4 量價分析同畫法）
+    let cur = null;
+    for (let i = 0; i < n; i = i + grp < n || i === n - 1 ? i + grp : n - 1) {
+      const v = fv(i);
+      if (v == null) cur = null;
+      else if (!cur) runs.push((cur = { sg: sg(v), pts: [[X(i), v]] }));
+      else {
+        const q = cur.pts[cur.pts.length - 1], p = [X(i), v];
+        if (cur.sg && sg(v) && sg(v) !== cur.sg) { const z = [q[0] + ((p[0] - q[0]) * q[1]) / (q[1] - p[1]), 0]; cur.pts.push(z); runs.push((cur = { sg: sg(v), pts: [z, p] })); }
+        else { if (!cur.sg) cur.sg = sg(v); cur.pts.push(p); }
+      }
+      if (i === n - 1) break;
+    }
+    runs.forEach((r, j) => {
+      const col = r.sg > 0 ? K_UP : r.sg < 0 ? K_DN : "#9aa4b2", pp = r.pts.map(([x, v]) => f1d(x) + "," + f1d(fy(v)));
+      els.push(<polygon key={"fca" + j} className="fca" points={[f1d(r.pts[0][0]) + "," + f1d(FZ), ...pp, f1d(r.pts[r.pts.length - 1][0]) + "," + f1d(FZ)].join(" ")} fill={col} fillOpacity=".18" pointerEvents="none" />);
+      els.push(<polyline key={"fcl" + j} className="fcl" data-sg={r.sg} points={pp.join(" ")} fill="none" stroke={col} strokeWidth="1.4" strokeLinejoin="round" pointerEvents="none" />);
+    });
+    const fAt = (ev) => {
+      const sv = ev.currentTarget.ownerSVGElement, m = sv && sv.getScreenCTM && sv.getScreenCTM();
+      return m && m.a ? Math.max(0, Math.min(n - 1, Math.floor(((ev.clientX - m.e) / m.a - L) / step))) : null;
+    };
+    const fTip = (pin) => (ev) => {
+      const i = fAt(ev);
+      if (i == null || fv(i) == null || (!pin && ev.currentTarget.dataset.hi === String(i))) return;
+      ev.currentTarget.dataset.hi = String(i);
+      if (pin) ev.stopPropagation();
+      onTip && onTip("fc", fc.info(a + i), ev, pin);
+    };
+    els.push(<rect key="fhit" className="fc-hit" data-tip="fc" x={L} y={F0} width={pw} height={FC_PH} fill="transparent" onMouseMove={fTip(false)}
+      onMouseLeave={(ev) => { ev.currentTarget.dataset.hi = ""; onTip && onTip(null); }} onClick={fTip(true)} />);
+  }
   // 副圖（12-03）：成交量下方、同一條 X 軸（跟縮放、拖曳、導覽列同步），一次一種；左上寫名稱與線名、右軸寫可見區最後一根的值；滑過看那根各線的值
-  const S0 = VB + 14, S1 = S0 + SH;
+  const S0 = VB + (fc ? FC_H : 0) + 14, S1 = S0 + SH;
   if (sub) {
     const sy = (v) => S1 - ((Math.min(sub.hi, Math.max(sub.lo, v)) - sub.lo) / (sub.hi - sub.lo || 1)) * SH, sfx = sub.pct ? "%" : "";
     els.push(<rect key="sbg" x={L} y={S0} width={pw} height={SH} fill="#ffffff" fillOpacity=".025" />);
@@ -1388,7 +1435,7 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
     const bx0 = X(u0) - step / 2, bx1 = X(u1) + step / 2;
     const s = String(bars[u0].t || "").slice(0, 16) + "～" + String(bars[u1].t || "").slice(0, 16) + "，共 " + cnt + " 根";
     const cx = Math.min(xr - tw(s) / 2 - 4, Math.max(L + tw(s) / 2 + 4, (bx0 + bx1) / 2));
-    els.push(<rect key="brush" className="brush" x={bx0} y={T} width={Math.max(1, bx1 - bx0)} height={(sub ? S1 : VB) - T} fill={ok ? "#3d8bfd" : "#8b95a3"} fillOpacity=".16"
+    els.push(<rect key="brush" className="brush" x={bx0} y={T} width={Math.max(1, bx1 - bx0)} height={(sub ? S1 : fc ? F1 : VB) - T} fill={ok ? "#3d8bfd" : "#8b95a3"} fillOpacity=".16"
       stroke={ok ? "#9ad0ff" : "#8b95a3"} strokeWidth="1" data-n={cnt} />);
     els.push(<text key="brusht" className="brush-t" x={cx} y={T + 30} textAnchor="middle" style={{ fill: ok ? "#ffffff" : "#9aa4b2" }}>{s}</text>);
   }
@@ -1533,10 +1580,11 @@ function ScPlan({ scr, cur, no, fp = pxBy(null) }) {
   );
 }
 
-// 抵扣價推演（12-02）圖上方：三列摘要（b／a／c、價位、離現價、白話）＋〔▶ a 現價不變〕〔▶ b 收在 b〕〔▶ c 收在 c〕〔暫停／繼續〕〔重播〕＋播到第幾根的狀態一句
+// 抵扣價推演（12-02）圖上方：三列摘要（b／a／c、價位、離現價、白話；12-10 起 ▶ 就是每列第一格的 b／a／c 鈕）＋〔暫停／繼續〕〔重播〕＋右邊播到第幾根的狀態一句
 // （狀態字 data-crday／data-crtxt 播放中由 ChartArea 的 rAF 直接改，JSX 裡各只放一個字串）
 const crPct = (v, a) => { const x = (v / a - 1) * 100; return (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(1) + "%"; };
 const CR_GO = { a: "現價不變", b: "收在 b", c: "收在 c" };
+const CR_WIG = "白色虛線＝照這個情境畫的模擬價，上下起伏只是示意，均線照情境價計算";
 function CritSum({ r, u, bars, sim, scn, onGo, onPause, onRe, sref, fp = pxBy(null) }) {
   const cf = crFp(r, fp), a = r.close, tAt = (i) => String((bars[i] || {}).t || ""), txt = crText(r, u, cf);
   const v = { b: txt.bv, a, c: txt.cv };
@@ -1548,20 +1596,19 @@ function CritSum({ r, u, bars, sim, scn, onGo, onPause, onRe, sref, fp = pxBy(nu
       <table className="ta-tbl ta-crabc">
         <thead><tr><th></th><th>價位</th><th>離現價</th><th>意思</th></tr></thead>
         <tbody>{["b", "a", "c"].map((k) => (
-          <tr key={k} data-abc={k}><td><span className={"ta-crtg " + k}>{k}</span></td><td className="px">{v[k] != null ? (k === "a" ? fp : cf)(v[k]) : "—"}</td>
+          <tr key={k} data-abc={k}><td><button type="button" className={"ta-crtg ta-crgo " + k + (scn && scn.sc === k ? " on" : "")} onClick={() => onGo(k)} disabled={v[k] == null} data-crgo={k}
+            aria-label={"▶ " + k + " " + CR_GO[k]} title={v[k] == null ? txt[k] : "假設之後每" + u + "都收在 " + (k === "a" ? fp : cf)(v[k]) + "，播 " + CR_H + " " + u + "（再按＝重播）"}>{"▶ " + k}</button></td>
+            <td className="px">{v[k] != null ? (k === "a" ? fp : cf)(v[k]) : "—"}</td>
             <td className="pc">{k === "a" ? "現價" : v[k] != null ? crPct(v[k], a) : "—"}</td><td>{txt[k]}</td></tr>
         ))}</tbody>
       </table>
       <div className="ta-crsim">
-        {["a", "b", "c"].map((k) => (
-          <button key={k} type="button" className={"ta-tab ta-crgo" + (scn && scn.sc === k ? " on" : "")} onClick={() => onGo(k)} disabled={v[k] == null} data-crgo={k}
-            title={v[k] == null ? txt[k] : "假設之後每" + u + "都收在 " + (k === "a" ? fp : cf)(v[k]) + "，播 " + CR_H + " " + u + "（再按＝重播）"}>{"▶ " + k + " " + CR_GO[k]}</button>
-        ))}
         {scn ? <button type="button" className="ta-tab" onClick={onPause} disabled={end} data-crpause="">{sim.play || end ? "暫停" : "繼續"}</button> : null}
         {scn ? <button type="button" className="ta-tab" onClick={onRe} data-crre="">重播</button> : null}
         <span className="ta-crst" aria-live="polite" data-crk={sim.k}>{!scn ? <span className="mut">按 ▶ 播放：假設之後每{u}都收在同一價（a 現價／b／c），三條均線怎麼走、黃色抵扣點怎麼往右移</span>
           : <><b data-crday="">{st[0]}</b>　<span data-crtxt="">{st[1]}</span></>}</span>
       </div>
+      <p className="ta-crcap" data-crwig="">{CR_WIG}</p>
     </div>
   );
 }
@@ -1599,7 +1646,7 @@ function CritPanel({ cr, u, bars, tf, fp = pxBy(null) }) {
         <b className="u">收盤站上三個抵扣價的最高價之後</b>{tb(1)}
         <b className="d">收盤跌破三個抵扣價的最低價之後</b>{tb(-1)}
       </details>
-      <p className="ta-crnote">多頭排列＝收盤＞短均線＞中均線＞長均線，且三條都往上彎（跟「排」徽章同一個定義），空頭排列反過來。a＝最後一根已收完的 K 的收盤；b＝假設之後每{u}都收在同一價，{CR_H} {u}內會出現多頭排列的最低價，b 已無條件進位到{p2 ? " 2 位（剛好落在門檻上再加 0.01）" : "整數"}，寫的「第幾{u}」是每{u}都收在 b 時第一次出現多頭排列的那{u}，收得更高可能更早；c 對稱：會出現空頭排列的最高價（捨去到{p2 ? " 2 位" : "整數"}）。往後數到短均線週期那一根起，短均線裡全是同一價、等於收盤，排列只可能出現在前面幾根。黃點＝每條均線下一根要扣掉的那根 K（抵扣價）；按〔▶ a／b／c〕播放：假設之後每{u}都收在現價／b／c，黃點跟著連續往右移，扣到推演出來的 K 時就落在那個價上。只用已收完的 K，只描述價位與排列條件。</p>
+      <p className="ta-crnote">多頭排列＝收盤＞短均線＞中均線＞長均線，且三條都往上彎（跟「排」徽章同一個定義），空頭排列反過來。a＝最後一根已收完的 K 的收盤；b＝假設之後每{u}都收在同一價，{CR_H} {u}內會出現多頭排列的最低價，b 已無條件進位到{p2 ? " 2 位（剛好落在門檻上再加 0.01）" : "整數"}，寫的「第幾{u}」是每{u}都收在 b 時第一次出現多頭排列的那{u}，收得更高可能更早；c 對稱：會出現空頭排列的最高價（捨去到{p2 ? " 2 位" : "整數"}）。往後數到短均線週期那一根起，短均線裡全是同一價、等於收盤，排列只可能出現在前面幾根。黃點＝每條均線下一根要扣掉的那根 K（抵扣價）；按〔▶ a／b／c〕播放：假設之後每{u}都收在現價／b／c，黃點跟著連續往右移，扣到推演出來的 K 時就落在那個價上。{CR_WIG}。只用已收完的 K，只描述價位與排列條件。</p>
     </div>
   );
 }
@@ -1734,6 +1781,7 @@ function ChartArea({ d, p = DEF_P, mkOn = true, ksOn = false, kkOn = true, sc = 
     x.save(); plot(Math.min(g.xr, xp));
     x.lineWidth = 2.2; x.setLineDash([6, 4]); x.lineJoin = "round";
     for (const [col, P] of g.ma) { x.strokeStyle = col; x.beginPath(); P.forEach(([u, v], i) => (i ? x.lineTo(u, v) : x.moveTo(u, v))); x.stroke(); }
+    if (g.wg) { x.lineWidth = 1.6; x.setLineDash([4, 3]); x.strokeStyle = CR_A; x.beginPath(); g.wg.forEach(([u, v], i) => (i ? x.lineTo(u, v) : x.moveTo(u, v))); x.stroke(); }   // 模擬價（白色虛線，示意）
     x.setLineDash([]); x.lineWidth = 1.3; x.strokeStyle = CR_A; x.globalAlpha = 0.85;
     for (const u of g.xs) x.strokeRect(u - g.hw, g.ya - 3, 2 * g.hw, 6);
     x.restore();
@@ -1814,6 +1862,12 @@ function ChartArea({ d, p = DEF_P, mkOn = true, ksOn = false, kkOn = true, sc = 
     };
     return { name, lo: 0, hi, ticks, pct, nd: 1, lines, info };
   }, [sub, fullX, d.tf]);
+  // 多空力道（12-10）：整段 history（含盤中未定那根，浮框標「還沒收」）；撐壓＝引擎這個週期的 sr_levels（每側最多一條）；換商品／週期 ChartArea 整個重掛＝重算
+  const fcLv = d.signals && d.signals.sr_levels;
+  const fcD = useMemo(() => {
+    const s = forceScore(full.bars, forceLevels(fcLv, fp));
+    return { s, info: (i) => forceTip(s[i], full.bars[i].t, !full.bars[i].final) };
+  }, [full, fcLv, fp]);
   // 波段訊號梯子（12-03）：只日K；每段連續成立的第一天（lib/ta-overlay runStarts）→ K 棒位置（同一天；期貨休市日不同就用之後 4 天內第一根）
   const ladM = useMemo(() => {
     if (!lad || d.tf !== "D" || !Array.isArray(lad.dates)) return null;
@@ -1859,7 +1913,7 @@ function ChartArea({ d, p = DEF_P, mkOn = true, ksOn = false, kkOn = true, sc = 
   const kref = useRef(null), drg = useRef(null), ate = useRef(false), live = useRef(null);
   // 全螢幕（11-24）：量圖框寬＋捲動區剩下的高（扣掉圖下示意那行與導覽列），反推 viewBox 寬＝圖鋪滿一個畫面；平常固定 KW
   const [kw, setKw] = useState(KW);
-  const kh = KH + (subD ? SUB_H : 0);
+  const kh = KH + FC_H + (subD ? SUB_H : 0);
   useEffect(() => {
     // 12-03 審查起桌機平常也縮進第一個畫面（只縮不放大：大螢幕照舊 KW）；手機整頁捲＝固定 KW
     // 12-05 B2：開任何面板（SMC、指數位階…）都照整欄 .ta-pane 的高算（kwMeasure）＝跟線圖同一個圖寬、圖不縮，上面那格 K 線區自己捲
@@ -1987,7 +2041,7 @@ function ChartArea({ d, p = DEF_P, mkOn = true, ksOn = false, kkOn = true, sc = 
   const kIsl = useMemo(() => (curC ? islAll.filter((x) => x.i1 < nf) : islAll), [curC, islAll, nf]);
   const kSc = useMemo(() => (curC ? { at: nf, dir: scr.dir, name: curC.name, plan: po ? [] : curC.plan } : null), [curC, nf, scr, po]);
   const kCr = useMemo(() => (crR ? { at: nf, r: crR.r, u: crU, sk: sim.k, on: !!scn, s: scn, mv: !!scn && crMv, g: crG } : null), [crR, nf, crU, sim.k, scn, crMv, crG]);
-  const info = !tip ? null : tip.kind === "sc" || tip.kind === "dd" || tip.kind === "cr" || tip.kind === "ks" || tip.kind === "sub" || tip.kind === "lad" || tip.kind === "ol" || tip.kind === "smc" ? tip.t : trd.ctx && trd.p ? (tip.kind === "entry" ? explainEntry(trd, trd.p, tip.t) : explainExit(trd, trd.p, tip.t)) : null;
+  const info = !tip ? null : tip.kind === "sc" || tip.kind === "dd" || tip.kind === "cr" || tip.kind === "ks" || tip.kind === "sub" || tip.kind === "lad" || tip.kind === "ol" || tip.kind === "smc" || tip.kind === "fc" ? tip.t : trd.ctx && trd.p ? (tip.kind === "entry" ? explainEntry(trd, trd.p, tip.t) : explainExit(trd, trd.p, tip.t)) : null;
   return (
     <>
       <ScTabs scr={scr} k={scK} onPick={setScK} po={po} onPo={pickPo} fsBtn={fsBtn} />
@@ -1996,7 +2050,7 @@ function ChartArea({ d, p = DEF_P, mkOn = true, ksOn = false, kkOn = true, sc = 
         onClickCapture={(e) => { if (ate.current) { ate.current = false; e.stopPropagation(); } }} onDoubleClick={fine ? reset : undefined}>
         <KChartM d={d} full={fullX} smas={smas} yr={yr} a={a} b={b} onTip={onTip} gaps={kGaps} islands={kIsl}
           rolls={rollsAll} brush={brush} mkOn={mkOn} kk={kk} sc={kSc} dd={dd}
-          cr={kCr} ks={ks} ext={ext} w={kw} sub={subD} lad={ladM} ol={ol} smc={smc} />
+          cr={kCr} ks={ks} ext={ext} w={kw} sub={subD} lad={ladM} ol={ol} smc={smc} fc={fcD} />
         {scn ? <canvas className="ta-crcv" data-crcv="" aria-hidden="true" /> : null}
         {fine && (a !== def0 || b !== NX) ? <button type="button" className="ta-kreset" onPointerDown={(e) => e.stopPropagation()} onClick={reset}>重設</button> : null}
       </div>
@@ -2004,13 +2058,14 @@ function ChartArea({ d, p = DEF_P, mkOn = true, ksOn = false, kkOn = true, sc = 
       {cur && !curC ? <div className="ta-scfoot" data-crsc="">抵扣價推演模擬中，先收起劇本的示意 K（關掉〔抵扣價推演〕就會回來）</div> : null}
       {(scr || crOn) && p.ma !== "sma" ? <div className="ta-scfoot" data-ddnote="">EMA 沒有抵扣價（改 SMA 才會顯示）</div> : null}
       {crOn && p.ma === "sma" && !crR ? <div className="ta-scfoot" data-crnote="">已收完的 K 不到 {p.ma_n[2] + 1} 根，算不出抵扣價推演</div> : null}
+      <div className="ta-scfoot" data-fcnote="">{FORCE_NOTE}</div>
       {(ovFoot || []).map((t) => <div key={t} className="ta-scfoot" data-ovnote="">{t}</div>)}
       {NX > NAV_MIN ? <RangeNav bars={fullX.bars} a={a} b={b} onChange={setR} /> : null}
       {crR ? <CritPanel cr={crR} u={crU} bars={full.bars} tf={d.tf} fp={fp} /> : null}
       {scr && !po ? <ScPlan scr={scr} cur={cur} no={scr.nos && scr.nos[scK]} fp={fp} /> : null}
       {blk ? <BlockTabs d={d} view={view} /> : null}
       {info ? (
-        <div ref={box} className={"ta-tipbox " + (tip.kind === "sc" || tip.kind === "dd" || tip.kind === "cr" || tip.kind === "ks" || tip.kind === "sub" || tip.kind === "lad" || tip.kind === "ol" || tip.kind === "smc" ? info.cls : tip.t.side === 1 ? "long" : "short")} role="tooltip" style={{ left: 0, top: 0, visibility: "hidden" }}>
+        <div ref={box} className={"ta-tipbox " + (tip.kind === "sc" || tip.kind === "dd" || tip.kind === "cr" || tip.kind === "ks" || tip.kind === "sub" || tip.kind === "lad" || tip.kind === "ol" || tip.kind === "smc" || tip.kind === "fc" ? info.cls : tip.t.side === 1 ? "long" : "short")} role="tooltip" style={{ left: 0, top: 0, visibility: "hidden" }}>
           <div className="tt">{info.title}{tip.kind === "entry" && trd.open && trd.open.entry_i === tip.t.entry_i ? <span className="hold">持倉中</span>
             : (tip.kind === "ks" || tip.kind === "lad") && info.status ? <span className="hold">{info.status}</span> : null}</div>
           {info.sub ? <div className="ts">{info.sub}</div> : null}

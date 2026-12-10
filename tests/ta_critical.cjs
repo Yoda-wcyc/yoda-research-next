@@ -8,7 +8,7 @@ const { transformSync } = require(path.join(ROOT, "node_modules", "next", "dist"
 const Mod = require("module");
 const m = new Mod(path.join(ROOT, "lib", "ta-critical.js")); m.filename = m.id;
 m._compile(transformSync(fs.readFileSync(m.id, "utf8"), { jsc: { parser: { syntax: "ecmascript" }, target: "es2020" }, module: { type: "commonjs" } }).code, m.id);
-const { crit, dedAt, alignAt, lookback, crText, pathTxt, crScen, crShow, simPath, lerpPts, crStart, pxUp, pxDn } = m.exports;
+const { crit, dedAt, alignAt, lookback, crText, pathTxt, crScen, crShow, simPath, lerpPts, crStart, pxUp, pxDn, wigPath } = m.exports;
 let fails = 0;
 function t(name, fn) { try { fn(); console.log("ok  ", name); } catch (e) { fails++; console.log("FAIL", name, "→", e && e.message); } }
 
@@ -184,6 +184,33 @@ t("情境鈕 crStart：換情境／同一顆再按都從第 0 根重播、run＋
   assert.deepStrictEqual(crStart({ ...s, k: 20, play: false }, "K", "a", 20, false), { key: "K", sc: "a", k: 0, on: true, play: true, run: 4 });
   assert.deepStrictEqual(crStart(s, "K2", "c", 20, false), { key: "K2", sc: "c", k: 0, on: true, play: true, run: 1 });
   assert.deepStrictEqual(crStart(s, "K", "c", 20, true), { key: "K", sc: "c", k: 20, on: true, play: false, run: 4 });
+});
+
+t("模擬價 wigPath（12-10 白色虛線）：第 0 根＝最後收完那根收盤、第 H 根＝情境價、同 seed 同形、幅度≈0.35×近 20 根平均漲跌、跟 量價分析.html 參考一致", () => {
+  const s = FX.series[0], C = s.c, tt = C.length - 1, X = C[tt] * 1.02, H = 20;
+  // 參考（reports/量價分析.html wigPath 原式，另抄一份比對）
+  const ref = (seed) => {
+    let h = 2166136261; for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
+    const rnd = () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
+    let d = 0, m = 0; for (let j = Math.max(1, tt - 19); j <= tt; j++) { d += Math.abs(C[j] - C[j - 1]); m++; }
+    const amp = 0.35 * d / (m || 1), ns = [0]; let z = 0;
+    for (let k = 1; k <= H; k++) { z = 0.55 * z + amp * (rnd() * 2 - 1); ns.push(z); }
+    return { amp, w: ns.map((v, k) => (k ? X + v - ns[H] * k / H : C[tt])) };
+  };
+  const w = wigPath(C, tt, "ES=F|D|b", X, H, "2026-12-09");
+  const { amp, w: rw } = ref("ES=F|D|b");
+  assert.strictEqual(w.length, H + 1);
+  assert.strictEqual(w[0], C[tt], "第 0 根＝最後收完那根收盤");
+  assert.strictEqual(w[H], X, "第 H 根剛好＝情境價");
+  w.forEach((v, k) => assert.ok(Math.abs(v - rw[k]) <= 1e-9 * Math.abs(X), "跟參考一致 k=" + k));
+  assert.deepStrictEqual(wigPath(C.slice(), tt, "ES=F|D|b", X, H, "2026-12-09"), w, "同 seed 同資料＝同一條（決定性）");
+  const dev = w.slice(1, H).map((v, k) => Math.abs(v - X));
+  assert.ok(Math.max(...dev) > 0.2 * amp && Math.max(...dev) < 6 * amp, "有起伏、量級跟 amp 一樣：max " + Math.max(...dev) + " amp " + amp);
+  const w2 = wigPath(C, tt, "ES=F|D|c", X, H, "2026-12-09");
+  assert.ok(w2.some((v, k) => k > 0 && k < H && v !== w[k]), "換情境＝換 seed，起伏不同");
+  const C3 = C.slice(); C3[tt] += 7;
+  const w3 = wigPath(C3, tt, "ES=F|D|b", X, H, "2026-12-09");
+  assert.strictEqual(w3[0], C3[tt], "最後那根收盤變了（即時 K 換進來）不吃舊快取");
 });
 
 console.log(fails ? "FAILED " + fails : "all passed");
