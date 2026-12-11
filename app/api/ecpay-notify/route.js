@@ -1,5 +1,6 @@
 import { ecpayConfig, checkMacValue } from '../../../lib/ecpay';
 import { upsertMember, logEcpayNotify, updateEcpayNotifyResult } from '../../../lib/db';
+import { cardChangeOldOf } from '../../../lib/card-change';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -88,10 +89,15 @@ export async function POST(req) {
             payDate: params.PaymentDate || params.ProcessDate || '',
             // 首期＝1；續扣時綠界會帶累計成功次數，交給 GAS 判斷這是第幾期
             totalSuccessTimes: params.TotalSuccessTimes || '',
+            // 自助換卡新單的首期：帶舊單號，GAS 新入帳後停用舊單（續扣／一般訂單為空字串＝不動）
+            cardChangeOld: cardChangeOldOf(params),
           }),
         });
         let j = null;
         try { j = await r.json(); } catch (e2) { j = null; }
+        if (j && j.cardChange) {
+          (j.cardChange.ok ? console.log : console.error)('[ecpay-notify] 換卡停舊單', { tradeNo, ...j.cardChange });
+        }
         if (j && j.ok === true) { gasOk = true; gasError = ''; break; }
         // busy＝GAS 拿不到鎖（withLock_ 逾時），這種等一下重打就會成功，最值得重試
         gasError = (j && j.busy) ? ('busy: ' + String(j.error || '')) : String((j && j.error) || ('HTTP ' + r.status));
