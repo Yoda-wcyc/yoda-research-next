@@ -551,7 +551,7 @@ tr:hover td{background:var(--surface2)}
   <!-- 付費報告管理（Drive 付費檔 · 寄發布通知）-->
   <div class="view" id="v-paidreports">
     <div class="livebar" style="color:var(--gold);border-color:var(--gold);background:rgba(240,165,0,.1)">
-      勾選要一起寄的報告（例：早上美股＋市場觀察）→ 按「<b>彙整通知所選</b>」對還沒收到的會員<b>各寄一封</b>（一封列出這批）。<b>退訂者自動跳過、每份逐人去重</b>（已收的不再列、不重寄）。單獨補一份用每列的「補寄未收到」。
+      勾選要一起寄的報告（例：早上美股＋市場觀察）→ 按「<b>彙整通知所選</b>」對還沒收到的會員<b>各寄一封</b>（一封列出這批）。<b>退訂者自動跳過、每份逐人去重</b>（已收的不再列、不重寄）。單獨補一份用每列的「補寄未收到」。只有一份（例如只有綜合）也可以只勾那一份，用彙整寄出，主旨和頁首照填。
     </div>
     <div class="toolbar" style="align-items:center">
       <button class="btn-done" onclick="loadPaidReports()">↻ 重新整理</button>
@@ -2897,9 +2897,17 @@ async function notifyBatchSelected(){
 /* 逐會員去重：只補寄給「還沒收過這份」的 active 會員。之後有新會員加入，再按一次只補寄他們 */
 async function doNotify(paidId){
   if(isBriefReport(paidId)){ toast('簡報不寄通知信'); return; }
-  if(!await uiConfirm('補寄「新付費報告上線」email 給【還沒收過這份】的 active 會員?\n\n報告：'+paidId+'\n(已收過的人不會再收到；已在會員專區關閉通知的人不寄)'))return;
+  // 同頁「主旨／頁首（選填）」也帶給單份補寄；空白就不送＝照預設
+  var sIn=$('digestSubject'), hIn=$('digestHeader');
+  var sc=digestOvCheck(sIn?sIn.value:'','主旨',DIGEST_SUBJECT_MAX); if(sc.err){ await uiAlert(sc.err); return; }
+  var hc=digestOvCheck(hIn?hIn.value:'','頁首標題',DIGEST_HEADER_MAX); if(hc.err){ await uiAlert(hc.err); return; }
+  var ovLine=(sc.v?'\n主旨（自訂）：'+sc.v:'')+(hc.v?'\n頁首（自訂）：'+hc.v:'');
+  if(!await uiConfirm('補寄「新付費報告上線」email 給【還沒收過這份】的 active 會員?\n\n報告：'+paidId+ovLine+'\n(已收過的人不會再收到；已在會員專區關閉通知的人不寄)'))return;
   if(mailBegin('寄送中…')===null)return;
-  mailAutoRun({action:'adminNotifyReport',key:KEY,reportId:paidId},'寄送中').then(async function(o){
+  var payload={action:'adminNotifyReport',key:KEY,reportId:paidId};
+  if(sc.v)payload.subject=sc.v;
+  if(hc.v)payload.header=hc.v;
+  mailAutoRun(payload,'寄送中').then(async function(o){
     mailEnd();
     if(!o.ok){ toast('已停止自動重寄'); mailStopAlert(o); loadPaidReports(); return; }
     var res=o.res||{};
