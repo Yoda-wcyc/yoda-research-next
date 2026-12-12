@@ -944,7 +944,7 @@ function KChart({ d, full, smas, yr, a, b, onTip, gaps, islands, rolls, brush, m
     placed.push([lx, ly - 12, lx + w, ly + 2]);
     els.push(<text key={"crt" + k} className="cr-t" data-cr={k} x={lx} y={ly} style={{ fill: col }} pointerEvents="none">{s}</text>);
   }
-  // 播放：推演 K＝收在情境價的淡色空心 K、三條均線從今天接出去的虛線（同色）、目前位置的直線、移動中的三顆黃點——都畫在疊在上面的 canvas（ChartArea 的 paintR），
+  // 播放：推演 K＝收在情境價的淡色空心 K、三條均線從今天接出去的虛線（同色）、移動中的三顆黃點——都畫在疊在上面的 canvas（ChartArea 的 paintR），
   // 這裡只給逐根座標（viewBox 單位）；SVG 只留「未來 20 天」字。wg＝模擬價白色虛線（第 0 根＝今天收盤，跟推演線一起剪到播放位置）
   if (cr && cr.g) cr.g.current = crS ? (() => {
     const x0 = X(cr.at - 1 - a), xs = crP.map((q) => X(cr.at + q.k - 1 - a));
@@ -1756,7 +1756,7 @@ function ChartArea({ d, p = DEF_P, mkOn = true, ksOn = false, kkOn = true, sc = 
   }, [crOn, full, nf, p.ma, p.ma_n.join()]);   // eslint-disable-line react-hooks/exhaustive-deps
   const crU = crUnit(d.tf);
   // 播放：sc＝哪個情境（a／b／c）、k＝記下的整數根（播完／暫停才更新）、on＝按過（右邊留未來區）、play＝播放中。crKey 換了（換均線、多收完一根 K、關開關）就回到未播放；
-  // 換商品／週期 ChartArea 整個重掛。播放位置（帶小數）在 pR，rAF 每幀只重畫疊在圖上的 canvas（推演線、推演 K、目前位置直線、黃點）與換根時的狀態字，不 setState；
+  // 換商品／週期 ChartArea 整個重掛。播放位置（帶小數）在 pR，rAF 每幀只重畫疊在圖上的 canvas（推演線、推演 K、黃點）與換根時的狀態字，不 setState；
   // fr＝暫停在兩根之間（黃點留在 canvas）
   const crKey = crR ? [nf, crR.r.close, p.ma_n.join()].join("|") : "";
   // run＝第幾次按情境鈕／重播：播放迴圈重新起算（12-03 起 K 線永遠在，切圖下面板不停播）
@@ -1767,7 +1767,7 @@ function ChartArea({ d, p = DEF_P, mkOn = true, ksOn = false, kkOn = true, sc = 
   useEffect(() => { pR.current = 0; setSimS((s) => (s.key === crKey ? s : { key: crKey, sc: "a", k: 0, on: false, play: false, run: 0 })); }, [crKey]);   // 關掉再打開、換回同一組均線：從頭來，不接舊的
   const scn = useMemo(() => (crR && sim.on ? crScen(crR.r, sim.sc) : null), [crR, sim.on, sim.sc]);
   const crMv = sim.play || !!sim.fr;   // 黃點在動／停在兩根之間 → canvas 畫黃點、SVG 不畫
-  // 把播放位置 p 畫到 canvas（crG＝KChart 給的逐根座標、viewBox 單位）：推演線／推演 K 剪到 x0＋p·step、目前位置直線、mv 時三顆黃點內插；第幾根與狀態字換根才改
+  // 把播放位置 p 畫到 canvas（crG＝KChart 給的逐根座標、viewBox 單位）：推演線／推演 K 剪到 x0＋p·step、mv 時三顆黃點內插；第幾根與狀態字換根才改
   paintR.current = (p, mv) => {
     const cv = cvR.current, g = crG.current;
     if (!cv || !g || !scn) return;
@@ -1785,7 +1785,6 @@ function ChartArea({ d, p = DEF_P, mkOn = true, ksOn = false, kkOn = true, sc = 
     x.setLineDash([]); x.lineWidth = 1.3; x.strokeStyle = CR_A; x.globalAlpha = 0.85;
     for (const u of g.xs) x.strokeRect(u - g.hw, g.ya - 3, 2 * g.hw, 6);
     x.restore();
-    if (xp >= g.L && xp <= g.xr) { x.globalAlpha = 0.5; x.strokeStyle = CR_A; x.lineWidth = 1; x.beginPath(); x.moveTo(xp, g.T); x.lineTo(xp, g.T + g.PH); x.stroke(); x.globalAlpha = 1; }
     if (mv) {
       x.save(); plot(g.xr);
       for (const [, P] of g.dots) {   // 只畫黃點、不寫字（12-08）
